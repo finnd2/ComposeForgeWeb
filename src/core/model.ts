@@ -1,6 +1,13 @@
 export type ScaleMode = 'inherit' | 'fixed' | 'proportional' | 'percent';
 export type ProjectScaleMode = 'fixed' | 'proportional' | 'percent';
-export type ConnAction = 'navigate' | 'toggle' | 'show' | 'hide' | 'setText';
+export type ConnAction =
+  | 'navigate'
+  | 'popBackStack'
+  | 'navigateAndClear'
+  | 'toggle'
+  | 'show'
+  | 'hide'
+  | 'setText';
 export type TextAlignMode = 'left' | 'center' | 'right';
 export type StateVarType = 'String' | 'Boolean' | 'Int' | 'Float';
 
@@ -36,8 +43,21 @@ export const BASE_PROPS: ElementProps = {
   src: '',
 };
 
-export const CONN_ACTIONS: ConnAction[] = ['navigate', 'toggle', 'show', 'hide', 'setText'];
+export const NAV_CONN_ACTIONS: ConnAction[] = ['navigate', 'popBackStack', 'navigateAndClear'];
+export const CONN_ACTIONS: ConnAction[] = [
+  'navigate',
+  'popBackStack',
+  'navigateAndClear',
+  'toggle',
+  'show',
+  'hide',
+  'setText',
+];
 export const SCALE_MODES: ScaleMode[] = ['inherit', 'fixed', 'proportional', 'percent'];
+
+export function isNavAction(action: string): boolean {
+  return action === 'navigate' || action === 'popBackStack' || action === 'navigateAndClear';
+}
 
 export interface Block {
   id: string;
@@ -301,9 +321,11 @@ export function cleanConnections(project: Project): void {
   const screenIds = new Set(project.screens.map((s) => s.id));
   project.connections = project.connections.filter((c) => {
     if (!elIds.has(c.from)) return false;
-    return c.action === 'navigate'
-      ? Boolean(c.targetScreen && screenIds.has(c.targetScreen))
-      : Boolean(c.targetEl && elIds.has(c.targetEl));
+    if (c.action === 'popBackStack') return true;
+    if (c.action === 'navigate' || c.action === 'navigateAndClear') {
+      return Boolean(c.targetScreen && screenIds.has(c.targetScreen));
+    }
+    return Boolean(c.targetEl && elIds.has(c.targetEl));
   });
 }
 

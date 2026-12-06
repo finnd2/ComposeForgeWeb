@@ -186,6 +186,7 @@ function fileRole(path: string): string {
   if (path.endsWith('AppLogic.kt')) return 'Deine Aktionslogik; wird beim erneuten Export nicht überschrieben';
   if (path.endsWith('MainActivity.kt')) return 'Android-Einstieg; wird beim erneuten Export nicht überschrieben';
   if (path.endsWith('Screen.kt')) return 'Generierte Compose-Oberfläche';
+  if (path.endsWith('AppState.kt')) return 'Zentraler App-State über alle Screens (State-Hoisting)';
   if (path.endsWith('AppNavigation.kt')) return 'Generierte Navigation und Routen';
   if (path.endsWith('UiActions.kt')) return 'Generierte Action-ID-Konstanten';
   if (path.endsWith('ActionRegistry.kt')) return 'Dynamische Anbindung der App-Logik';
@@ -249,7 +250,10 @@ export function androidProjectFiles(project: Project): ExportFile[] {
     { path: 'app/src/main/res/values/themes.xml', code: themesXml() },
     { path: 'gradle/wrapper/gradle-wrapper.properties', code: wrapperProperties() },
     { path: 'local.properties.example', code: '# Beispiel: sdk.dir=/pfad/zum/android-sdk\n' },
-    { path: '.gitignore', code: '.gradle/\nlocal.properties\nbuild/\napp/build/\n.idea/\n' },
+    {
+      path: '.gitignore',
+      code: '.gradle/\nlocal.properties\nbuild/\napp/build/\n*.apk\n*.jar\nmedia/\n.idea/\n',
+    },
   ];
 
   const docsPlaceholder: ExportFile[] = [

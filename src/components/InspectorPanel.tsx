@@ -18,6 +18,7 @@ import {
   createBlock,
   findElement,
   findScreen,
+  isNavAction,
   type Block,
   type ConnAction,
   type Element,
@@ -43,6 +44,8 @@ const FIELD_LABELS: Record<string, string> = {
 
 const NAV_ACTIONS: Record<ConnAction, string> = {
   navigate: 'Navigiere zu Screen',
+  popBackStack: 'Zurück (popBackStack)',
+  navigateAndClear: 'Navigieren & Stack leeren',
   toggle: 'Sichtbarkeit umschalten',
   show: 'Einblenden',
   hide: 'Ausblenden',
@@ -103,7 +106,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({ doc, page, onPag
     const def = BLOCK_MAP[newBlockType];
     if (!def) return;
     const params: Record<string, string> = { ...def.defaults };
-    if (newBlockType === 'navigate') {
+    if (newBlockType === 'navigate' || newBlockType === 'navigateAndClear') {
       const other = doc.project.screens.find((s) => s.id !== doc.activeScreenId) ?? doc.project.screens[0];
       params.targetScreen = other.id;
     } else if (['toggle', 'show', 'hide', 'setText'].includes(newBlockType)) {
@@ -570,9 +573,11 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({ doc, page, onPag
           {doc.project.connections.map((c) => {
             const src = findElement(doc.project, c.from);
             const target =
-              c.action === 'navigate'
-                ? findScreen(doc.project, c.targetScreen || '')?.name
-                : findElement(doc.project, c.targetEl || '')?.name;
+              c.action === 'popBackStack'
+                ? 'Back-Stack'
+                : c.action === 'navigate' || c.action === 'navigateAndClear'
+                  ? findScreen(doc.project, c.targetScreen || '')?.name
+                  : findElement(doc.project, c.targetEl || '')?.name;
             return (
               <div key={c.id} className="text-[11px] text-[#8b92a6] flex items-center justify-between gap-2">
                 <span className="truncate">
@@ -663,9 +668,9 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({ doc, page, onPag
           <div className="space-y-2 pt-1">
             <div className="text-[10px] text-[#717990] leading-snug">
               {ownState ? `Objekt-State: ${ownState} · ` : ''}
-              Gemeinsame States:{' '}
+              AppState:{' '}
               {doc.project.sharedState.length > 0
-                ? doc.project.sharedState.map((s) => s.name).join(', ')
+                ? doc.project.sharedState.map((s) => `appState.${s.name}`).join(', ')
                 : 'keine'}
             </div>
             <select
@@ -759,7 +764,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({ doc, page, onPag
                 </FormRow>
               </>
             )}
-            {block.type === 'navigate' && (
+            {(block.type === 'navigate' || block.type === 'navigateAndClear') && (
               <FormRow label="Ziel-Screen">
                 <select
                   value={block.params.targetScreen ?? ''}
@@ -777,6 +782,11 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({ doc, page, onPag
                   ))}
                 </select>
               </FormRow>
+            )}
+            {block.type === 'popBackStack' && (
+              <div className="text-[11px] text-[#717990]">
+                Kehrt zum vorherigen Screen zurück (<code className="font-mono text-[#c4b5fd]">onNavigateBack()</code>).
+              </div>
             )}
             {['toggle', 'show', 'hide', 'setText'].includes(block.type) && (
               <>
@@ -934,10 +944,13 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({ doc, page, onPag
           ) : (
             <div className="space-y-2">
               {conns.map((c) => {
+                const isNav = isNavAction(c.action);
                 const targetName =
-                  c.action === 'navigate'
-                    ? screenMap[c.targetScreen || ''] ?? '?'
-                    : allElMap[c.targetEl || ''] ?? '?';
+                  c.action === 'popBackStack'
+                    ? 'Vorheriger Screen'
+                    : isNav
+                      ? screenMap[c.targetScreen || ''] ?? '?'
+                      : allElMap[c.targetEl || ''] ?? '?';
                 return (
                   <div
                     key={c.id}
@@ -945,7 +958,9 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({ doc, page, onPag
                   >
                     <div className="flex items-center justify-between gap-2 text-xs">
                       <span className="truncate font-medium text-[#d7dae3]">
-                        {NAV_ACTIONS[c.action]} → {targetName}
+                        {c.action === 'popBackStack'
+                          ? NAV_ACTIONS.popBackStack
+                          : `${NAV_ACTIONS[c.action]} → ${targetName}`}
                       </span>
                       <button
                         type="button"
@@ -955,7 +970,36 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({ doc, page, onPag
                         <X className="w-3.5 h-3.5" />
                       </button>
                     </div>
-                    {c.action !== 'navigate' && (
+                    {isNav ? (
+                      <div className="space-y-1.5">
+                        <select
+                          value={c.action}
+                          onChange={(e) =>
+                            doc.updateConnection(c.id, { action: e.target.value as ConnAction })
+                          }
+                          className={inputCls}
+                        >
+                          <option value="navigate">Navigieren (Standard)</option>
+                          <option value="popBackStack">Zurück (popBackStack)</option>
+                          <option value="navigateAndClear">Navigieren & Stack leeren (popUpTo)</option>
+                        </select>
+                        {c.action !== 'popBackStack' && (
+                          <select
+                            value={c.targetScreen ?? ''}
+                            onChange={(e) =>
+                              doc.updateConnection(c.id, { targetScreen: e.target.value })
+                            }
+                            className={inputCls}
+                          >
+                            {doc.project.screens.map((s) => (
+                              <option key={s.id} value={s.id}>
+                                Ziel: {s.name}
+                              </option>
+                            ))}
+                          </select>
+                        )}
+                      </div>
+                    ) : (
                       <div className="grid grid-cols-2 gap-1.5">
                         <select
                           value={c.action}
@@ -1008,6 +1052,13 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({ doc, page, onPag
                     </option>
                   ))}
               </select>
+              <button
+                type="button"
+                onClick={() => doc.addConnection(element.id, 'popBackStack')}
+                className="w-full py-1.5 px-2.5 bg-[#1c2030] border border-[#2a3042] hover:border-[#8b5cf6] rounded-md text-xs text-[#d7dae3] text-left transition-colors"
+              >
+                + Zurück-Aktion (popBackStack)
+              </button>
               <div className="text-[11px] text-[#717990]">
                 Tipp: Mit dem Verbinden-Werkzeug (C) auf ein anderes Element ziehen.
               </div>
@@ -1132,7 +1183,7 @@ const SharedStatesModal: React.FC<{ doc: DocumentController; onClose: () => void
 
         <div className="p-4 space-y-3">
           <p className="text-xs text-[#8b92a6] leading-relaxed">
-            Diese States werden pro Screen automatisch als <code className="font-mono text-[#c4b5fd]">remember</code>-Variable deklariert und sind für alle Bausteine sichtbar. Startwert als Kotlin-Ausdruck (z. B. <code className="font-mono text-[#c4b5fd]">"Hallo"</code>, <code className="font-mono text-[#c4b5fd]">false</code>, <code className="font-mono text-[#c4b5fd]">0</code>).
+            Diese States werden zentral in <code className="font-mono text-[#c4b5fd]">AppState.kt</code> gehoistet, von <code className="font-mono text-[#c4b5fd]">GeneratedApp</code> an alle Screens übergeben und bleiben beim Screen-Wechsel erhalten. Zugriff per <code className="font-mono text-[#c4b5fd]">appState.&lt;name&gt;</code>; Startwert als Kotlin-Ausdruck (z. B. <code className="font-mono text-[#c4b5fd]">"Hallo"</code>, <code className="font-mono text-[#c4b5fd]">false</code>, <code className="font-mono text-[#c4b5fd]">0</code>).
           </p>
 
           <div className="space-y-2 max-h-64 overflow-y-auto">

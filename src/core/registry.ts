@@ -145,6 +145,7 @@ function emitText(el: Element, c: EmitContextLike): string[] {
 function emitButton(outlined: boolean) {
   return (el: Element, c: EmitContextLike): string[] => {
     const f = el.props;
+    c.extraImports.add('androidx.compose.foundation.layout.PaddingValues');
     const head = outlined ? 'OutlinedButton(' : 'Button(';
     const style = outlined
       ? [
@@ -159,6 +160,7 @@ function emitButton(outlined: boolean) {
       ...c.clickLines(el),
       `    modifier = ${c.modifier(el)},`,
       `    shape = RoundedCornerShape(${c.d(f.radius, el, 'x')}),`,
+      '    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),',
       ...style,
       ') {',
       `    Text(text = ${c.textExpr(el)}, fontSize = ${c.sp(f.fontSize, el)}, fontWeight = ${weight(el)})`,
@@ -173,7 +175,7 @@ function emitFab(el: Element, c: EmitContextLike): string[] {
     'FloatingActionButton(',
     ...c.clickLines(el),
     `    modifier = ${c.modifier(el)},`,
-    '    shape = CircleShape,',
+    '    shape = RoundedCornerShape(16.dp),',
     `    containerColor = ${kColor(f.bg)},`,
     `    contentColor = ${kColor(f.fg)}`,
     ') {',
@@ -518,6 +520,29 @@ export const BLOCK_DEFS: BlockDef[] = [
     },
   },
   {
+    type: 'popBackStack',
+    label: 'Zurück (popBackStack)',
+    category: 'Verbindungen',
+    description: 'Kehrt zum vorherigen Screen im Back-Stack zurück.',
+    defaults: {},
+    eventOnly: true,
+    emit: () => emptyFragment({ event: ['onNavigateBack()'] }),
+  },
+  {
+    type: 'navigateAndClear',
+    label: 'Navigieren & Stack leeren',
+    category: 'Verbindungen',
+    description: 'Navigiert zu einem Screen und leert den bisherigen Back-Stack (popUpTo).',
+    defaults: { targetScreen: '' },
+    eventOnly: true,
+    emit: (block, _el, ctx) => {
+      const conn = resolveConnection(block, ctx);
+      const target = conn ? conn.targetScreen : block.params.targetScreen;
+      if (!target || !(target in ctx.routes)) return emptyFragment();
+      return emptyFragment({ event: [`onNavigateAndClear(Routes.${ctx.routes[target]})`] });
+    },
+  },
+  {
     type: 'toggle',
     label: 'Sichtbarkeit umschalten',
     category: 'Verbindungen',
@@ -579,14 +604,14 @@ export const BLOCK_DEFS: BlockDef[] = [
     type: 'set_state',
     label: 'Gemeinsamen State setzen',
     category: 'Logik',
-    description: 'Schreibt einen Wert in einen gemeinsamen Projekt-State.',
+    description: 'Schreibt einen Wert in einen gemeinsamen Projekt-State (AppState).',
     defaults: { name: '', value: '' },
     eventOnly: true,
     emit: (block) => {
       const name = kIdent((block.params.name ?? '').trim());
       if (!name) return emptyFragment();
       const value = block.params.value ?? '';
-      return emptyFragment({ event: [`${name} = ${value}`] });
+      return emptyFragment({ event: [`appState.${name} = ${value}`] });
     },
   },
   {

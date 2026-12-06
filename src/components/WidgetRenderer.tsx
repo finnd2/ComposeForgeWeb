@@ -53,7 +53,7 @@ export const WidgetRenderer: React.FC<WidgetRendererProps> = ({
   if (type === 'button') {
     return (
       <div
-        className="w-full h-full flex items-center justify-center select-none overflow-hidden px-3"
+        className="w-full h-full flex items-center justify-center select-none overflow-hidden px-2 py-1"
         style={{
           backgroundColor: props.bg,
           color: props.fg,
@@ -70,7 +70,7 @@ export const WidgetRenderer: React.FC<WidgetRendererProps> = ({
   if (type === 'outlined') {
     return (
       <div
-        className="w-full h-full flex items-center justify-center select-none overflow-hidden px-3"
+        className="w-full h-full flex items-center justify-center select-none overflow-hidden px-2 py-1"
         style={{
           border: `1.5px solid ${props.fg}`,
           color: props.fg,

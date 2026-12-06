@@ -42,7 +42,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -290,14 +289,19 @@ function blockComment(block: Block, el: Element, project: Project): string {
   if (block.auto && block.params.connectionId) {
     const conn = project.connections.find((c) => c.id === block.params.connectionId);
     if (conn) {
+      if (conn.action === 'popBackStack') {
+        return commentLine('[Verbindung] Zurück (popBackStack)');
+      }
       let target = '?';
-      if (conn.action === 'navigate') {
+      if (conn.action === 'navigate' || conn.action === 'navigateAndClear') {
         target = findScreen(project, conn.targetScreen || '')?.name ?? '?';
       } else {
         target = findElement(project, conn.targetEl || '')?.name ?? '?';
       }
       const labels: Record<string, string> = {
         navigate: 'Navigation',
+        popBackStack: 'Zurück',
+        navigateAndClear: 'Navigation & Stack leeren',
         toggle: 'Sichtbarkeit umschalten',
         show: 'Einblenden',
         hide: 'Ausblenden',
@@ -371,24 +375,61 @@ function analyzeTargets(project: Project, screen: Screen): { vis: Set<string>; t
   return { vis, text };
 }
 
-function renderSharedState(project: Project): string[] {
-  const lines: string[] = [];
-  const seen = new Set<string>();
+function normalizeStateInitial(type: string, rawInitial: string): string {
   const defaults: Record<string, string> = {
     String: '""',
     Boolean: 'false',
     Int: '0',
     Float: '0f',
   };
+  const trimmed = rawInitial.trim();
+  if (!trimmed) return defaults[type] ?? 'Unit';
+  if (type === 'Float' && /^-?\d+(\.\d+)?$/.test(trimmed)) {
+    return `${trimmed}f`;
+  }
+  return trimmed;
+}
+
+function appStateSource(pkg: string, project: Project): string {
+  const props: string[] = [];
+  const seen = new Set<string>();
   for (const sv of project.sharedState) {
     const name = kIdent(sv.name);
     if (seen.has(name)) continue;
     seen.add(name);
-    const initial = sv.initial.trim() || defaults[sv.type] || 'Unit';
-    lines.push(`// [State] ${sv.name} (${sv.type})`);
-    lines.push(`var ${name} by remember { mutableStateOf(${initial}) }`);
+    const initial = normalizeStateInitial(sv.type, sv.initial);
+    props.push(`    // [State] ${sv.name} (${sv.type})`);
+    props.push(`    var ${name}: ${sv.type} by mutableStateOf(${initial})`);
   }
-  return lines;
+
+  const imports = [
+    'import androidx.compose.runtime.Composable',
+    'import androidx.compose.runtime.Stable',
+    ...(props.length > 0
+      ? [
+          'import androidx.compose.runtime.getValue',
+          'import androidx.compose.runtime.mutableStateOf',
+          'import androidx.compose.runtime.setValue',
+        ]
+      : []),
+    'import androidx.compose.runtime.remember',
+  ];
+
+  const classBlock =
+    props.length > 0 ? ['@Stable', 'class AppState {', ...props, '}'] : ['@Stable', 'class AppState'];
+
+  return [
+    `package ${pkg}`,
+    '',
+    ...imports,
+    '',
+    '/** Generiert von ComposeForge – zentraler App-State über alle Screens. Nicht manuell bearbeiten. */',
+    ...classBlock,
+    '',
+    '@Composable',
+    'fun rememberAppState(): AppState = remember { AppState() }',
+    '',
+  ].join('\n');
 }
 
 function resourceName(stem: string, used: Set<string>): string {
@@ -582,7 +623,6 @@ function generateScreen(
     head.push(`Box(modifier = ${rootModifier}) {`);
   }
 
-  const fullState = [...renderSharedState(project), ...stateLines];
   const trimmedBody =
     bodyLines.length > 0 && bodyLines[bodyLines.length - 1] === ''
       ? bodyLines.slice(0, -1)
@@ -607,10 +647,13 @@ function generateScreen(
     '@Composable',
     `fun ${fn}(`,
     '    actions: ActionRegistry,',
-    '    onNavigate: (String) -> Unit = {}',
+    '    appState: AppState = rememberAppState(),',
+    '    onNavigate: (String) -> Unit = {},',
+    '    onNavigateBack: () -> Unit = {},',
+    '    onNavigateAndClear: (String) -> Unit = {}',
     ') {',
-    ...indentLines(fullState, 4),
-    ...(fullState.length > 0 ? [''] : []),
+    ...indentLines(stateLines, 4),
+    ...(stateLines.length > 0 ? [''] : []),
     ...indentLines(head, 4),
     ...indentLines(trimmedBody, 8),
     '    }',
@@ -654,6 +697,7 @@ export function exportKotlinCompose(inputProject: Project): ExportFile[] {
   };
 
   const start = infos.find((i) => i.screen.id === project.startScreen) ?? infos[0];
+  add('AppState.kt', appStateSource(pkg, project));
   add(
     'AppNavigation.kt',
     [
@@ -669,12 +713,32 @@ export function exportKotlinCompose(inputProject: Project): ExportFile[] {
       '}',
       '',
       '@Composable',
-      'fun GeneratedApp(actions: ActionRegistry) {',
+      'fun GeneratedApp(',
+      '    actions: ActionRegistry,',
+      '    appState: AppState = rememberAppState()',
+      ') {',
       '    val navController = rememberNavController()',
       `    NavHost(navController = navController, startDestination = Routes.${start.constName}) {`,
       ...infos.flatMap((i) => [
         `        composable(Routes.${i.constName}) {`,
-        `            ${i.fn}(actions = actions, onNavigate = { navController.navigate(it) })`,
+        `            ${i.fn}(`,
+        '                actions = actions,',
+        '                appState = appState,',
+        '                onNavigate = { route ->',
+        '                    navController.navigate(route) {',
+        '                        launchSingleTop = true',
+        '                    }',
+        '                },',
+        '                onNavigateBack = {',
+        '                    navController.popBackStack()',
+        '                },',
+        '                onNavigateAndClear = { route ->',
+        '                    navController.navigate(route) {',
+        '                        popUpTo(navController.graph.id) { inclusive = true }',
+        '                        launchSingleTop = true',
+        '                    }',
+        '                }',
+        '            )',
         '        }',
       ]),
       '    }',

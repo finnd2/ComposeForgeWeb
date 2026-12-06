@@ -1,13 +1,15 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Flag, Pencil, Plus, Trash2 } from 'lucide-react';
 import { hitTestArea, snapMove, snapToGrid, type Rect } from '../core/geometry';
-import { findScreen, type Element } from '../core/model';
+import { findScreen, isNavAction, usesStatusBarsPadding, type Element } from '../core/model';
 import { getWidgetDef } from '../core/registry';
 import type { DocumentController } from '../hooks/useDocument';
 import { WidgetRenderer } from './WidgetRenderer';
 
 const CONN_COLORS: Record<string, string> = {
   navigate: '#38bdf8',
+  popBackStack: '#fbbf24',
+  navigateAndClear: '#f472b6',
   toggle: '#a78bfa',
   show: '#a78bfa',
   hide: '#a78bfa',
@@ -70,6 +72,7 @@ export const DesignCanvas: React.FC<DesignCanvasProps> = ({
 
   const { device, grid } = doc.project;
   const screen = doc.activeScreen;
+  const hasStatusBarsPadding = usesStatusBarsPadding(doc.project, screen);
 
   // Fit to viewport on mount / fitTrigger / device size change
   const fitToView = useCallback(() => {
@@ -442,6 +445,12 @@ export const DesignCanvas: React.FC<DesignCanvasProps> = ({
         </button>
 
         <div className="ml-auto flex items-center gap-2 text-[11px] text-[#717990] font-mono tabular-nums pr-2 shrink-0">
+          {hasStatusBarsPadding && (
+            <>
+              <span className="text-[#c4b5fd]">Statusleiste 24dp</span>
+              <span>·</span>
+            </>
+          )}
           <span>{Math.round(zoom * 100)}%</span>
           <span>·</span>
           <span>
@@ -514,11 +523,37 @@ export const DesignCanvas: React.FC<DesignCanvasProps> = ({
               </svg>
             )}
 
+            {/* Status bar 24dp safe-area indicator when statusBarsPadding is active */}
+            {hasStatusBarsPadding && (
+              <div
+                aria-hidden="true"
+                style={{
+                  position: 'absolute',
+                  top: 0,
+                  left: 0,
+                  width: '100%',
+                  height: '24px',
+                  zIndex: 4900,
+                  background:
+                    'repeating-linear-gradient(-45deg, rgba(139,92,246,0.14), rgba(139,92,246,0.14) 5px, rgba(139,92,246,0.05) 5px, rgba(139,92,246,0.05) 10px)',
+                  borderBottom: `${1 / zoom}px dashed rgba(139,92,246,0.75)`,
+                }}
+                className="pointer-events-none flex items-center justify-between px-2 select-none"
+              >
+                <span className="px-1.5 py-0.5 rounded bg-[#0f1219]/80 text-[#c4b5fd] font-mono text-[9px] leading-none tracking-wide border border-[#8b5cf6]/35">
+                  Statusleiste · 24 dp
+                </span>
+                <span className="px-1.5 py-0.5 rounded bg-[#0f1219]/80 text-[#9aa3b8] font-mono text-[9px] leading-none border border-[#2a3042]/70">
+                  statusBarsPadding()
+                </span>
+              </div>
+            )}
+
             {/* Screen elements */}
             {screen.elements.map((el, idx) => {
               const selected = doc.selection.includes(el.id);
               const singleSelected = selected && doc.selection.length === 1 && tool === 'select';
-              const navConns = screenConns.filter((c) => c.from === el.id && c.action === 'navigate');
+              const navConns = screenConns.filter((c) => c.from === el.id && isNavAction(c.action));
               return (
                 <div
                   key={el.id}
@@ -545,6 +580,13 @@ export const DesignCanvas: React.FC<DesignCanvasProps> = ({
                   {/* Navigation badge */}
                   {navConns.map((nc) => {
                     const targetScreen = findScreen(doc.project, nc.targetScreen || '');
+                    const badgeColor = CONN_COLORS[nc.action] ?? CONN_COLORS.navigate;
+                    const label =
+                      nc.action === 'popBackStack'
+                        ? '← Zurück'
+                        : nc.action === 'navigateAndClear'
+                          ? `⇒ ${targetScreen?.name ?? '?'} (Clear)`
+                          : `→ ${targetScreen?.name ?? '?'}`;
                     return (
                       <div
                         key={nc.id}
@@ -552,13 +594,14 @@ export const DesignCanvas: React.FC<DesignCanvasProps> = ({
                           position: 'absolute',
                           top: '-18px',
                           left: 0,
-                          color: CONN_COLORS.navigate,
+                          color: badgeColor,
+                          borderColor: `${badgeColor}66`,
                           fontSize: '11px',
                           fontWeight: 600,
                         }}
-                        className="pointer-events-none whitespace-nowrap bg-[#0f1219]/90 px-1.5 py-0.5 rounded text-[10px] leading-none border border-[#38bdf8]/40"
+                        className="pointer-events-none whitespace-nowrap bg-[#0f1219]/90 px-1.5 py-0.5 rounded text-[10px] leading-none border"
                       >
-                        → {targetScreen?.name ?? '?'}
+                        {label}
                       </div>
                     );
                   })}
@@ -606,7 +649,7 @@ export const DesignCanvas: React.FC<DesignCanvasProps> = ({
             >
               {/* Element-to-element connections */}
               {screenConns.map((c) => {
-                if (c.action === 'navigate' || !c.targetEl) return null;
+                if (isNavAction(c.action) || !c.targetEl) return null;
                 const a = byId[c.from];
                 const b = byId[c.targetEl];
                 if (!a || !b) return null;
@@ -699,11 +742,9 @@ export const DesignCanvas: React.FC<DesignCanvasProps> = ({
           style={{ left: `${contextMenu.x}px`, top: `${contextMenu.y}px` }}
           className="fixed z-50 min-w-[190px] bg-[#151924] border border-[#2a3042] rounded-lg shadow-xl py-1 text-xs text-[#d7dae3]"
         >
-          {doc.project.screens.filter((s) => s.id !== screen.id).length > 0 && (
-            <div className="px-2.5 py-1 text-[10px] font-semibold text-[#717990]">
-              Navigation zu …
-            </div>
-          )}
+          <div className="px-2.5 py-1 text-[10px] font-semibold text-[#717990]">
+            Navigation …
+          </div>
           {doc.project.screens
             .filter((s) => s.id !== screen.id)
             .map((s) => (
@@ -719,7 +760,17 @@ export const DesignCanvas: React.FC<DesignCanvasProps> = ({
                 → {s.name}
               </button>
             ))}
-          {doc.project.screens.length > 1 && <div className="my-1 border-t border-[#262b39]" />}
+          <button
+            type="button"
+            onClick={() => {
+              doc.addConnection(contextMenu.elementId, 'popBackStack');
+              setContextMenu(null);
+            }}
+            className="w-full text-left px-3 py-1.5 hover:bg-[#2a2340] hover:text-white transition-colors text-amber-300"
+          >
+            ← Zurück (popBackStack)
+          </button>
+          <div className="my-1 border-t border-[#262b39]" />
           <button
             type="button"
             onClick={() => {

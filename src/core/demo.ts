@@ -160,7 +160,7 @@ export function createDemoProject(): Project {
     ],
     connections: [
       { id: 'demo_c1', from: 'login_button', action: 'navigate', targetScreen: 'screen_home' },
-      { id: 'demo_c2', from: 'home_logout', action: 'navigate', targetScreen: 'screen_login' },
+      { id: 'demo_c2', from: 'home_logout', action: 'navigateAndClear', targetScreen: 'screen_login' },
       { id: 'demo_c3', from: 'home_toggle', action: 'toggle', targetEl: 'home_card' },
       { id: 'demo_c4', from: 'home_toggle', action: 'toggle', targetEl: 'home_card_text' },
       { id: 'demo_c5', from: 'home_status', action: 'setText', targetEl: 'home_greeting', param: 'Status: aktiv ✔' },

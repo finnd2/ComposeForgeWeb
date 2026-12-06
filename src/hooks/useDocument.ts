@@ -10,6 +10,7 @@ import {
   ensureProjectBlocks,
   findElement,
   findScreen,
+  isNavAction,
   normalizeProject,
   uid,
   type Block,
@@ -542,8 +543,8 @@ export function useDocument() {
     ) => {
       mutate((p) => {
         let conns = p.connections;
-        if (action === 'navigate') {
-          conns = conns.filter((c) => !(c.from === source && c.action === 'navigate'));
+        if (isNavAction(action)) {
+          conns = conns.filter((c) => !(c.from === source && isNavAction(c.action)));
         } else if (
           conns.some((c) => c.from === source && c.action === action && c.targetEl === opts.targetEl)
         ) {
@@ -555,8 +556,10 @@ export function useDocument() {
             id: uid('c'),
             from: source,
             action,
-            ...(opts.targetScreen ? { targetScreen: opts.targetScreen } : {}),
-            ...(opts.targetEl ? { targetEl: opts.targetEl } : {}),
+            ...(action !== 'popBackStack' && opts.targetScreen
+              ? { targetScreen: opts.targetScreen }
+              : {}),
+            ...(!isNavAction(action) && opts.targetEl ? { targetEl: opts.targetEl } : {}),
             ...(opts.param !== undefined ? { param: opts.param } : {}),
           },
         ];
@@ -576,8 +579,19 @@ export function useDocument() {
         const conn = p.connections.find((c) => c.id === connId);
         if (!conn) return;
         Object.assign(conn, changes);
-        if (conn.action === 'navigate') delete conn.targetEl;
-        else delete conn.targetScreen;
+        if (conn.action === 'popBackStack') {
+          delete conn.targetEl;
+          delete conn.targetScreen;
+        } else if (conn.action === 'navigate' || conn.action === 'navigateAndClear') {
+          delete conn.targetEl;
+          if (!conn.targetScreen || !findScreen(p, conn.targetScreen)) {
+            const other =
+              p.screens.find((s) => s.id !== activeScreenIdRef.current) ?? p.screens[0];
+            if (other) conn.targetScreen = other.id;
+          }
+        } else {
+          delete conn.targetScreen;
+        }
         ensureProjectBlocks(p);
       });
     },

@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { RotateCcw, X } from 'lucide-react';
-import { findElement, findScreen, type Element, type Project } from '../core/model';
+import { findElement, findScreen, usesStatusBarsPadding, type Element, type Project } from '../core/model';
 import { WidgetRenderer } from './WidgetRenderer';
 
 interface PreviewModalProps {
@@ -24,14 +24,16 @@ function nowStamp(): string {
 
 export const PreviewModal: React.FC<PreviewModalProps> = ({ project, onClose }) => {
   const startId = findScreen(project, project.startScreen)?.id ?? project.screens[0].id;
-  const [activeScreenId, setActiveScreenId] = useState(startId);
+  const [backStack, setBackStack] = useState<string[]>([startId]);
   const [runtime, setRuntime] = useState<Record<string, RuntimeState>>({});
   const [logs, setLogs] = useState<string[]>([`${nowStamp()}  Vorschau gestartet (${project.name})`]);
 
+  const activeScreenId = backStack[backStack.length - 1] ?? startId;
   const screen = useMemo(
     () => findScreen(project, activeScreenId) ?? project.screens[0],
     [project, activeScreenId],
   );
+  const hasStatusBarsPadding = usesStatusBarsPadding(project, screen);
 
   const appendLog = (entries: string[]) => {
     if (entries.length === 0) return;
@@ -68,12 +70,34 @@ export const PreviewModal: React.FC<PreviewModalProps> = ({ project, onClose }) 
       messages.push(`actions.dispatch("${el.actionId}")`);
     }
 
-    let navigateTo: string | null = null;
+    let navEffect:
+      | { mode: 'navigate'; targetId: string }
+      | { mode: 'popBackStack' }
+      | { mode: 'navigateAndClear'; targetId: string }
+      | null = null;
+
     for (const conn of project.connections.filter((c) => c.from === el.id)) {
       if (conn.action === 'navigate') {
         const target = findScreen(project, conn.targetScreen || '');
         messages.push(`onNavigate("${target?.name ?? '?'}")`);
-        if (target) navigateTo = target.id;
+        if (target) navEffect = { mode: 'navigate', targetId: target.id };
+        continue;
+      }
+      if (conn.action === 'popBackStack') {
+        const prevId = backStack.length > 1 ? backStack[backStack.length - 2] : null;
+        const prevName = prevId ? findScreen(project, prevId)?.name : null;
+        messages.push(
+          prevName
+            ? `onNavigateBack() → "${prevName}"`
+            : 'onNavigateBack() (Start-Screen erreicht)',
+        );
+        navEffect = { mode: 'popBackStack' };
+        continue;
+      }
+      if (conn.action === 'navigateAndClear') {
+        const target = findScreen(project, conn.targetScreen || '');
+        messages.push(`onNavigateAndClear("${target?.name ?? '?'}") [Back-Stack geleert]`);
+        if (target) navEffect = { mode: 'navigateAndClear', targetId: target.id };
         continue;
       }
       const target = findElement(project, conn.targetEl || '');
@@ -101,12 +125,27 @@ export const PreviewModal: React.FC<PreviewModalProps> = ({ project, onClose }) 
       } else if (blk.type === 'toast') {
         messages.push(`Toast("${blk.params.message ?? el.name}")`);
       } else if (blk.type === 'set_state' && blk.params.name) {
-        messages.push(`${blk.params.name} = ${blk.params.value ?? ''}`);
+        messages.push(`appState.${blk.params.name} = ${blk.params.value ?? ''}`);
       } else if (blk.type === 'navigate' && blk.params.targetScreen) {
         const target = findScreen(project, blk.params.targetScreen);
         if (target) {
           messages.push(`onNavigate("${target.name}")`);
-          navigateTo = target.id;
+          navEffect = { mode: 'navigate', targetId: target.id };
+        }
+      } else if (blk.type === 'popBackStack') {
+        const prevId = backStack.length > 1 ? backStack[backStack.length - 2] : null;
+        const prevName = prevId ? findScreen(project, prevId)?.name : null;
+        messages.push(
+          prevName
+            ? `onNavigateBack() → "${prevName}"`
+            : 'onNavigateBack() (Start-Screen erreicht)',
+        );
+        navEffect = { mode: 'popBackStack' };
+      } else if (blk.type === 'navigateAndClear' && blk.params.targetScreen) {
+        const target = findScreen(project, blk.params.targetScreen);
+        if (target) {
+          messages.push(`onNavigateAndClear("${target.name}") [Back-Stack geleert]`);
+          navEffect = { mode: 'navigateAndClear', targetId: target.id };
         }
       }
     }
@@ -119,12 +158,24 @@ export const PreviewModal: React.FC<PreviewModalProps> = ({ project, onClose }) 
     }
 
     setRuntime(nextRt);
-    if (navigateTo) setActiveScreenId(navigateTo);
+    if (navEffect) {
+      const effect = navEffect;
+      setBackStack((prev) => {
+        if (effect.mode === 'popBackStack') {
+          return prev.length > 1 ? prev.slice(0, -1) : prev;
+        }
+        if (effect.mode === 'navigateAndClear') {
+          return [effect.targetId];
+        }
+        if (prev[prev.length - 1] === effect.targetId) return prev;
+        return [...prev, effect.targetId];
+      });
+    }
     appendLog(messages);
   };
 
   const handleReset = () => {
-    setActiveScreenId(startId);
+    setBackStack([startId]);
     setRuntime({});
     setLogs([`${nowStamp()}  Vorschau zurückgesetzt`]);
   };
@@ -143,10 +194,13 @@ export const PreviewModal: React.FC<PreviewModalProps> = ({ project, onClose }) 
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            <span className="text-[11px] font-mono tabular-nums text-[#717990] hidden sm:inline">
+              Back-Stack: {backStack.length}
+            </span>
             <label className="text-xs text-[#8b92a6]">Screen:</label>
             <select
               value={screen.id}
-              onChange={(e) => setActiveScreenId(e.target.value)}
+              onChange={(e) => setBackStack([e.target.value])}
               className="bg-[#0b0d12] border border-[#262b39] focus:border-[#8b5cf6] rounded-md px-2.5 py-1 text-xs text-[#d7dae3] outline-none"
             >
               {project.screens.map((s) => (
@@ -201,6 +255,26 @@ export const PreviewModal: React.FC<PreviewModalProps> = ({ project, onClose }) 
                 }}
                 className="relative rounded-[18px] overflow-hidden shadow-[0_20px_60px_rgba(0,0,0,0.7)] ring-4 ring-[#1f2433]"
               >
+                {hasStatusBarsPadding && (
+                  <div
+                    aria-hidden="true"
+                    style={{
+                      position: 'absolute',
+                      top: 0,
+                      left: 0,
+                      width: '100%',
+                      height: '24px',
+                      zIndex: 40,
+                      background: 'rgba(15, 18, 25, 0.22)',
+                      borderBottom: '1px dashed rgba(139,92,246,0.55)',
+                    }}
+                    className="pointer-events-none flex items-center justify-end px-2.5 select-none"
+                  >
+                    <span className="text-[9px] font-mono text-[#c4b5fd] bg-[#0f1219]/75 px-1.5 py-0.5 rounded leading-none">
+                      24 dp
+                    </span>
+                  </div>
+                )}
                 {screen.elements.map((el) => {
                   if (isHidden(el)) return null;
                   const actionable = isActionable(el);

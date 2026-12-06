@@ -1,0 +1,17 @@
+# Dependencies & build outputs
+node_modules/
+dist/
+.gradle/
+build/
+app/build/
+
+# Binaries & archives (must never be committed)
+*.apk
+*.jar
+*.zip
+
+# Media assets & local IDE/OS files
+media/
+local.properties
+.idea/
+.DS_Store
