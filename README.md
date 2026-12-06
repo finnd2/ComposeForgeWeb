@@ -1,6 +1,6 @@
 # ComposeForge
 
-Real-Time Visual UI Designer and Logic Builder for Android apps outputting **Kotlin + Jetpack Compose (Material 3)** — running directly in the browser with React, TypeScript, Vite, and Tailwind CSS.
+Real-Time Visual UI Designer and Logic Builder for Android apps outputting **Kotlin + Jetpack Compose (Material 3)** — running directly in the browser with React, TypeScript, Vite, and Tailwind CSS actively.
 
 ## Features
 
