@@ -1,0 +1,740 @@
+import {
+  allElements,
+  cloneProject,
+  ensureElementBlocks,
+  ensureProjectBlocks,
+  findElement,
+  findScreen,
+  usesStatusBarsPadding,
+  type Block,
+  type Element,
+  type Project,
+  type Screen,
+} from './model';
+import {
+  BLOCK_MAP,
+  WIDGET_MAP,
+  emptyFragment,
+  kColor,
+  kConstName,
+  kIdent,
+  kNum,
+  kPascal,
+  kstr,
+  routeOf,
+  safePackage,
+  type EmitContextLike,
+} from './registry';
+
+export interface ExportFile {
+  path: string;
+  code: string;
+  userOwned?: boolean;
+  binaryBase64?: string;
+}
+
+const BASE_IMPORTS = `import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp`;
+
+function actionRegistrySource(pkg: string): string {
+  return `package ${pkg}
+
+import android.util.Log
+
+/**
+ * Dynamische Logik-Anbindung: Die generierte UI ruft nur \`dispatch(id)\` auf.
+ * Wer reagiert, wird jederzeit per \`register(id)\` festgelegt – ohne UI-Änderung.
+ */
+class ActionRegistry {
+    private val handlers = mutableMapOf<String, MutableList<(Any?) -> Unit>>()
+
+    fun register(id: String, handler: (Any?) -> Unit): () -> Unit {
+        handlers.getOrPut(id) { mutableListOf() }.add(handler)
+        return { handlers[id]?.remove(handler) }
+    }
+
+    fun registerAll(map: Map<String, (Any?) -> Unit>) = map.forEach { (id, h) -> register(id, h) }
+
+    fun dispatch(id: String, payload: Any? = null) {
+        val list = handlers[id]
+        if (list.isNullOrEmpty()) {
+            Log.d("ComposeForge", "Keine Logik für Action '$id' registriert")
+            return
+        }
+        list.toList().forEach { it(payload) }
+    }
+}
+`;
+}
+
+function mainActivitySource(pkg: string): string {
+  return `package ${pkg}
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.material3.MaterialTheme
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        val actions = ActionRegistry().apply { bindAppLogic() }
+        setContent { MaterialTheme { GeneratedApp(actions) } }
+    }
+}
+`;
+}
+
+function ratio(n: number, base: number): string {
+  if (!base) return '0';
+  const s = (n / base).toFixed(6).replace(/0+$/, '').replace(/\.$/, '');
+  return s || '0';
+}
+
+function indentLines(lines: string[], spaces: number): string[] {
+  const pad = ' '.repeat(spaces);
+  return lines.map((l) => (l ? pad + l : l));
+}
+
+function oneLine(text: string): string {
+  return text.split(/\r?\n/).join(' ').trim();
+}
+
+function commentLine(text: string): string {
+  const clean = oneLine(text);
+  if (!clean) return '';
+  return clean.startsWith('//') ? clean : `// ${clean}`;
+}
+
+function localDecl(entry: string): string {
+  const s = entry.trim();
+  if (!s) return '';
+  if (s.startsWith('val ') || s.startsWith('var ')) return s;
+  if (s.includes('=')) {
+    const idx = s.indexOf('=');
+    const left = s.slice(0, idx);
+    const expr = s.slice(idx + 1).trim();
+    if (left.includes(':')) {
+      const cIdx = left.indexOf(':');
+      const name = left.slice(0, cIdx).trim();
+      const type = left.slice(cIdx + 1).trim();
+      return `val ${kIdent(name)}: ${type} = ${expr}`;
+    }
+    return `val ${kIdent(left.trim())} = ${expr}`;
+  }
+  return `val ${kIdent(s)} = Unit`;
+}
+
+function stateDecl(entry: string): string {
+  const s = entry.trim();
+  if (!s) return '';
+  if (s.startsWith('val ') || s.startsWith('var ')) return s;
+  if (s.includes('=')) {
+    const idx = s.indexOf('=');
+    const left = s.slice(0, idx);
+    const expr = s.slice(idx + 1).trim();
+    if (left.includes(':')) {
+      const cIdx = left.indexOf(':');
+      const name = left.slice(0, cIdx).trim();
+      const type = left.slice(cIdx + 1).trim();
+      return `var ${kIdent(name)}: ${type} by remember { mutableStateOf(${expr}) }`;
+    }
+    return `var ${kIdent(left.trim())} by remember { mutableStateOf(${expr}) }`;
+  }
+  return `var ${kIdent(s)} by remember { mutableStateOf(Unit) }`;
+}
+
+function normalizeImport(raw: string): string | null {
+  let value = raw.trim();
+  if (value.startsWith('import ')) value = value.slice(7).trim();
+  if (!value || value.includes(' ') || value.includes(';')) return null;
+  return value;
+}
+
+class EmitContext implements EmitContextLike {
+  project: Project;
+  screen: Screen;
+  routes: Record<string, string>;
+  byId: Record<string, Element>;
+  visTargets: Set<string>;
+  textTargets: Set<string>;
+  media: Record<string, string>;
+  eventMap: Record<string, string[]> | null;
+  extraImports: Set<string>;
+
+  constructor(
+    project: Project,
+    screen: Screen,
+    routes: Record<string, string>,
+    opts: {
+      media?: Record<string, string>;
+      eventMap?: Record<string, string[]> | null;
+      extraImports?: Set<string>;
+      visTargets?: Set<string>;
+      textTargets?: Set<string>;
+    } = {},
+  ) {
+    this.project = project;
+    this.screen = screen;
+    this.routes = routes;
+    this.byId = Object.fromEntries(screen.elements.map((e) => [e.id, e]));
+    this.media = opts.media ?? {};
+    this.eventMap = opts.eventMap ?? null;
+    this.extraImports = opts.extraImports ?? new Set();
+    this.visTargets = opts.visTargets ?? new Set();
+    this.textTargets = opts.textTargets ?? new Set();
+  }
+
+  modeFor(el?: Element | null): string {
+    if (!el) return this.project.scaleMode;
+    return el.scaleMode === 'inherit' ? this.project.scaleMode : el.scaleMode;
+  }
+
+  needsConstraints(): boolean {
+    return (
+      this.project.scaleMode !== 'fixed' ||
+      this.screen.elements.some((e) => this.modeFor(e) !== 'fixed')
+    );
+  }
+
+  needsScale(): boolean {
+    return (
+      this.project.scaleMode === 'proportional' ||
+      this.project.scaleMode === 'percent' ||
+      this.screen.elements.some((e) => {
+        const m = this.modeFor(e);
+        return m === 'proportional' || m === 'percent';
+      })
+    );
+  }
+
+  d(n: number, el?: Element | null, axis: 'x' | 'y' = 'x'): string {
+    const mode = this.modeFor(el);
+    if (mode === 'fixed') return `${kNum(n)}.dp`;
+    if (mode === 'proportional') return `(${kNum(n)}f * s).dp`;
+    const base = axis === 'x' ? 'maxWidth' : 'maxHeight';
+    const denom = axis === 'x' ? this.project.device.w : this.project.device.h;
+    return `(${base} * ${ratio(n, denom)}f)`;
+  }
+
+  sp(n: number, el?: Element | null): string {
+    return this.modeFor(el) === 'fixed' ? `${kNum(n)}.sp` : `(${kNum(n)}f * s).sp`;
+  }
+
+  modifier(el: Element): string {
+    return `Modifier.offset(x = ${this.d(el.x, el, 'x')}, y = ${this.d(el.y, el, 'y')}).size(width = ${this.d(el.w, el, 'x')}, height = ${this.d(el.h, el, 'y')})`;
+  }
+
+  textExpr(el: Element): string {
+    return this.textTargets.has(el.id) ? `text_${el.id}` : kstr(el.props.text ?? '');
+  }
+
+  eventLines(el: Element): string[] {
+    if (this.eventMap) return [...(this.eventMap[el.id] ?? [])];
+    return [];
+  }
+
+  clickLines(el: Element, indent = '    '): string[] {
+    const b = this.eventLines(el);
+    if (b.length === 0) return [`${indent}onClick = { },`];
+    return [`${indent}onClick = {`, ...b.map((l) => `${indent}    ${l}`), `${indent}},`];
+  }
+
+  callback(el: Element, name: string, assign: string): string[] {
+    return [
+      `    ${name} = {`,
+      `        ${assign}`,
+      ...this.eventLines(el).map((l) => `        ${l}`),
+      '    },',
+    ];
+  }
+}
+
+interface RenderedBlock {
+  comment: string;
+  imports: string[];
+  state: string[];
+  locals: string[];
+  event: string[];
+  ui: string[];
+  prelude: string[];
+}
+
+function blockComment(block: Block, el: Element, project: Project): string {
+  if (block.comment.trim()) return commentLine(block.comment);
+  if (block.type === 'widget') return commentLine(`[Widget] ${el.name} (${el.type})`);
+  if (block.auto && block.params.autoKind === 'actionId') {
+    return commentLine(`[Action] ${el.actionId || 'kein Action-ID'}`);
+  }
+  if (block.auto && block.params.connectionId) {
+    const conn = project.connections.find((c) => c.id === block.params.connectionId);
+    if (conn) {
+      let target = '?';
+      if (conn.action === 'navigate') {
+        target = findScreen(project, conn.targetScreen || '')?.name ?? '?';
+      } else {
+        target = findElement(project, conn.targetEl || '')?.name ?? '?';
+      }
+      const labels: Record<string, string> = {
+        navigate: 'Navigation',
+        toggle: 'Sichtbarkeit umschalten',
+        show: 'Einblenden',
+        hide: 'Ausblenden',
+        setText: 'Text setzen',
+      };
+      return commentLine(`[Verbindung] ${labels[conn.action] ?? conn.action} → ${target}`);
+    }
+  }
+  if (block.kind === 'custom') {
+    const first = block.code.split(/\r?\n/).find((l) => l.trim())?.trim() ?? block.slot;
+    return commentLine(`[Custom] ${first.slice(0, 60)}`);
+  }
+  if (BLOCK_MAP[block.type]) {
+    return commentLine(`[${BLOCK_MAP[block.type].label}]`);
+  }
+  return commentLine(`[${block.type}]`);
+}
+
+function renderBlock(
+  block: Block,
+  el: Element,
+  ctx: EmitContext,
+  payload: string | null,
+): RenderedBlock | null {
+  if (!block.enabled) return null;
+  const comment = blockComment(block, el, ctx.project);
+  if (block.type === 'widget') {
+    return { comment, imports: [], state: [], locals: [], event: [], ui: [], prelude: [] };
+  }
+  let frag = emptyFragment();
+  if (block.kind === 'custom' || !BLOCK_MAP[block.type]) {
+    frag = emptyFragment({
+      imports: [...block.imports],
+      locals: [...block.locals],
+      state: [...block.state],
+      ui: block.slot === 'ui' ? block.code.split(/\r?\n/).filter((l) => l.trim()) : [],
+      event: block.slot !== 'ui' ? block.code.split(/\r?\n/).filter((l) => l.trim()) : [],
+    });
+  } else {
+    const def = BLOCK_MAP[block.type];
+    frag = def.emit ? def.emit(block, el, ctx, payload) : emptyFragment();
+  }
+  return { comment, ...frag };
+}
+
+function analyzeTargets(project: Project, screen: Screen): { vis: Set<string>; text: Set<string> } {
+  const vis = new Set(screen.elements.filter((e) => e.props.hidden).map((e) => e.id));
+  const text = new Set<string>();
+  const ids = new Set(screen.elements.map((e) => e.id));
+
+  for (const el of screen.elements) {
+    for (const block of el.blocks) {
+      if (!block.enabled) continue;
+      let action: string | null = null;
+      let targetEl: string | undefined;
+      if (block.auto && block.params.connectionId) {
+        const conn = project.connections.find((c) => c.id === block.params.connectionId);
+        if (conn) {
+          action = conn.action;
+          targetEl = conn.targetEl;
+        }
+      } else if (['toggle', 'show', 'hide', 'setText'].includes(block.type)) {
+        action = block.type;
+        targetEl = block.params.targetEl;
+      }
+      if (!action || !targetEl || !ids.has(targetEl)) continue;
+      if (action === 'toggle' || action === 'show' || action === 'hide') vis.add(targetEl);
+      if (action === 'setText') text.add(targetEl);
+    }
+  }
+  return { vis, text };
+}
+
+function renderSharedState(project: Project): string[] {
+  const lines: string[] = [];
+  const seen = new Set<string>();
+  const defaults: Record<string, string> = {
+    String: '""',
+    Boolean: 'false',
+    Int: '0',
+    Float: '0f',
+  };
+  for (const sv of project.sharedState) {
+    const name = kIdent(sv.name);
+    if (seen.has(name)) continue;
+    seen.add(name);
+    const initial = sv.initial.trim() || defaults[sv.type] || 'Unit';
+    lines.push(`// [State] ${sv.name} (${sv.type})`);
+    lines.push(`var ${name} by remember { mutableStateOf(${initial}) }`);
+  }
+  return lines;
+}
+
+function resourceName(stem: string, used: Set<string>): string {
+  let base = stem
+    .toLowerCase()
+    .replace(/[^a-z0-9_]/g, '_')
+    .replace(/^_+|_+$/g, '') || 'image';
+  if (/^\d/.test(base)) base = `img_${base}`;
+  let name = base;
+  let i = 2;
+  while (used.has(name)) {
+    name = `${base}_${i}`;
+    i++;
+  }
+  used.add(name);
+  return name;
+}
+
+function collectMedia(project: Project): { media: Record<string, string>; files: ExportFile[] } {
+  const media: Record<string, string> = {};
+  const files: ExportFile[] = [];
+  const used = new Set<string>();
+  const bySrc = new Map<string, string>();
+
+  for (const el of allElements(project)) {
+    const src = (el.props.src || '').trim();
+    if (!src) continue;
+    if (bySrc.has(src)) {
+      media[el.id] = bySrc.get(src)!;
+      continue;
+    }
+
+    const dataMatch = src.match(/^data:image\/(png|jpeg|jpg|webp|gif);base64,(.+)$/i);
+    if (dataMatch) {
+      const ext = dataMatch[1].toLowerCase() === 'jpeg' ? 'jpg' : dataMatch[1].toLowerCase();
+      const rawName = (el.props.srcName || el.name || 'image').replace(/\.[^.]+$/, '');
+      const name = resourceName(rawName, used);
+      bySrc.set(src, name);
+      media[el.id] = name;
+      files.push({
+        path: `app/src/main/res/drawable-nodpi/${name}.${ext}`,
+        code: '',
+        binaryBase64: dataMatch[2],
+      });
+    }
+  }
+  return { media, files };
+}
+
+function generateScreen(
+  project: Project,
+  screen: Screen,
+  fn: string,
+  routes: Record<string, string>,
+  media: Record<string, string>,
+): string {
+  for (const el of screen.elements) {
+    ensureElementBlocks(project, el);
+  }
+  const { vis: visTargets, text: textTargets } = analyzeTargets(project, screen);
+  const extraImports = new Set<string>();
+  const stateLines: string[] = [];
+  const preludeLines: string[] = [];
+  const bodyLines: string[] = [];
+
+  const renderedMap: Record<string, RenderedBlock[]> = {};
+  const eventMap: Record<string, string[]> = {};
+
+  for (const el of screen.elements) {
+    const wd = WIDGET_MAP[el.type];
+    const payload = wd && (wd.event === 'change' || wd.event === 'toggle') ? 'it' : null;
+    const ctx = new EmitContext(project, screen, routes, {
+      media,
+      visTargets,
+      textTargets,
+      extraImports,
+    });
+    const renderedBlocks: RenderedBlock[] = [];
+    const evLines: string[] = [];
+
+    for (const block of el.blocks) {
+      const rb = renderBlock(block, el, ctx, payload);
+      if (!rb) continue;
+      renderedBlocks.push(rb);
+      for (const imp of rb.imports) extraImports.add(imp);
+      if (block.type !== 'widget') {
+        const uiSlot = block.kind === 'custom' && block.slot === 'ui';
+        if (!uiSlot && (rb.event.length > 0 || rb.locals.length > 0)) {
+          evLines.push(rb.comment);
+          for (const l of rb.locals) {
+            const decl = localDecl(l);
+            if (decl) evLines.push(decl);
+          }
+          evLines.push(...rb.event);
+        }
+        if (rb.state.length > 0) {
+          stateLines.push(rb.comment);
+          for (const st of rb.state) {
+            const decl = stateDecl(st);
+            if (decl) stateLines.push(decl);
+          }
+        }
+        if (rb.prelude.length > 0) {
+          preludeLines.push(rb.comment, ...rb.prelude);
+        }
+      }
+    }
+    renderedMap[el.id] = renderedBlocks;
+    eventMap[el.id] = evLines;
+  }
+
+  const ctx = new EmitContext(project, screen, routes, {
+    media,
+    eventMap,
+    extraImports,
+    visTargets,
+    textTargets,
+  });
+
+  if (preludeLines.length > 0) {
+    bodyLines.push(...preludeLines, '');
+  }
+
+  for (const el of screen.elements) {
+    const enabledBlocks = el.blocks.filter((b) => b.enabled);
+    const renderedBlocks = renderedMap[el.id] ?? [];
+    const autoState: string[] = [];
+    if (visTargets.has(el.id)) {
+      autoState.push(`var visible_${el.id} by remember { mutableStateOf(${el.props.hidden ? 'false' : 'true'}) }`);
+    }
+    if (textTargets.has(el.id) && el.type !== 'textfield') {
+      autoState.push(`var text_${el.id} by remember { mutableStateOf(${kstr(el.props.text ?? '')}) }`);
+    }
+    const wd = WIDGET_MAP[el.type];
+    if (wd?.state) {
+      autoState.push(...wd.state(el, ctx));
+    }
+    if (autoState.length > 0) {
+      stateLines.push(commentLine(`[State] ${el.name}`), ...autoState);
+    }
+
+    const elBody: string[] = [];
+    for (let i = 0; i < enabledBlocks.length; i++) {
+      const block = enabledBlocks[i];
+      const rb = renderedBlocks[i];
+      if (!rb) continue;
+      if (block.type === 'widget') {
+        elBody.push(rb.comment);
+        if (wd) {
+          elBody.push(...wd.emit(el, ctx));
+        } else {
+          elBody.push(`// Unbekanntes Element: ${el.type}`);
+        }
+      } else if (block.slot === 'ui' && (rb.ui.length > 0 || rb.locals.length > 0)) {
+        elBody.push(rb.comment);
+        for (const l of rb.locals) {
+          const decl = localDecl(l);
+          if (decl) elBody.push(decl);
+        }
+        elBody.push(...rb.ui);
+      }
+    }
+
+    if (visTargets.has(el.id)) {
+      bodyLines.push(`if (visible_${el.id}) {`);
+      bodyLines.push(...elBody.map((line) => (line ? `    ${line}` : line)));
+      bodyLines.push('}');
+    } else {
+      bodyLines.push(...elBody);
+    }
+    bodyLines.push('');
+  }
+
+  const needsConstraints = ctx.needsConstraints();
+  const needsScale = ctx.needsScale();
+  const usesPercent = screen.elements.some((e) => ctx.modeFor(e) === 'percent');
+  const statusPadding = usesStatusBarsPadding(project, screen);
+  if (statusPadding) {
+    extraImports.add('androidx.compose.foundation.layout.statusBarsPadding');
+  }
+
+  let rootModifier = `Modifier.fillMaxSize().background(${kColor(screen.bg)})`;
+  if (statusPadding) rootModifier += '.statusBarsPadding()';
+
+  const head: string[] = [];
+  if (needsConstraints) {
+    head.push(`BoxWithConstraints(modifier = ${rootModifier}) {`);
+    if (needsScale) head.push(`    val s = maxWidth.value / ${project.device.w}f`);
+    if (usesPercent) head.push('    // Prozent-Bausteine: maxWidth/maxHeight als Referenz');
+  } else {
+    head.push(`Box(modifier = ${rootModifier}) {`);
+  }
+
+  const fullState = [...renderSharedState(project), ...stateLines];
+  const trimmedBody =
+    bodyLines.length > 0 && bodyLines[bodyLines.length - 1] === ''
+      ? bodyLines.slice(0, -1)
+      : bodyLines;
+
+  const baseSet = new Set(BASE_IMPORTS.split('\n'));
+  const dynamicImports = Array.from(extraImports)
+    .sort()
+    .map(normalizeImport)
+    .filter((v): v is string => Boolean(v && !baseSet.has(`import ${v}`)))
+    .map((v) => `import ${v}`);
+  const uniqueDynamic = Array.from(new Set(dynamicImports));
+  const importsBlock =
+    uniqueDynamic.length > 0 ? `${BASE_IMPORTS}\n${uniqueDynamic.join('\n')}` : BASE_IMPORTS;
+
+  const out: string[] = [
+    `package ${safePackage(project.packageName)}`,
+    '',
+    importsBlock,
+    '',
+    `/** Generiert von ComposeForge – Screen "${screen.name}". Nicht manuell bearbeiten. */`,
+    '@Composable',
+    `fun ${fn}(`,
+    '    actions: ActionRegistry,',
+    '    onNavigate: (String) -> Unit = {}',
+    ') {',
+    ...indentLines(fullState, 4),
+    ...(fullState.length > 0 ? [''] : []),
+    ...indentLines(head, 4),
+    ...indentLines(trimmedBody, 8),
+    '    }',
+    '}',
+    '',
+  ];
+  return out.join('\n');
+}
+
+export function exportKotlinCompose(inputProject: Project): ExportFile[] {
+  const project = cloneProject(inputProject);
+  ensureProjectBlocks(project);
+
+  const pkg = safePackage(project.packageName);
+  const base = `app/src/main/java/${pkg.replace(/\./g, '/')}`;
+
+  const usedRoutes = new Set<string>();
+  const infos = project.screens.map((s) => {
+    const root = routeOf(s.name);
+    let route = root;
+    let k = 2;
+    while (usedRoutes.has(route)) {
+      route = `${root}_${k}`;
+      k++;
+    }
+    usedRoutes.add(route);
+    return {
+      screen: s,
+      fn: `${kPascal(route)}Screen`,
+      route,
+      constName: kConstName(route),
+    };
+  });
+
+  const routes = Object.fromEntries(infos.map((i) => [i.screen.id, i.constName]));
+  const { media, files: mediaFiles } = collectMedia(project);
+  const files: ExportFile[] = [];
+
+  const add = (name: string, code: string, userOwned = false) => {
+    files.push({ path: `${base}/${name}`, code, userOwned });
+  };
+
+  const start = infos.find((i) => i.screen.id === project.startScreen) ?? infos[0];
+  add(
+    'AppNavigation.kt',
+    [
+      `package ${pkg}`,
+      '',
+      'import androidx.compose.runtime.Composable',
+      'import androidx.navigation.compose.NavHost',
+      'import androidx.navigation.compose.composable',
+      'import androidx.navigation.compose.rememberNavController',
+      '',
+      'object Routes {',
+      ...infos.map((i) => `    const val ${i.constName} = "${i.route}"`),
+      '}',
+      '',
+      '@Composable',
+      'fun GeneratedApp(actions: ActionRegistry) {',
+      '    val navController = rememberNavController()',
+      `    NavHost(navController = navController, startDestination = Routes.${start.constName}) {`,
+      ...infos.flatMap((i) => [
+        `        composable(Routes.${i.constName}) {`,
+        `            ${i.fn}(actions = actions, onNavigate = { navController.navigate(it) })`,
+        '        }',
+      ]),
+      '    }',
+      '}',
+      '',
+    ].join('\n'),
+  );
+
+  for (const info of infos) {
+    add(`${info.fn}.kt`, generateScreen(project, info.screen, info.fn, routes, media));
+  }
+
+  const actionIds = Array.from(
+    new Set([
+      ...allElements(project)
+        .map((e) => e.actionId)
+        .filter(Boolean),
+      ...allElements(project).flatMap((e) =>
+        e.blocks
+          .filter((b) => b.enabled && b.type === 'dispatch')
+          .map((b) => b.params.actionId || e.actionId)
+          .filter(Boolean),
+      ),
+    ]),
+  );
+
+  add(
+    'UiActions.kt',
+    [
+      `package ${pkg}`,
+      '',
+      'object UiActions {',
+      ...actionIds.map((a) => `    const val ${kConstName(a)} = "${a}"`),
+      '}',
+      '',
+    ].join('\n'),
+  );
+
+  add('ActionRegistry.kt', actionRegistrySource(pkg));
+
+  add(
+    'AppLogic.kt',
+    [
+      `package ${pkg}`,
+      '',
+      '// DEINE Logik – wird von ComposeForge nur einmal erzeugt.',
+      'fun ActionRegistry.bindAppLogic() {',
+      ...actionIds.flatMap((a) => [
+        `    register(UiActions.${kConstName(a)}) { payload ->`,
+        `        // TODO: ${a}`,
+        '    }',
+        '',
+      ]),
+      '}',
+      '',
+    ].join('\n'),
+    true,
+  );
+
+  add('MainActivity.kt', mainActivitySource(pkg), true);
+  files.push(...mediaFiles);
+  return files;
+}

@@ -1,0 +1,768 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Flag, Pencil, Plus, Trash2 } from 'lucide-react';
+import { hitTestArea, snapMove, snapToGrid, type Rect } from '../core/geometry';
+import { findScreen, type Element } from '../core/model';
+import { getWidgetDef } from '../core/registry';
+import type { DocumentController } from '../hooks/useDocument';
+import { WidgetRenderer } from './WidgetRenderer';
+
+const CONN_COLORS: Record<string, string> = {
+  navigate: '#38bdf8',
+  toggle: '#a78bfa',
+  show: '#a78bfa',
+  hide: '#a78bfa',
+  setText: '#34d399',
+};
+
+type HandleDir = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w';
+
+const HANDLES: Array<{ dir: HandleDir; fx: number; fy: number; cursor: string }> = [
+  { dir: 'nw', fx: 0, fy: 0, cursor: 'nwse-resize' },
+  { dir: 'n', fx: 0.5, fy: 0, cursor: 'ns-resize' },
+  { dir: 'ne', fx: 1, fy: 0, cursor: 'nesw-resize' },
+  { dir: 'e', fx: 1, fy: 0.5, cursor: 'ew-resize' },
+  { dir: 'se', fx: 1, fy: 1, cursor: 'nwse-resize' },
+  { dir: 's', fx: 0.5, fy: 1, cursor: 'ns-resize' },
+  { dir: 'sw', fx: 0, fy: 1, cursor: 'nesw-resize' },
+  { dir: 'w', fx: 0, fy: 0.5, cursor: 'ew-resize' },
+];
+
+interface DesignCanvasProps {
+  doc: DocumentController;
+  tool: 'select' | 'connect';
+  showGrid: boolean;
+  snapGrid: boolean;
+  useGuides: boolean;
+  zoom: number;
+  onZoomChange: (next: number) => void;
+  fitTrigger: number;
+}
+
+export const DesignCanvas: React.FC<DesignCanvasProps> = ({
+  doc,
+  tool,
+  showGrid,
+  snapGrid,
+  useGuides,
+  zoom,
+  onZoomChange,
+  fitTrigger,
+}) => {
+  const viewportRef = useRef<HTMLDivElement>(null);
+  const phoneRef = useRef<HTMLDivElement>(null);
+
+  const [guides, setGuides] = useState<{ v: number[]; h: number[] }>({ v: [], h: [] });
+  const [marquee, setMarquee] = useState<Rect | null>(null);
+  const [linkDraft, setLinkDraft] = useState<{
+    srcId: string;
+    x1: number;
+    y1: number;
+    x2: number;
+    y2: number;
+  } | null>(null);
+  const [contextMenu, setContextMenu] = useState<{
+    x: number;
+    y: number;
+    elementId: string;
+  } | null>(null);
+  const [renamingScreenId, setRenamingScreenId] = useState<string | null>(null);
+  const [renameValue, setRenameValue] = useState('');
+
+  const { device, grid } = doc.project;
+  const screen = doc.activeScreen;
+
+  // Fit to viewport on mount / fitTrigger / device size change
+  const fitToView = useCallback(() => {
+    const vp = viewportRef.current;
+    if (!vp) return;
+    const padX = 80;
+    const padY = 80;
+    const availW = Math.max(200, vp.clientWidth - padX);
+    const availH = Math.max(200, vp.clientHeight - padY);
+    const nextZoom = Math.max(0.25, Math.min(1.35, Math.min(availW / device.w, availH / device.h)));
+    onZoomChange(Number(nextZoom.toFixed(2)));
+  }, [device.w, device.h, onZoomChange]);
+
+  useEffect(() => {
+    fitToView();
+  }, [fitTrigger, fitToView]);
+
+  // Close context menu on click outside
+  useEffect(() => {
+    if (!contextMenu) return;
+    const close = () => setContextMenu(null);
+    window.addEventListener('pointerdown', close);
+    return () => window.removeEventListener('pointerdown', close);
+  }, [contextMenu]);
+
+  const clientToCanvas = useCallback(
+    (clientX: number, clientY: number) => {
+      const rect = phoneRef.current?.getBoundingClientRect();
+      if (!rect) return { x: 0, y: 0 };
+      return {
+        x: (clientX - rect.left) / zoom,
+        y: (clientY - rect.top) / zoom,
+      };
+    },
+    [zoom],
+  );
+
+  // Wheel zoom with Ctrl
+  const handleWheel = (e: React.WheelEvent) => {
+    if (e.ctrlKey || e.metaKey) {
+      e.preventDefault();
+      const factor = e.deltaY < 0 ? 1.1 : 1 / 1.1;
+      onZoomChange(Math.max(0.25, Math.min(3, Number((zoom * factor).toFixed(2)))));
+    }
+  };
+
+  // Drag & drop from widget palette
+  const handleDragOver = (e: React.DragEvent) => {
+    if (e.dataTransfer.types.includes('application/x-composeforge-widget')) {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'copy';
+    }
+  };
+
+  const handleDrop = (e: React.DragEvent) => {
+    const type = e.dataTransfer.getData('application/x-composeforge-widget');
+    if (!type) return;
+    e.preventDefault();
+    const wd = getWidgetDef(type);
+    const pos = clientToCanvas(e.clientX, e.clientY);
+    const rawX = pos.x - wd.w / 2;
+    const rawY = pos.y - wd.h / 2;
+    const x = snapGrid ? snapToGrid(rawX, grid) : Math.round(rawX);
+    const y = snapGrid ? snapToGrid(rawY, grid) : Math.round(rawY);
+    doc.addElement(type, x, y);
+  };
+
+  // Start dragging an element or connecting
+  const handleElementPointerDown = (e: React.PointerEvent, el: Element) => {
+    if (e.button !== 0) return;
+    e.stopPropagation();
+    setContextMenu(null);
+
+    if (tool === 'connect') {
+      const wd = getWidgetDef(el.type);
+      if (!wd.event) {
+        doc.notify(`${el.name} löst kein Ereignis aus`);
+        return;
+      }
+      const startPt = { x: el.x + el.w / 2, y: el.y + el.h / 2 };
+      const curPt = clientToCanvas(e.clientX, e.clientY);
+      setLinkDraft({ srcId: el.id, x1: startPt.x, y1: startPt.y, x2: curPt.x, y2: curPt.y });
+
+      const onMove = (ev: PointerEvent) => {
+        const p = clientToCanvas(ev.clientX, ev.clientY);
+        setLinkDraft((prev) => (prev ? { ...prev, x2: p.x, y2: p.y } : null));
+      };
+      const onUp = (ev: PointerEvent) => {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+        const p = clientToCanvas(ev.clientX, ev.clientY);
+        setLinkDraft(null);
+        // Hit test topmost target element
+        const hit = [...screen.elements]
+          .reverse()
+          .find(
+            (cand) =>
+              cand.id !== el.id &&
+              p.x >= cand.x &&
+              p.x <= cand.x + cand.w &&
+              p.y >= cand.y &&
+              p.y <= cand.y + cand.h,
+          );
+        if (hit) {
+          doc.addConnection(el.id, 'toggle', { targetEl: hit.id });
+          doc.notify(`Verbindung erstellt: ${el.name} → ${hit.name} (Sichtbarkeit umschalten)`);
+        }
+      };
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+      return;
+    }
+
+    // Select mode
+    let nextSel = doc.selection;
+    if (e.shiftKey || e.ctrlKey || e.metaKey) {
+      nextSel = doc.selection.includes(el.id)
+        ? doc.selection.filter((id) => id !== el.id)
+        : [...doc.selection, el.id];
+      doc.setSelection(nextSel);
+    } else if (!doc.selection.includes(el.id)) {
+      nextSel = [el.id];
+      doc.setSelection(nextSel);
+    }
+
+    const movingIds = nextSel.includes(el.id) ? nextSel : [el.id];
+    const startClient = { x: e.clientX, y: e.clientY };
+    const origPositions = screen.elements
+      .filter((item) => movingIds.includes(item.id))
+      .map((item) => ({ id: item.id, x: item.x, y: item.y, w: item.w, h: item.h }));
+
+    const others: Rect[] = screen.elements
+      .filter((item) => !movingIds.includes(item.id) && !item.props.hidden)
+      .map((item) => ({ x: item.x, y: item.y, w: item.w, h: item.h }));
+
+    let started = false;
+
+    const onMove = (ev: PointerEvent) => {
+      const dx = (ev.clientX - startClient.x) / zoom;
+      const dy = (ev.clientY - startClient.y) / zoom;
+      if (!started && Math.hypot(dx, dy) < 1.5) return;
+      if (!started) {
+        started = true;
+        doc.beginGesture();
+      }
+
+      if (origPositions.length === 1) {
+        const orig = origPositions[0];
+        const snapped = snapMove(
+          { x: orig.x + dx, y: orig.y + dy, w: orig.w, h: orig.h },
+          others,
+          grid,
+          snapGrid,
+          useGuides,
+          6 / zoom,
+        );
+        setGuides({ v: snapped.guidesV, h: snapped.guidesH });
+        doc.updateGeometryLive([{ id: orig.id, x: snapped.x, y: snapped.y }]);
+      } else {
+        setGuides({ v: [], h: [] });
+        const updates = origPositions.map((o) => ({
+          id: o.id,
+          x: snapGrid ? snapToGrid(o.x + dx, grid) : Math.round(o.x + dx),
+          y: snapGrid ? snapToGrid(o.y + dy, grid) : Math.round(o.y + dy),
+        }));
+        doc.updateGeometryLive(updates);
+      }
+    };
+
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      setGuides({ v: [], h: [] });
+      if (started) doc.endGesture();
+    };
+
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  };
+
+  // Resize handle drag
+  const handleResizePointerDown = (e: React.PointerEvent, el: Element, dir: HandleDir) => {
+    if (e.button !== 0) return;
+    e.stopPropagation();
+    const startClient = { x: e.clientX, y: e.clientY };
+    const orig = { x: el.x, y: el.y, w: el.w, h: el.h };
+    doc.beginGesture();
+
+    const onMove = (ev: PointerEvent) => {
+      const dx = (ev.clientX - startClient.x) / zoom;
+      const dy = (ev.clientY - startClient.y) / zoom;
+      let left = orig.x;
+      let top = orig.y;
+      let right = orig.x + orig.w;
+      let bottom = orig.y + orig.h;
+      const sn = (v: number) => (snapGrid ? snapToGrid(v, grid) : Math.round(v));
+
+      if (dir.includes('e')) right = sn(right + dx);
+      if (dir.includes('w')) left = sn(left + dx);
+      if (dir.includes('s')) bottom = sn(bottom + dy);
+      if (dir.includes('n')) top = sn(top + dy);
+
+      const minSize = 4;
+      if (right - left < minSize) {
+        if (dir.includes('w')) left = right - minSize;
+        else right = left + minSize;
+      }
+      if (bottom - top < minSize) {
+        if (dir.includes('n')) top = bottom - minSize;
+        else bottom = top + minSize;
+      }
+      doc.updateGeometryLive([{ id: el.id, x: left, y: top, w: right - left, h: bottom - top }]);
+    };
+
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      doc.endGesture();
+    };
+
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  };
+
+  // Rubber-band selection on background
+  const handleCanvasPointerDown = (e: React.PointerEvent) => {
+    if (e.button !== 0) return;
+    setContextMenu(null);
+    if (tool !== 'select') return;
+    const start = clientToCanvas(e.clientX, e.clientY);
+    doc.setSelection([]);
+
+    const onMove = (ev: PointerEvent) => {
+      const cur = clientToCanvas(ev.clientX, ev.clientY);
+      const area: Rect = {
+        x: Math.min(start.x, cur.x),
+        y: Math.min(start.y, cur.y),
+        w: Math.abs(cur.x - start.x),
+        h: Math.abs(cur.y - start.y),
+      };
+      setMarquee(area);
+      const rects = screen.elements.map((el) => ({ x: el.x, y: el.y, w: el.w, h: el.h }));
+      const indices = hitTestArea(rects, area);
+      doc.setSelection(indices.map((idx) => screen.elements[idx].id));
+    };
+
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      setMarquee(null);
+    };
+
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  };
+
+  // Element map for connection lines
+  const byId = useMemo(
+    () => Object.fromEntries(screen.elements.map((e) => [e.id, e])),
+    [screen.elements],
+  );
+
+  // Connections originating on this screen
+  const screenConns = useMemo(
+    () => doc.project.connections.filter((c) => Boolean(byId[c.from])),
+    [doc.project.connections, byId],
+  );
+
+  // Grid lines
+  const gridLines = useMemo(() => {
+    if (!showGrid || grid <= 0) return { v: [], h: [] };
+    const v: Array<{ pos: number; major: boolean }> = [];
+    const h: Array<{ pos: number; major: boolean }> = [];
+    for (let x = 0, i = 0; x <= device.w; x += grid, i++) {
+      v.push({ pos: x, major: i % 4 === 0 });
+    }
+    for (let y = 0, i = 0; y <= device.h; y += grid, i++) {
+      h.push({ pos: y, major: i % 4 === 0 });
+    }
+    return { v, h };
+  }, [showGrid, grid, device.w, device.h]);
+
+  const startRename = (id: string, currentName: string) => {
+    setRenamingScreenId(id);
+    setRenameValue(currentName);
+  };
+
+  const commitRename = () => {
+    if (renamingScreenId && renameValue.trim()) {
+      doc.renameScreen(renamingScreenId, renameValue.trim());
+    }
+    setRenamingScreenId(null);
+  };
+
+  return (
+    <div className="flex-1 flex flex-col min-w-0 h-full bg-[#0d0f14] relative">
+      {/* Screen tabs bar */}
+      <div className="h-9 bg-[#0f1219] border-b border-[#1d212c] px-2 flex items-center gap-1 overflow-x-auto shrink-0 select-none">
+        {doc.project.screens.map((s) => {
+          const active = s.id === screen.id;
+          const isStart = s.id === doc.project.startScreen;
+          return (
+            <div
+              key={s.id}
+              onClick={() => doc.setActiveScreen(s.id)}
+              onDoubleClick={() => startRename(s.id, s.name)}
+              className={`group flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-medium cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
+                active
+                  ? 'bg-[#8b5cf6]/20 text-white border border-[#8b5cf6]/40'
+                  : 'text-[#8b92a6] hover:text-white hover:bg-[#1c2030] border border-transparent'
+              }`}
+            >
+              {isStart && <Flag className="w-3 h-3 text-[#c4b5fd]" />}
+              {renamingScreenId === s.id ? (
+                <input
+                  autoFocus
+                  value={renameValue}
+                  onChange={(e) => setRenameValue(e.target.value)}
+                  onBlur={commitRename}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') commitRename();
+                    if (e.key === 'Escape') setRenamingScreenId(null);
+                  }}
+                  onClick={(e) => e.stopPropagation()}
+                  className="bg-[#0b0d12] border border-[#8b5cf6] rounded px-1 py-0 text-xs text-white outline-none w-24"
+                />
+              ) : (
+                <span>{s.name}</span>
+              )}
+              {active && renamingScreenId !== s.id && (
+                <span className="flex items-center gap-0.5 ml-1 opacity-60 group-hover:opacity-100">
+                  <button
+                    type="button"
+                    title="Screen umbenennen"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      startRename(s.id, s.name);
+                    }}
+                    className="p-0.5 hover:text-white rounded"
+                  >
+                    <Pencil className="w-2.5 h-2.5" />
+                  </button>
+                  {doc.project.screens.length > 1 && (
+                    <button
+                      type="button"
+                      title="Screen löschen"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        doc.deleteScreen(s.id);
+                      }}
+                      className="p-0.5 hover:text-rose-400 rounded"
+                    >
+                      <Trash2 className="w-2.5 h-2.5" />
+                    </button>
+                  )}
+                </span>
+              )}
+            </div>
+          );
+        })}
+
+        <button
+          type="button"
+          onClick={() => doc.addScreen()}
+          title="Neuen Screen hinzufügen"
+          className="flex items-center gap-1 px-2.5 py-1 rounded-md text-xs text-[#8b92a6] hover:text-white hover:bg-[#1c2030] transition-colors whitespace-nowrap shrink-0 ml-1"
+        >
+          <Plus className="w-3.5 h-3.5" />
+          Screen
+        </button>
+
+        <div className="ml-auto flex items-center gap-2 text-[11px] text-[#717990] font-mono tabular-nums pr-2 shrink-0">
+          <span>{Math.round(zoom * 100)}%</span>
+          <span>·</span>
+          <span>
+            {device.w}×{device.h} dp
+          </span>
+        </div>
+      </div>
+
+      {/* Main zoomable canvas viewport */}
+      <div
+        ref={viewportRef}
+        onWheel={handleWheel}
+        onDragOver={handleDragOver}
+        onDrop={handleDrop}
+        onPointerDown={handleCanvasPointerDown}
+        className={`flex-1 overflow-auto relative flex items-center justify-center p-12 ${
+          tool === 'connect' ? 'cursor-crosshair' : 'cursor-default'
+        }`}
+      >
+        <div
+          style={{
+            width: `${device.w * zoom}px`,
+            height: `${device.h * zoom}px`,
+            position: 'relative',
+            flexShrink: 0,
+          }}
+        >
+          {/* Phone screen frame */}
+          <div
+            ref={phoneRef}
+            style={{
+              width: `${device.w}px`,
+              height: `${device.h}px`,
+              transform: `scale(${zoom})`,
+              transformOrigin: 'top left',
+              backgroundColor: screen.bg,
+            }}
+            className="relative shadow-[0_18px_60px_rgba(0,0,0,0.65)] ring-1 ring-[#2a3042] rounded-[2px]"
+          >
+            {/* Grid overlay */}
+            {showGrid && (
+              <svg
+                width={device.w}
+                height={device.h}
+                className="absolute inset-0 pointer-events-none"
+                style={{ zIndex: 1 }}
+              >
+                {gridLines.v.map((l) => (
+                  <line
+                    key={`v-${l.pos}`}
+                    x1={l.pos}
+                    y1={0}
+                    x2={l.pos}
+                    y2={device.h}
+                    stroke={l.major ? 'rgba(103,80,164,0.28)' : 'rgba(103,80,164,0.11)'}
+                    strokeWidth={1 / zoom}
+                  />
+                ))}
+                {gridLines.h.map((l) => (
+                  <line
+                    key={`h-${l.pos}`}
+                    x1={0}
+                    y1={l.pos}
+                    x2={device.w}
+                    y2={l.pos}
+                    stroke={l.major ? 'rgba(103,80,164,0.28)' : 'rgba(103,80,164,0.11)'}
+                    strokeWidth={1 / zoom}
+                  />
+                ))}
+              </svg>
+            )}
+
+            {/* Screen elements */}
+            {screen.elements.map((el, idx) => {
+              const selected = doc.selection.includes(el.id);
+              const singleSelected = selected && doc.selection.length === 1 && tool === 'select';
+              const navConns = screenConns.filter((c) => c.from === el.id && c.action === 'navigate');
+              return (
+                <div
+                  key={el.id}
+                  onPointerDown={(e) => handleElementPointerDown(e, el)}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    doc.setSelection([el.id]);
+                    setContextMenu({ x: e.clientX, y: e.clientY, elementId: el.id });
+                  }}
+                  style={{
+                    position: 'absolute',
+                    left: `${el.x}px`,
+                    top: `${el.y}px`,
+                    width: `${el.w}px`,
+                    height: `${el.h}px`,
+                    zIndex: 10 + idx,
+                    opacity: el.props.hidden ? 0.35 : 1,
+                  }}
+                  className={`group ${tool === 'select' ? 'cursor-move' : 'cursor-crosshair'}`}
+                >
+                  <WidgetRenderer element={el} />
+
+                  {/* Navigation badge */}
+                  {navConns.map((nc) => {
+                    const targetScreen = findScreen(doc.project, nc.targetScreen || '');
+                    return (
+                      <div
+                        key={nc.id}
+                        style={{
+                          position: 'absolute',
+                          top: '-18px',
+                          left: 0,
+                          color: CONN_COLORS.navigate,
+                          fontSize: '11px',
+                          fontWeight: 600,
+                        }}
+                        className="pointer-events-none whitespace-nowrap bg-[#0f1219]/90 px-1.5 py-0.5 rounded text-[10px] leading-none border border-[#38bdf8]/40"
+                      >
+                        → {targetScreen?.name ?? '?'}
+                      </div>
+                    );
+                  })}
+
+                  {/* Selection outline */}
+                  {selected && (
+                    <div
+                      className="absolute inset-0 pointer-events-none"
+                      style={{
+                        outline: `${1.5 / zoom}px solid #8b5cf6`,
+                      }}
+                    />
+                  )}
+
+                  {/* Resize handles */}
+                  {singleSelected &&
+                    HANDLES.map((h) => (
+                      <div
+                        key={h.dir}
+                        onPointerDown={(e) => handleResizePointerDown(e, el, h.dir)}
+                        style={{
+                          position: 'absolute',
+                          left: `${el.w * h.fx}px`,
+                          top: `${el.h * h.fy}px`,
+                          width: `${9 / zoom}px`,
+                          height: `${9 / zoom}px`,
+                          transform: 'translate(-50%, -50%)',
+                          cursor: h.cursor,
+                          borderWidth: `${1.2 / zoom}px`,
+                          zIndex: 1000,
+                        }}
+                        className="bg-white border-[#8b5cf6] rounded-[2px]"
+                      />
+                    ))}
+                </div>
+              );
+            })}
+
+            {/* SVG layer: Connections, Draft Link, Smart Guides, Marquee */}
+            <svg
+              width={device.w}
+              height={device.h}
+              className="absolute inset-0 pointer-events-none overflow-visible"
+              style={{ zIndex: 5000 }}
+            >
+              {/* Element-to-element connections */}
+              {screenConns.map((c) => {
+                if (c.action === 'navigate' || !c.targetEl) return null;
+                const a = byId[c.from];
+                const b = byId[c.targetEl];
+                if (!a || !b) return null;
+                const right = b.x + b.w / 2 >= a.x + a.w / 2;
+                const x1 = right ? a.x + a.w : a.x;
+                const y1 = a.y + a.h / 2;
+                const x2 = right ? b.x : b.x + b.w;
+                const y2 = b.y + b.h / 2;
+                const dx = Math.max(36, Math.abs(x2 - x1) / 2) * (right ? 1 : -1);
+                const s = 7 * (right ? 1 : -1);
+                const strokeColor = CONN_COLORS[c.action] ?? '#a78bfa';
+                return (
+                  <g key={c.id}>
+                    <path
+                      d={`M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`}
+                      fill="none"
+                      stroke={strokeColor}
+                      strokeWidth={2}
+                      strokeDasharray={c.action === 'setText' ? '6 4' : undefined}
+                    />
+                    <path
+                      d={`M ${x2} ${y2} L ${x2 - s} ${y2 - 4} M ${x2} ${y2} L ${x2 - s} ${y2 + 4}`}
+                      fill="none"
+                      stroke={strokeColor}
+                      strokeWidth={2}
+                      strokeLinecap="round"
+                    />
+                  </g>
+                );
+              })}
+
+              {/* Active connect-tool draft line */}
+              {linkDraft && (
+                <line
+                  x1={linkDraft.x1}
+                  y1={linkDraft.y1}
+                  x2={linkDraft.x2}
+                  y2={linkDraft.y2}
+                  stroke="#34d399"
+                  strokeWidth={2}
+                  strokeDasharray="6 4"
+                />
+              )}
+
+              {/* Smart alignment guides */}
+              {guides.v.map((x) => (
+                <line
+                  key={`gv-${x}`}
+                  x1={x}
+                  y1={0}
+                  x2={x}
+                  y2={device.h}
+                  stroke="#f472b6"
+                  strokeWidth={1 / zoom}
+                />
+              ))}
+              {guides.h.map((y) => (
+                <line
+                  key={`gh-${y}`}
+                  x1={0}
+                  y1={y}
+                  x2={device.w}
+                  y2={y}
+                  stroke="#f472b6"
+                  strokeWidth={1 / zoom}
+                />
+              ))}
+
+              {/* Rubber-band marquee */}
+              {marquee && (
+                <rect
+                  x={marquee.x}
+                  y={marquee.y}
+                  width={marquee.w}
+                  height={marquee.h}
+                  fill="rgba(139,92,246,0.14)"
+                  stroke="#8b5cf6"
+                  strokeWidth={1 / zoom}
+                />
+              )}
+            </svg>
+          </div>
+        </div>
+      </div>
+
+      {/* Right-click context menu */}
+      {contextMenu && (
+        <div
+          onPointerDown={(e) => e.stopPropagation()}
+          style={{ left: `${contextMenu.x}px`, top: `${contextMenu.y}px` }}
+          className="fixed z-50 min-w-[190px] bg-[#151924] border border-[#2a3042] rounded-lg shadow-xl py-1 text-xs text-[#d7dae3]"
+        >
+          {doc.project.screens.filter((s) => s.id !== screen.id).length > 0 && (
+            <div className="px-2.5 py-1 text-[10px] font-semibold text-[#717990]">
+              Navigation zu …
+            </div>
+          )}
+          {doc.project.screens
+            .filter((s) => s.id !== screen.id)
+            .map((s) => (
+              <button
+                key={s.id}
+                type="button"
+                onClick={() => {
+                  doc.addConnection(contextMenu.elementId, 'navigate', { targetScreen: s.id });
+                  setContextMenu(null);
+                }}
+                className="w-full text-left px-3 py-1.5 hover:bg-[#2a2340] hover:text-white transition-colors"
+              >
+                → {s.name}
+              </button>
+            ))}
+          {doc.project.screens.length > 1 && <div className="my-1 border-t border-[#262b39]" />}
+          <button
+            type="button"
+            onClick={() => {
+              doc.reorderElement(contextMenu.elementId, 'front');
+              setContextMenu(null);
+            }}
+            className="w-full text-left px-3 py-1.5 hover:bg-[#2a2340] hover:text-white transition-colors"
+          >
+            Ganz nach vorne
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              doc.reorderElement(contextMenu.elementId, 'back');
+              setContextMenu(null);
+            }}
+            className="w-full text-left px-3 py-1.5 hover:bg-[#2a2340] hover:text-white transition-colors"
+          >
+            Ganz nach hinten
+          </button>
+          <div className="my-1 border-t border-[#262b39]" />
+          <button
+            type="button"
+            onClick={() => {
+              doc.duplicateSelected();
+              setContextMenu(null);
+            }}
+            className="w-full text-left px-3 py-1.5 hover:bg-[#2a2340] hover:text-white transition-colors"
+          >
+            Duplizieren
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              doc.deleteSelected();
+              setContextMenu(null);
+            }}
+            className="w-full text-left px-3 py-1.5 text-rose-400 hover:bg-rose-500/15 transition-colors"
+          >
+            Löschen
+          </button>
+        </div>
+      )}
+    </div>
+  );
+};
