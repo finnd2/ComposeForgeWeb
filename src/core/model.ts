@@ -1,3 +1,9 @@
+import {
+  createEmptyPluginConfig,
+  normalizeProjectPlugins,
+  type ProjectPluginConfig,
+} from './plugins';
+
 export type ScaleMode = 'inherit' | 'fixed' | 'proportional' | 'percent';
 export type ProjectScaleMode = 'fixed' | 'proportional' | 'percent';
 export type ConnAction =
@@ -25,6 +31,12 @@ export interface ElementProps {
   hidden: boolean;
   src: string;
   srcName?: string;
+  subtitle?: string;
+  trailing?: string;
+  icon?: string;
+  items?: string;
+  spacing?: number;
+  padding?: number;
   [key: string]: unknown;
 }
 
@@ -41,6 +53,12 @@ export const BASE_PROPS: ElementProps = {
   value: 50,
   hidden: false,
   src: '',
+  subtitle: '',
+  trailing: '',
+  icon: '★',
+  items: 'Option A,Option B,Option C',
+  spacing: 8,
+  padding: 12,
 };
 
 export const NAV_CONN_ACTIONS: ConnAction[] = ['navigate', 'popBackStack', 'navigateAndClear'];
@@ -93,6 +111,7 @@ export interface Element {
   props: ElementProps;
   scaleMode: ScaleMode;
   blocks: Block[];
+  visibleWhen?: string;
 }
 
 export interface Connection {
@@ -110,6 +129,7 @@ export interface Screen {
   bg: string;
   elements: Element[];
   statusBarsPadding: boolean | null;
+  scrollable?: boolean;
 }
 
 export interface Project {
@@ -123,6 +143,7 @@ export interface Project {
   connections: Connection[];
   statusBarsPadding: boolean;
   sharedState: StateVar[];
+  plugins: ProjectPluginConfig;
   extensions: Record<string, unknown>;
 }
 
@@ -198,6 +219,9 @@ export function normalizeProject(raw: Record<string, unknown>): Project {
         props: { ...BASE_PROPS, ...propsObj },
         scaleMode: (SCALE_MODES.includes(re.scaleMode as ScaleMode) ? re.scaleMode : 'inherit') as ScaleMode,
         blocks,
+        ...(typeof re.visibleWhen === 'string' && re.visibleWhen.trim()
+          ? { visibleWhen: re.visibleWhen }
+          : {}),
       };
     });
     return {
@@ -209,6 +233,7 @@ export function normalizeProject(raw: Record<string, unknown>): Project {
         rs.statusBarsPadding === undefined || rs.statusBarsPadding === null
           ? null
           : Boolean(rs.statusBarsPadding),
+      scrollable: Boolean(rs.scrollable ?? false),
     };
   });
 
@@ -219,6 +244,7 @@ export function normalizeProject(raw: Record<string, unknown>): Project {
       bg: '#FFFBFE',
       elements: [],
       statusBarsPadding: null,
+      scrollable: false,
     });
   }
 
@@ -261,6 +287,7 @@ export function normalizeProject(raw: Record<string, unknown>): Project {
     connections,
     statusBarsPadding: Boolean(raw.statusBarsPadding ?? false),
     sharedState,
+    plugins: normalizeProjectPlugins(raw.plugins),
     extensions: (raw.extensions && typeof raw.extensions === 'object' ? raw.extensions : {}) as Record<string, unknown>,
   };
 
@@ -287,11 +314,13 @@ export function createEmptyProject(): Project {
         bg: '#FFFBFE',
         elements: [],
         statusBarsPadding: null,
+        scrollable: false,
       },
     ],
     connections: [],
     statusBarsPadding: false,
     sharedState: [],
+    plugins: createEmptyPluginConfig(),
     extensions: {},
   };
 }
@@ -314,6 +343,51 @@ export function findElement(project: Project, elementId: string): Element | unde
 
 export function usesStatusBarsPadding(project: Project, screen: Screen): boolean {
   return screen.statusBarsPadding === null ? project.statusBarsPadding : screen.statusBarsPadding;
+}
+
+export function isStackContainer(type: string): boolean {
+  return type === 'column' || type === 'row';
+}
+
+/**
+ * Assigns each non-container element whose center falls within a `column` or `row`
+ * to its smallest enclosing stack container, sorted along the container's main axis.
+ */
+export function buildContainerMembership(screen: Screen): Map<string, Element[]> {
+  const containers = screen.elements.filter((e) => isStackContainer(e.type));
+  const map = new Map<string, Element[]>();
+  for (const c of containers) map.set(c.id, []);
+  if (containers.length === 0) return map;
+
+  for (const el of screen.elements) {
+    if (isStackContainer(el.type)) continue;
+    const cx = el.x + el.w / 2;
+    const cy = el.y + el.h / 2;
+    let best: Element | null = null;
+    let bestArea = Infinity;
+    for (const c of containers) {
+      if (cx >= c.x && cx <= c.x + c.w && cy >= c.y && cy <= c.y + c.h) {
+        const area = c.w * c.h;
+        if (area < bestArea) {
+          best = c;
+          bestArea = area;
+        }
+      }
+    }
+    if (best) {
+      map.get(best.id)!.push(el);
+    }
+  }
+
+  for (const c of containers) {
+    const list = map.get(c.id)!;
+    if (c.type === 'column') {
+      list.sort((a, b) => a.y - b.y || a.x - b.x);
+    } else {
+      list.sort((a, b) => a.x - b.x || a.y - b.y);
+    }
+  }
+  return map;
 }
 
 export function cleanConnections(project: Project): void {

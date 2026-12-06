@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlignCenterHorizontal,
   AlignCenterVertical,
@@ -8,17 +8,23 @@ import {
   AlignStartVertical,
   ArrowDown,
   ArrowUp,
+  LayoutList,
+  Link2,
+  Package,
   Plus,
   Trash2,
   Upload,
   X,
 } from 'lucide-react';
+import { isExternalHttpUrl, isIdbMediaRef } from '../core/mediaStore';
 import {
   allElements,
+  buildContainerMembership,
   createBlock,
   findElement,
   findScreen,
   isNavAction,
+  isStackContainer,
   type Block,
   type ConnAction,
   type Element,
@@ -26,11 +32,18 @@ import {
   type ScaleMode,
   type StateVarType,
 } from '../core/model';
+import { getEnabledPluginBlocks, isPluginEnabled } from '../core/plugins';
 import { BLOCK_DEFS, BLOCK_MAP, getWidgetDef } from '../core/registry';
 import type { DocumentController } from '../hooks/useDocument';
 
 const FIELD_LABELS: Record<string, string> = {
   text: 'Text',
+  subtitle: 'Untertitel',
+  trailing: 'Rechts / Aktion',
+  icon: 'Symbol / Glyph',
+  items: 'Einträge (Komma)',
+  spacing: 'Abstand (dp)',
+  padding: 'Innenabstand (dp)',
   fontSize: 'Schrift (sp)',
   bold: 'Fett',
   align: 'Ausrichtung',
@@ -41,6 +54,8 @@ const FIELD_LABELS: Record<string, string> = {
   checked: 'Aktiv',
   value: 'Wert',
 };
+
+const QUICK_ICONS = ['←', '☰', '+', '★', '♥', '✓', '✕', '⚙', '⋮', '›'];
 
 const NAV_ACTIONS: Record<ConnAction, string> = {
   navigate: 'Navigiere zu Screen',
@@ -70,6 +85,7 @@ interface InspectorPanelProps {
   doc: DocumentController;
   page: 'props' | 'logic' | 'project';
   onPageChange: (page: 'props' | 'logic' | 'project') => void;
+  onOpenPlugins: () => void;
 }
 
 const inputCls =
@@ -89,25 +105,68 @@ const FormRow: React.FC<{ label: string; children: React.ReactNode }> = ({ label
   </div>
 );
 
-export const InspectorPanel: React.FC<InspectorPanelProps> = ({ doc, page, onPageChange }) => {
+export const InspectorPanel: React.FC<InspectorPanelProps> = ({
+  doc,
+  page,
+  onPageChange,
+  onOpenPlugins,
+}) => {
   const [newBlockType, setNewBlockType] = useState<string>('dispatch');
   const [showStateModal, setShowStateModal] = useState(false);
+  const [urlDraft, setUrlDraft] = useState('');
   const imageInputRef = useRef<HTMLInputElement>(null);
 
   const selectedElements = doc.activeScreen.elements.filter((e) => doc.selection.includes(e.id));
   const el: Element | null = selectedElements.length === 1 ? selectedElements[0] : null;
   const wd = el ? getWidgetDef(el.type) : null;
 
+  const pluginBlocks = useMemo(
+    () => getEnabledPluginBlocks(doc.project.plugins),
+    [doc.project.plugins],
+  );
+  const pluginBlockMap = useMemo(
+    () => Object.fromEntries(pluginBlocks.map((b) => [b.type, b])),
+    [pluginBlocks],
+  );
+
+  // Sync external URL draft when selecting a different image element
+  useEffect(() => {
+    if (el?.type === 'image') {
+      setUrlDraft(isExternalHttpUrl(el.props.src) ? el.props.src : '');
+    } else {
+      setUrlDraft('');
+    }
+  }, [el?.id, el?.type, el?.props.src]);
+
+  const containerChildCount = useMemo(() => {
+    if (!el || !isStackContainer(el.type)) return 0;
+    const membership = buildContainerMembership(doc.activeScreen);
+    return membership.get(el.id)?.length ?? 0;
+  }, [el, doc.activeScreen]);
+
   const handleAddBlock = (element: Element) => {
     if (newBlockType === 'custom') {
       doc.addBlock(element.id, createBlock('custom', { kind: 'custom', slot: 'event' }));
+      return;
+    }
+    const pluginSpec = pluginBlockMap[newBlockType];
+    if (pluginSpec) {
+      doc.addBlock(
+        element.id,
+        createBlock(pluginSpec.type, {
+          kind: 'prefab',
+          slot: pluginSpec.slot ?? 'event',
+          comment: pluginSpec.label,
+        }),
+      );
       return;
     }
     const def = BLOCK_MAP[newBlockType];
     if (!def) return;
     const params: Record<string, string> = { ...def.defaults };
     if (newBlockType === 'navigate' || newBlockType === 'navigateAndClear') {
-      const other = doc.project.screens.find((s) => s.id !== doc.activeScreenId) ?? doc.project.screens[0];
+      const other =
+        doc.project.screens.find((s) => s.id !== doc.activeScreenId) ?? doc.project.screens[0];
       params.targetScreen = other.id;
     } else if (['toggle', 'show', 'hide', 'setText'].includes(newBlockType)) {
       const target = doc.activeScreen.elements.find((e) => e.id !== element.id);
@@ -124,7 +183,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({ doc, page, onPag
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === 'string') {
-        doc.uploadMedia(elementId, reader.result, file.name);
+        void doc.uploadMedia(elementId, reader.result, file.name);
       }
     };
     reader.readAsDataURL(file);
@@ -176,6 +235,17 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({ doc, page, onPag
             <option value="on">Statusleisten-Padding an</option>
             <option value="off">Statusleisten-Padding aus</option>
           </select>
+        </FormRow>
+        <FormRow label="Scrollen">
+          <label className="flex items-center gap-2 text-xs text-[#d7dae3] cursor-pointer">
+            <input
+              type="checkbox"
+              checked={Boolean(s.scrollable)}
+              onChange={(e) => doc.setScreenField(s.id, 'scrollable', e.target.checked)}
+              className="accent-[#8b5cf6]"
+            />
+            <span>Vertikal scrollbar (verticalScroll)</span>
+          </label>
         </FormRow>
       </SectionBox>
     );
@@ -305,23 +375,76 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({ doc, page, onPag
             Gemeinsame States … ({p.sharedState.length})
           </button>
         </FormRow>
+        <FormRow label="Plugins">
+          <button
+            type="button"
+            onClick={onOpenPlugins}
+            className="w-full flex items-center gap-1.5 py-1.5 px-2.5 bg-[#1c2030] border border-[#2a3042] hover:border-[#8b5cf6] rounded-md text-xs text-[#d7dae3] text-left transition-colors"
+          >
+            <Package className="w-3.5 h-3.5 text-[#c4b5fd] shrink-0" />
+            <span className="truncate">
+              Plugins & Gradle … ({p.plugins.enabled.length})
+            </span>
+          </button>
+        </FormRow>
       </SectionBox>
     );
   };
 
   const renderPropEditor = (element: Element, key: string) => {
     const val = element.props[key];
-    if (key === 'text' || key === 'placeholder') {
+    if (
+      key === 'text' ||
+      key === 'placeholder' ||
+      key === 'subtitle' ||
+      key === 'trailing' ||
+      key === 'items'
+    ) {
       return (
         <input
           type="text"
           value={String(val ?? '')}
+          placeholder={
+            key === 'text'
+              ? 'Text oder ${appState.name}'
+              : key === 'items'
+                ? 'Start,Suche,Profil'
+                : ''
+          }
           onChange={(e) => doc.setProp(element.id, key, e.target.value)}
           className={inputCls}
         />
       );
     }
-    if (key === 'fontSize' || key === 'radius') {
+    if (key === 'icon') {
+      return (
+        <div className="space-y-1.5">
+          <input
+            type="text"
+            value={String(val ?? '')}
+            onChange={(e) => doc.setProp(element.id, key, e.target.value)}
+            className={inputCls}
+          />
+          <div className="flex flex-wrap gap-1">
+            {QUICK_ICONS.map((glyph) => (
+              <button
+                key={glyph}
+                type="button"
+                onClick={() => doc.setProp(element.id, key, glyph)}
+                className={`w-6 h-6 rounded text-xs flex items-center justify-center border transition-colors ${
+                  String(val ?? '') === glyph
+                    ? 'bg-[#8b5cf6]/25 border-[#8b5cf6] text-white'
+                    : 'bg-[#0b0d12] border-[#262b39] text-[#9aa3b8] hover:text-white'
+                }`}
+              >
+                {glyph}
+              </button>
+            ))}
+          </div>
+        </div>
+      );
+    }
+    if (key === 'fontSize' || key === 'radius' || key === 'spacing' || key === 'padding') {
       return (
         <input
           type="number"
@@ -344,6 +467,29 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({ doc, page, onPag
       );
     }
     if (key === 'value') {
+      if (element.type === 'bottombar' || element.type === 'radiogroup') {
+        const count = String(element.props.items ?? '')
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean).length;
+        const maxIdx = Math.max(0, (count || 3) - 1);
+        return (
+          <input
+            type="number"
+            min={0}
+            max={maxIdx}
+            value={Math.max(0, Math.min(maxIdx, Number(val ?? 0)))}
+            onChange={(e) =>
+              doc.setProp(
+                element.id,
+                key,
+                Math.max(0, Math.min(maxIdx, Number(e.target.value) || 0)),
+              )
+            }
+            className={`${inputCls} font-mono tabular-nums`}
+          />
+        );
+      }
       return (
         <div className="flex items-center gap-2">
           <input
@@ -395,6 +541,11 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({ doc, page, onPag
 
   const renderElementProperties = (element: Element) => {
     const def = getWidgetDef(element.type);
+    const isContainer = isStackContainer(element.type);
+    const hasExternalUrl = element.type === 'image' && isExternalHttpUrl(element.props.src);
+    const hasIdbMedia = element.type === 'image' && isIdbMediaRef(element.props.src);
+    const coilEnabled = isPluginEnabled(doc.project.plugins, 'coil');
+
     return (
       <>
         <SectionBox title={def.label}>
@@ -434,7 +585,24 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({ doc, page, onPag
           </FormRow>
         </SectionBox>
 
-        <SectionBox title="Aussehen">
+        {isContainer && (
+          <SectionBox title={`Layout-Container · ${element.type === 'column' ? 'Column' : 'Row'}`}>
+            <div className="text-[11px] text-[#8b92a6] leading-relaxed">
+              Enthaltene Elemente: <span className="text-white font-mono tabular-nums">{containerChildCount}</span>. Alle Elemente, deren Mittelpunkt innerhalb dieses Rahmens liegt, werden im Kotlin-Export sauber in einen Compose-Stack gruppiert.
+            </div>
+            <button
+              type="button"
+              disabled={containerChildCount === 0}
+              onClick={() => doc.arrangeContainerChildren(element.id)}
+              className="w-full flex items-center justify-center gap-1.5 py-1.5 px-2.5 bg-[#1c2030] border border-[#2a3042] hover:border-[#8b5cf6] disabled:opacity-40 rounded-md text-xs text-[#d7dae3]"
+            >
+              <LayoutList className="w-3.5 h-3.5 text-[#c4b5fd]" />
+              Elemente im Container anordnen
+            </button>
+          </SectionBox>
+        )}
+
+        <SectionBox title="Aussehen & Sichtbarkeit">
           {def.fields.map((fieldKey) => (
             <FormRow key={fieldKey} label={FIELD_LABELS[fieldKey] ?? fieldKey}>
               {renderPropEditor(element, fieldKey)}
@@ -451,12 +619,39 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({ doc, page, onPag
               <span>Initial versteckt</span>
             </label>
           </FormRow>
+          <FormRow label="Sichtbar wenn">
+            <div className="space-y-1">
+              <input
+                type="text"
+                list="visibility-state-suggestions"
+                value={element.visibleWhen ?? ''}
+                placeholder='z. B. status == "aktiv"'
+                onChange={(e) => doc.setField(element.id, 'visibleWhen', e.target.value)}
+                className={`${inputCls} font-mono`}
+              />
+              <datalist id="visibility-state-suggestions">
+                {doc.project.sharedState.map((sv) => (
+                  <option
+                    key={sv.id}
+                    value={sv.type === 'Boolean' ? sv.name : `${sv.name} == ${sv.initial}`}
+                  />
+                ))}
+              </datalist>
+            </div>
+          </FormRow>
+          <div className="text-[10px] text-[#717990] leading-snug">
+            Wird live in der Vorschau ausgewertet und als <code className="font-mono text-[#c4b5fd]">if (...)</code> in Compose exportiert. Textfelder unterstützen <code className="font-mono text-[#c4b5fd]">{'${appState.name}'}</code>.
+          </div>
         </SectionBox>
 
         {element.type === 'image' && (
-          <SectionBox title="Bild / Medium">
+          <SectionBox title="Bild / Medium (IndexedDB & URL)">
             <div className="text-[11px] text-[#8b92a6] truncate">
-              {element.props.srcName || (element.props.src ? 'Bild eingebettet' : 'Kein Bild – Platzhalter aktiv')}
+              {hasIdbMedia
+                ? `IndexedDB · ${element.props.srcName || element.props.src}`
+                : hasExternalUrl
+                  ? `Externe URL · ${element.props.src}`
+                  : element.props.srcName || 'Kein Bild – Platzhalter aktiv'}
             </div>
             <input
               ref={imageInputRef}
@@ -472,7 +667,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({ doc, page, onPag
                 className="flex-1 flex items-center justify-center gap-1.5 py-1.5 px-2 bg-[#1c2030] border border-[#2a3042] hover:border-[#8b5cf6] rounded-md text-xs text-[#d7dae3]"
               >
                 <Upload className="w-3.5 h-3.5" />
-                Bild wählen …
+                Datei wählen …
               </button>
               {element.props.src && (
                 <button
@@ -484,8 +679,51 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({ doc, page, onPag
                 </button>
               )}
             </div>
-            <div className="text-[11px] text-[#717990]">
-              PNG, JPG, WEBP oder GIF. Wird im Android-Export als drawable-nodpi Ressource gebündelt.
+
+            <div className="space-y-1.5 pt-1 border-t border-[#1d212c]">
+              <label className="text-[11px] text-[#9aa3b8] flex items-center gap-1">
+                <Link2 className="w-3 h-3" />
+                Externe Bild-URL (https://…)
+              </label>
+              <div className="flex gap-1.5">
+                <input
+                  type="url"
+                  value={urlDraft}
+                  onChange={(e) => setUrlDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') doc.setMediaUrl(element.id, urlDraft);
+                  }}
+                  placeholder="https://example.com/bild.jpg"
+                  className={`${inputCls} flex-1 font-mono`}
+                />
+                <button
+                  type="button"
+                  onClick={() => doc.setMediaUrl(element.id, urlDraft)}
+                  className="px-2.5 py-1 bg-[#1c2030] border border-[#2a3042] hover:border-[#8b5cf6] rounded-md text-xs text-[#d7dae3] shrink-0"
+                >
+                  Setzen
+                </button>
+              </div>
+            </div>
+
+            {hasExternalUrl && !coilEnabled && (
+              <div className="bg-amber-500/10 border border-amber-500/30 rounded-md p-2 space-y-1.5 text-[11px] text-amber-200">
+                <div>
+                  Für <code className="font-mono">AsyncImage</code> im Android-Export wird das{' '}
+                  <span className="font-semibold">Coil Compose</span>-Plugin benötigt.
+                </div>
+                <button
+                  type="button"
+                  onClick={() => doc.togglePlugin('coil')}
+                  className="px-2.5 py-1 bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 rounded text-[11px] font-medium text-amber-100"
+                >
+                  Coil Compose aktivieren
+                </button>
+              </div>
+            )}
+
+            <div className="text-[11px] text-[#717990] leading-snug">
+              Lokale Uploads liegen schlank in IndexedDB (<code className="font-mono">idb://</code>) und blähen <code className="font-mono">.composeforge.json</code> nicht auf.
             </div>
           </SectionBox>
         )}
@@ -579,7 +817,10 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({ doc, page, onPag
                   ? findScreen(doc.project, c.targetScreen || '')?.name
                   : findElement(doc.project, c.targetEl || '')?.name;
             return (
-              <div key={c.id} className="text-[11px] text-[#8b92a6] flex items-center justify-between gap-2">
+              <div
+                key={c.id}
+                className="text-[11px] text-[#8b92a6] flex items-center justify-between gap-2"
+              >
                 <span className="truncate">
                   {src?.name ?? '?'} → {target ?? '?'} · {NAV_ACTIONS[c.action]}
                 </span>
@@ -601,15 +842,24 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({ doc, page, onPag
 
   const renderBlockCard = (element: Element, block: Block) => {
     const def = BLOCK_MAP[block.type];
-    const title = def ? def.label : block.kind === 'custom' ? 'Custom-Baustein' : block.type;
+    const pluginSpec = pluginBlockMap[block.type];
+    const title = def
+      ? def.label
+      : pluginSpec
+        ? `Plugin: ${pluginSpec.label}`
+        : block.kind === 'custom'
+          ? 'Custom-Baustein'
+          : block.type;
     const ownState =
       element.type === 'textfield'
         ? `input_${element.id}`
-        : element.type === 'switch' || element.type === 'checkbox'
+        : element.type === 'switch' || element.type === 'checkbox' || element.type === 'chip'
           ? `checked_${element.id}`
           : element.type === 'slider'
             ? `value_${element.id}`
-            : null;
+            : element.type === 'bottombar' || element.type === 'radiogroup'
+              ? `selected_${element.id}`
+              : null;
 
     return (
       <div
@@ -724,6 +974,13 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({ doc, page, onPag
               className={`${inputCls} font-mono text-[11px] resize-y`}
             />
           </div>
+        ) : pluginSpec ? (
+          <div className="space-y-1 text-[11px] text-[#8b92a6]">
+            <div>{pluginSpec.description}</div>
+            <pre className="bg-[#0b0d12] border border-[#1d212c] rounded p-1.5 font-mono text-[10px] text-[#c4b5fd] overflow-x-auto">
+              {pluginSpec.code}
+            </pre>
+          </div>
         ) : block.auto ? (
           <div className="text-[11px] text-[#717990]">
             {block.params.connectionId
@@ -785,7 +1042,8 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({ doc, page, onPag
             )}
             {block.type === 'popBackStack' && (
               <div className="text-[11px] text-[#717990]">
-                Kehrt zum vorherigen Screen zurück (<code className="font-mono text-[#c4b5fd]">onNavigateBack()</code>).
+                Kehrt zum vorherigen Screen zurück (
+                <code className="font-mono text-[#c4b5fd]">onNavigateBack()</code>).
               </div>
             )}
             {['toggle', 'show', 'hide', 'setText'].includes(block.type) && (
@@ -849,7 +1107,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({ doc, page, onPag
                   <input
                     type="text"
                     value={block.params.value ?? ''}
-                    placeholder='z. B. "Hallo", true, 42'
+                    placeholder='z. B. "Hallo", true, count + 1'
                     onChange={(e) =>
                       doc.updateBlock(element.id, block.id, {
                         params: { ...block.params, value: e.target.value },
@@ -926,6 +1184,11 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({ doc, page, onPag
                   {b.category}: {b.label}
                 </option>
               ))}
+              {pluginBlocks.map((pb) => (
+                <option key={pb.type} value={pb.type}>
+                  Plugin: {pb.label}
+                </option>
+              ))}
               <option value="custom">Eigene Bausteine: Custom (Kotlin)</option>
             </select>
             <button
@@ -940,7 +1203,9 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({ doc, page, onPag
 
         <SectionBox title="Verbindungen">
           {conns.length === 0 ? (
-            <div className="text-[11px] text-[#717990]">Noch keine Verbindungen von diesem Element.</div>
+            <div className="text-[11px] text-[#717990]">
+              Noch keine Verbindungen von diesem Element.
+            </div>
           ) : (
             <div className="space-y-2">
               {conns.map((c) => {
@@ -981,7 +1246,9 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({ doc, page, onPag
                         >
                           <option value="navigate">Navigieren (Standard)</option>
                           <option value="popBackStack">Zurück (popBackStack)</option>
-                          <option value="navigateAndClear">Navigieren & Stack leeren (popUpTo)</option>
+                          <option value="navigateAndClear">
+                            Navigieren & Stack leeren (popUpTo)
+                          </option>
                         </select>
                         {c.action !== 'popBackStack' && (
                           <select
@@ -1141,7 +1408,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({ doc, page, onPag
               )}
               {renderScreenBox()}
               <div className="bg-[#151a25] border border-dashed border-[#30374a] rounded-lg p-3 text-[11px] text-[#8b92a6] leading-relaxed">
-                Wähle ein Element auf dem Canvas oder unter „Ebenen“ aus, um Eigenschaften und Lego-Bausteine zu bearbeiten.
+                Wähle ein Element auf dem Canvas oder unter „Ebenen“ aus, um Eigenschaften, Sichtbarkeits-Bedingungen und Lego-Bausteine zu bearbeiten.
               </div>
             </>
           )}
@@ -1149,10 +1416,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({ doc, page, onPag
       </aside>
 
       {showStateModal && (
-        <SharedStatesModal
-          doc={doc}
-          onClose={() => setShowStateModal(false)}
-        />
+        <SharedStatesModal doc={doc} onClose={() => setShowStateModal(false)} />
       )}
     </>
   );

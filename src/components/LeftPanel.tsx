@@ -1,14 +1,36 @@
 import React, { useMemo, useState } from 'react';
 import {
+  Activity,
   ArrowDown,
   ArrowDownToLine,
   ArrowUp,
   ArrowUpToLine,
+  CheckSquare,
+  CircleDot,
+  Columns2,
   Eye,
   EyeOff,
+  Image,
+  LayoutList,
+  Minus,
+  Navigation,
+  PanelTop,
+  PlusCircle,
+  Puzzle,
+  RectangleHorizontal,
+  Rows2,
   Search,
+  SlidersHorizontal,
+  Sparkles,
+  Square,
+  Tag,
+  ToggleRight,
   Trash2,
+  Type,
+  TextCursorInput,
 } from 'lucide-react';
+import { buildContainerMembership } from '../core/model';
+import { getEnabledPluginWidgets } from '../core/plugins';
 import { WIDGET_DEFS } from '../core/registry';
 import type { DocumentController } from '../hooks/useDocument';
 
@@ -18,26 +40,117 @@ interface LeftPanelProps {
   onPageChange: (page: 'palette' | 'layers') => void;
 }
 
+const WIDGET_ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
+  text: Type,
+  button: RectangleHorizontal,
+  outlined: RectangleHorizontal,
+  fab: PlusCircle,
+  iconbutton: Sparkles,
+  chip: Tag,
+  badge: Tag,
+  textfield: TextCursorInput,
+  switch: ToggleRight,
+  checkbox: CheckSquare,
+  radiogroup: CircleDot,
+  slider: SlidersHorizontal,
+  card: Square,
+  column: Rows2,
+  row: Columns2,
+  listitem: LayoutList,
+  topbar: PanelTop,
+  bottombar: Navigation,
+  image: Image,
+  divider: Minus,
+  progress: Activity,
+};
+
+const CATEGORY_SHORT_LABELS: Record<string, string> = {
+  Alle: 'Alle',
+  'Text & Eingabe': 'Text',
+  Aktionen: 'Aktionen',
+  Auswahl: 'Auswahl',
+  'Container & Medien': 'Medien',
+  'Layout-Container': 'Layout',
+  'Navigation & Struktur': 'Navigation',
+};
+
+interface PaletteItem {
+  type: string;
+  label: string;
+  category: string;
+  w: number;
+  h: number;
+  isPlugin?: boolean;
+}
+
 export const LeftPanel: React.FC<LeftPanelProps> = ({ doc, page, onPageChange }) => {
   const [query, setQuery] = useState('');
+  const [activeCategory, setActiveCategory] = useState<string>('Alle');
+
+  const allItems = useMemo<PaletteItem[]>(() => {
+    const core: PaletteItem[] = WIDGET_DEFS.map((w) => ({
+      type: w.type,
+      label: w.label,
+      category: w.category,
+      w: w.w,
+      h: w.h,
+    }));
+    const pluginItems: PaletteItem[] = getEnabledPluginWidgets(doc.project.plugins).map((pw) => ({
+      type: pw.type,
+      label: pw.label,
+      category: pw.category || 'Plugins',
+      w: pw.w,
+      h: pw.h,
+      isPlugin: true,
+    }));
+    return [...core, ...pluginItems];
+  }, [doc.project.plugins]);
+
+  const categories = useMemo(
+    () => ['Alle', ...Array.from(new Set(allItems.map((w) => w.category)))],
+    [allItems],
+  );
 
   const grouped = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const categories = Array.from(new Set(WIDGET_DEFS.map((w) => w.category)));
-    return categories
+    const visibleCats =
+      activeCategory === 'Alle'
+        ? Array.from(new Set(allItems.map((w) => w.category)))
+        : [activeCategory];
+
+    return visibleCats
       .map((cat) => ({
         category: cat,
-        items: WIDGET_DEFS.filter(
-          (w) => w.category === cat && (!q || w.label.toLowerCase().includes(q) || w.type.includes(q)),
+        items: allItems.filter(
+          (w) =>
+            w.category === cat &&
+            (!q ||
+              w.label.toLowerCase().includes(q) ||
+              w.type.toLowerCase().includes(q) ||
+              w.category.toLowerCase().includes(q)),
         ),
       }))
       .filter((g) => g.items.length > 0);
-  }, [query]);
+  }, [allItems, query, activeCategory]);
 
   const reversedLayers = useMemo(
     () => [...doc.activeScreen.elements].reverse(),
     [doc.activeScreen.elements],
   );
+
+  const childToContainerName = useMemo(() => {
+    const map = new Map<string, string>();
+    const membership = buildContainerMembership(doc.activeScreen);
+    const byId = new Map(doc.activeScreen.elements.map((e) => [e.id, e]));
+    for (const [containerId, children] of membership.entries()) {
+      const container = byId.get(containerId);
+      if (!container) continue;
+      for (const ch of children) {
+        map.set(ch.id, container.name);
+      }
+    }
+    return map;
+  }, [doc.activeScreen]);
 
   const handleLayerClick = (e: React.MouseEvent, id: string) => {
     if (e.ctrlKey || e.metaKey || e.shiftKey) {
@@ -88,13 +201,13 @@ export const LeftPanel: React.FC<LeftPanelProps> = ({ doc, page, onPageChange })
               : 'text-[#8b92a6] hover:text-white hover:bg-[#1c2030]'
           }`}
         >
-          Ebenen
+          Ebenen ({doc.activeScreen.elements.length})
         </button>
       </div>
 
       {page === 'palette' ? (
         <div className="flex flex-col flex-1 min-h-0">
-          <div className="p-2.5 border-b border-[#1d212c]">
+          <div className="p-2.5 border-b border-[#1d212c] space-y-2">
             <div className="relative">
               <Search className="w-3.5 h-3.5 text-[#717990] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
@@ -105,40 +218,71 @@ export const LeftPanel: React.FC<LeftPanelProps> = ({ doc, page, onPageChange })
                 className="w-full bg-[#0b0d12] border border-[#262b39] focus:border-[#8b5cf6] rounded-md pl-8 pr-2.5 py-1.5 text-xs text-[#d7dae3] placeholder-[#717990] outline-none"
               />
             </div>
+
+            {/* Category Filter Strip */}
+            <div className="flex flex-wrap gap-1">
+              {categories.map((cat) => (
+                <button
+                  key={cat}
+                  type="button"
+                  title={cat}
+                  onClick={() => setActiveCategory(cat)}
+                  className={`px-2 py-0.5 rounded text-[11px] transition-colors ${
+                    activeCategory === cat
+                      ? 'bg-[#8b5cf6]/25 text-white border border-[#8b5cf6]/50'
+                      : 'text-[#8b92a6] hover:text-white hover:bg-[#1c2030] border border-transparent'
+                  }`}
+                >
+                  {CATEGORY_SHORT_LABELS[cat] ?? cat}
+                </button>
+              ))}
+            </div>
           </div>
 
           <div className="flex-1 overflow-y-auto p-3 space-y-4">
-            {grouped.map((group) => (
-              <div key={group.category} className="space-y-2">
-                <div className="text-[11px] font-semibold text-[#717990] tracking-wide">
-                  {group.category}
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  {group.items.map((wd) => (
-                    <button
-                      key={wd.type}
-                      type="button"
-                      draggable
-                      onDragStart={(e) => {
-                        e.dataTransfer.setData('application/x-composeforge-widget', wd.type);
-                        e.dataTransfer.effectAllowed = 'copy';
-                      }}
-                      onClick={() => doc.addElementAtCenter(wd.type)}
-                      title={`${wd.label} auf den Canvas ziehen oder klicken`}
-                      className="min-h-[48px] bg-[#171c28] border border-[#272e40] hover:border-[#8b5cf6] hover:bg-[#211d35] hover:text-white rounded-lg px-2.5 py-2 text-left text-xs font-medium text-[#d7dae3] transition-colors cursor-grab active:cursor-grabbing flex flex-col justify-between"
-                    >
-                      <span className="truncate">{wd.label}</span>
-                      <span className="text-[10px] text-[#717990] font-mono tabular-nums">
-                        {wd.w}×{wd.h}
-                      </span>
-                    </button>
-                  ))}
-                </div>
+            {grouped.length === 0 ? (
+              <div className="text-xs text-[#717990] text-center py-6">
+                Kein Element für „{query}“ gefunden.
               </div>
-            ))}
+            ) : (
+              grouped.map((group) => (
+                <div key={group.category} className="space-y-2">
+                  <div className="text-[11px] font-semibold text-[#717990] tracking-wide">
+                    {group.category}
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {group.items.map((wd) => {
+                      const Icon = wd.isPlugin ? Puzzle : WIDGET_ICONS[wd.type] ?? Square;
+                      return (
+                        <button
+                          key={wd.type}
+                          type="button"
+                          draggable
+                          onDragStart={(e) => {
+                            e.dataTransfer.setData('application/x-composeforge-widget', wd.type);
+                            e.dataTransfer.effectAllowed = 'copy';
+                          }}
+                          onClick={() => doc.addElementAtCenter(wd.type)}
+                          title={`${wd.label} auf den Canvas ziehen oder klicken`}
+                          className="min-h-[50px] bg-[#171c28] border border-[#272e40] hover:border-[#8b5cf6] hover:bg-[#211d35] hover:text-white rounded-lg px-2 py-1.5 text-left text-xs font-medium text-[#d7dae3] transition-colors cursor-grab active:cursor-grabbing flex flex-col justify-between gap-1"
+                        >
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <Icon className="w-3.5 h-3.5 text-[#c4b5fd] shrink-0" />
+                            <span className="truncate">{wd.label}</span>
+                          </div>
+                          <span className="text-[10px] text-[#717990] font-mono tabular-nums">
+                            {wd.w}×{wd.h}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))
+            )}
 
             <div className="bg-[#151a25] border border-dashed border-[#30374a] rounded-lg p-2.5 text-[11px] text-[#8b92a6] leading-relaxed">
-              Tipp: Klicken fügt ein Element in der Mitte ein. Ziehen positioniert es direkt auf dem Canvas.
+              Tipp: Klicken fügt ein Element mittig ein. Elemente in einen <span className="text-[#c4b5fd]">Column</span>- oder <span className="text-[#7dd3fc]">Row</span>-Container ziehen, um Compose-Stacks zu bilden.
             </div>
           </div>
         </div>
@@ -157,6 +301,7 @@ export const LeftPanel: React.FC<LeftPanelProps> = ({ doc, page, onPageChange })
               reversedLayers.map((el) => {
                 const selected = doc.selection.includes(el.id);
                 const hidden = Boolean(el.props.hidden);
+                const parentContainer = childToContainerName.get(el.id);
                 return (
                   <button
                     key={el.id}
@@ -174,6 +319,8 @@ export const LeftPanel: React.FC<LeftPanelProps> = ({ doc, page, onPageChange })
                       </div>
                       <div className="text-[10px] text-[#8b92a6] truncate">
                         {el.type}
+                        {parentContainer ? ` · in ${parentContainer}` : ''}
+                        {el.visibleWhen ? ` · if ${el.visibleWhen}` : ''}
                         {hidden ? ' · versteckt' : ''}
                       </div>
                     </div>

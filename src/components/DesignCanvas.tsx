@@ -1,8 +1,16 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Flag, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Copy, Flag, Pencil, Plus, Trash2 } from 'lucide-react';
 import { hitTestArea, snapMove, snapToGrid, type Rect } from '../core/geometry';
-import { findScreen, isNavAction, usesStatusBarsPadding, type Element } from '../core/model';
-import { getWidgetDef } from '../core/registry';
+import {
+  buildContainerMembership,
+  findScreen,
+  isNavAction,
+  isStackContainer,
+  usesStatusBarsPadding,
+  type Element,
+} from '../core/model';
+import { getEnabledPluginWidgets } from '../core/plugins';
+import { WIDGET_MAP, getWidgetDef } from '../core/registry';
 import type { DocumentController } from '../hooks/useDocument';
 import { WidgetRenderer } from './WidgetRenderer';
 
@@ -73,6 +81,14 @@ export const DesignCanvas: React.FC<DesignCanvasProps> = ({
   const { device, grid } = doc.project;
   const screen = doc.activeScreen;
   const hasStatusBarsPadding = usesStatusBarsPadding(doc.project, screen);
+  const isScrollable = Boolean(screen.scrollable);
+
+  const canvasH = useMemo(() => {
+    if (!isScrollable) return device.h;
+    const maxBottom = screen.elements.reduce((acc, el) => Math.max(acc, el.y + el.h + 48), device.h);
+    const step = Math.max(1, grid);
+    return Math.max(device.h + 160, Math.ceil(maxBottom / step) * step);
+  }, [isScrollable, screen.elements, device.h, grid]);
 
   // Fit to viewport on mount / fitTrigger / device size change
   const fitToView = useCallback(() => {
@@ -131,10 +147,15 @@ export const DesignCanvas: React.FC<DesignCanvasProps> = ({
     const type = e.dataTransfer.getData('application/x-composeforge-widget');
     if (!type) return;
     e.preventDefault();
-    const wd = getWidgetDef(type);
+    const pluginWidget = !WIDGET_MAP[type]
+      ? getEnabledPluginWidgets(doc.project.plugins).find((w) => w.type === type)
+      : undefined;
+    const wd = WIDGET_MAP[type] ? getWidgetDef(type) : null;
+    const w = pluginWidget?.w ?? wd?.w ?? 160;
+    const h = pluginWidget?.h ?? wd?.h ?? 64;
     const pos = clientToCanvas(e.clientX, e.clientY);
-    const rawX = pos.x - wd.w / 2;
-    const rawY = pos.y - wd.h / 2;
+    const rawX = pos.x - w / 2;
+    const rawY = pos.y - h / 2;
     const x = snapGrid ? snapToGrid(rawX, grid) : Math.round(rawX);
     const y = snapGrid ? snapToGrid(rawY, grid) : Math.round(rawY);
     doc.addElement(type, x, y);
@@ -198,14 +219,29 @@ export const DesignCanvas: React.FC<DesignCanvasProps> = ({
       doc.setSelection(nextSel);
     }
 
-    const movingIds = nextSel.includes(el.id) ? nextSel : [el.id];
+    const baseMovingIds = nextSel.includes(el.id) ? nextSel : [el.id];
+    const movingIdSet = new Set(baseMovingIds);
+
+    // When dragging a Column/Row stack container, carry its spatially contained children along
+    const membership = buildContainerMembership(screen);
+    for (const mid of baseMovingIds) {
+      const mEl = screen.elements.find((item) => item.id === mid);
+      if (mEl && isStackContainer(mEl.type)) {
+        for (const ch of membership.get(mid) ?? []) {
+          movingIdSet.add(ch.id);
+        }
+      }
+    }
+
     const startClient = { x: e.clientX, y: e.clientY };
     const origPositions = screen.elements
-      .filter((item) => movingIds.includes(item.id))
+      .filter((item) => movingIdSet.has(item.id))
       .map((item) => ({ id: item.id, x: item.x, y: item.y, w: item.w, h: item.h }));
 
+    const primaryOrig = origPositions.find((o) => o.id === el.id) ?? origPositions[0];
+
     const others: Rect[] = screen.elements
-      .filter((item) => !movingIds.includes(item.id) && !item.props.hidden)
+      .filter((item) => !movingIdSet.has(item.id) && !item.props.hidden)
       .map((item) => ({ x: item.x, y: item.y, w: item.w, h: item.h }));
 
     let started = false;
@@ -219,18 +255,25 @@ export const DesignCanvas: React.FC<DesignCanvasProps> = ({
         doc.beginGesture();
       }
 
-      if (origPositions.length === 1) {
-        const orig = origPositions[0];
+      if (baseMovingIds.length === 1 && primaryOrig) {
         const snapped = snapMove(
-          { x: orig.x + dx, y: orig.y + dy, w: orig.w, h: orig.h },
+          { x: primaryOrig.x + dx, y: primaryOrig.y + dy, w: primaryOrig.w, h: primaryOrig.h },
           others,
           grid,
           snapGrid,
           useGuides,
           6 / zoom,
         );
+        const effDx = snapped.x - primaryOrig.x;
+        const effDy = snapped.y - primaryOrig.y;
         setGuides({ v: snapped.guidesV, h: snapped.guidesH });
-        doc.updateGeometryLive([{ id: orig.id, x: snapped.x, y: snapped.y }]);
+        doc.updateGeometryLive(
+          origPositions.map((o) => ({
+            id: o.id,
+            x: Math.round(o.x + effDx),
+            y: Math.round(o.y + effDy),
+          })),
+        );
       } else {
         setGuides({ v: [], h: [] });
         const updates = origPositions.map((o) => ({
@@ -349,11 +392,11 @@ export const DesignCanvas: React.FC<DesignCanvasProps> = ({
     for (let x = 0, i = 0; x <= device.w; x += grid, i++) {
       v.push({ pos: x, major: i % 4 === 0 });
     }
-    for (let y = 0, i = 0; y <= device.h; y += grid, i++) {
+    for (let y = 0, i = 0; y <= canvasH; y += grid, i++) {
       h.push({ pos: y, major: i % 4 === 0 });
     }
     return { v, h };
-  }, [showGrid, grid, device.w, device.h]);
+  }, [showGrid, grid, device.w, canvasH]);
 
   const startRename = (id: string, currentName: string) => {
     setRenamingScreenId(id);
@@ -368,7 +411,7 @@ export const DesignCanvas: React.FC<DesignCanvasProps> = ({
   };
 
   return (
-    <div className="flex-1 flex flex-col min-w-0 h-full bg-[#0d0f14] relative">
+    <div className="flex-1 flex flex-col min-w-0 min-h-0 bg-[#0d0f14] relative">
       {/* Screen tabs bar */}
       <div className="h-9 bg-[#0f1219] border-b border-[#1d212c] px-2 flex items-center gap-1 overflow-x-auto shrink-0 select-none">
         {doc.project.screens.map((s) => {
@@ -404,6 +447,17 @@ export const DesignCanvas: React.FC<DesignCanvasProps> = ({
               )}
               {active && renamingScreenId !== s.id && (
                 <span className="flex items-center gap-0.5 ml-1 opacity-60 group-hover:opacity-100">
+                  <button
+                    type="button"
+                    title="Screen duplizieren"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      doc.duplicateScreen(s.id);
+                    }}
+                    className="p-0.5 hover:text-white rounded"
+                  >
+                    <Copy className="w-2.5 h-2.5" />
+                  </button>
                   <button
                     type="button"
                     title="Screen umbenennen"
@@ -445,6 +499,12 @@ export const DesignCanvas: React.FC<DesignCanvasProps> = ({
         </button>
 
         <div className="ml-auto flex items-center gap-2 text-[11px] text-[#717990] font-mono tabular-nums pr-2 shrink-0">
+          {isScrollable && (
+            <>
+              <span className="text-[#7dd3fc]">Scrollbar</span>
+              <span>·</span>
+            </>
+          )}
           {hasStatusBarsPadding && (
             <>
               <span className="text-[#c4b5fd]">Statusleiste 24dp</span>
@@ -454,7 +514,7 @@ export const DesignCanvas: React.FC<DesignCanvasProps> = ({
           <span>{Math.round(zoom * 100)}%</span>
           <span>·</span>
           <span>
-            {device.w}×{device.h} dp
+            {device.w}×{isScrollable ? canvasH : device.h} dp
           </span>
         </div>
       </div>
@@ -466,14 +526,14 @@ export const DesignCanvas: React.FC<DesignCanvasProps> = ({
         onDragOver={handleDragOver}
         onDrop={handleDrop}
         onPointerDown={handleCanvasPointerDown}
-        className={`flex-1 overflow-auto relative flex items-center justify-center p-12 ${
+        className={`flex-1 overflow-auto relative flex items-start justify-center p-12 ${
           tool === 'connect' ? 'cursor-crosshair' : 'cursor-default'
         }`}
       >
         <div
           style={{
             width: `${device.w * zoom}px`,
-            height: `${device.h * zoom}px`,
+            height: `${canvasH * zoom}px`,
             position: 'relative',
             flexShrink: 0,
           }}
@@ -483,7 +543,7 @@ export const DesignCanvas: React.FC<DesignCanvasProps> = ({
             ref={phoneRef}
             style={{
               width: `${device.w}px`,
-              height: `${device.h}px`,
+              height: `${canvasH}px`,
               transform: `scale(${zoom})`,
               transformOrigin: 'top left',
               backgroundColor: screen.bg,
@@ -494,7 +554,7 @@ export const DesignCanvas: React.FC<DesignCanvasProps> = ({
             {showGrid && (
               <svg
                 width={device.w}
-                height={device.h}
+                height={canvasH}
                 className="absolute inset-0 pointer-events-none"
                 style={{ zIndex: 1 }}
               >
@@ -504,7 +564,7 @@ export const DesignCanvas: React.FC<DesignCanvasProps> = ({
                     x1={l.pos}
                     y1={0}
                     x2={l.pos}
-                    y2={device.h}
+                    y2={canvasH}
                     stroke={l.major ? 'rgba(103,80,164,0.28)' : 'rgba(103,80,164,0.11)'}
                     strokeWidth={1 / zoom}
                   />
@@ -549,6 +609,26 @@ export const DesignCanvas: React.FC<DesignCanvasProps> = ({
               </div>
             )}
 
+            {/* Scroll fold indicator */}
+            {isScrollable && (
+              <div
+                aria-hidden="true"
+                style={{
+                  position: 'absolute',
+                  top: `${device.h}px`,
+                  left: 0,
+                  width: '100%',
+                  zIndex: 4800,
+                  borderTop: `${1.5 / zoom}px dashed rgba(56,189,248,0.65)`,
+                }}
+                className="pointer-events-none flex justify-end px-2 pt-0.5 select-none"
+              >
+                <span className="px-1.5 py-0.5 rounded bg-[#0f1219]/85 text-[#7dd3fc] font-mono text-[9px] leading-none border border-[#38bdf8]/35">
+                  Viewport-Ende · {device.h} dp (verticalScroll)
+                </span>
+              </div>
+            )}
+
             {/* Screen elements */}
             {screen.elements.map((el, idx) => {
               const selected = doc.selection.includes(el.id);
@@ -575,7 +655,22 @@ export const DesignCanvas: React.FC<DesignCanvasProps> = ({
                   }}
                   className={`group ${tool === 'select' ? 'cursor-move' : 'cursor-crosshair'}`}
                 >
-                  <WidgetRenderer element={el} />
+                  <WidgetRenderer element={el} mediaVersion={doc.mediaVersion} />
+
+                  {/* Conditional visibility badge */}
+                  {el.visibleWhen && el.visibleWhen.trim() && (
+                    <div
+                      style={{
+                        position: 'absolute',
+                        top: '-18px',
+                        right: 0,
+                        fontSize: '10px',
+                      }}
+                      className="pointer-events-none whitespace-nowrap bg-[#0f1219]/90 text-emerald-300 border border-emerald-500/40 px-1.5 py-0.5 rounded font-mono leading-none max-w-[160px] truncate"
+                    >
+                      if {el.visibleWhen}
+                    </div>
+                  )}
 
                   {/* Navigation badge */}
                   {navConns.map((nc) => {
@@ -643,7 +738,7 @@ export const DesignCanvas: React.FC<DesignCanvasProps> = ({
             {/* SVG layer: Connections, Draft Link, Smart Guides, Marquee */}
             <svg
               width={device.w}
-              height={device.h}
+              height={canvasH}
               className="absolute inset-0 pointer-events-none overflow-visible"
               style={{ zIndex: 5000 }}
             >
@@ -701,7 +796,7 @@ export const DesignCanvas: React.FC<DesignCanvasProps> = ({
                   x1={x}
                   y1={0}
                   x2={x}
-                  y2={device.h}
+                  y2={canvasH}
                   stroke="#f472b6"
                   strokeWidth={1 / zoom}
                 />

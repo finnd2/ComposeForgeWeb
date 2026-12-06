@@ -14,6 +14,7 @@ import {
   MousePointer2,
   Package,
   Play,
+  Puzzle,
   Redo2,
   Ruler,
   Save,
@@ -25,13 +26,13 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import { downloadExportZip } from './core/androidTemplate';
-import { exportKotlinCompose } from './core/kotlinExporter';
+import { downloadExportZip, prepareKotlinComposeFiles } from './core/androidTemplate';
 import { AndroidExportDock } from './components/AndroidExportDock';
 import { CodePreviewDock } from './components/CodePreviewDock';
 import { DesignCanvas } from './components/DesignCanvas';
 import { InspectorPanel } from './components/InspectorPanel';
 import { LeftPanel } from './components/LeftPanel';
+import { PluginsModal } from './components/PluginsModal';
 import { PreviewModal } from './components/PreviewModal';
 import { useDocument } from './hooks/useDocument';
 
@@ -43,6 +44,7 @@ export const App: React.FC = () => {
   const [inspectorPage, setInspectorPage] = useState<'props' | 'logic' | 'project'>('props');
   const [bottomDock, setBottomDock] = useState<'none' | 'code' | 'android'>('none');
   const [showPreview, setShowPreview] = useState(false);
+  const [showPlugins, setShowPlugins] = useState(false);
 
   const [tool, setTool] = useState<'select' | 'connect'>('select');
   const [showGrid, setShowGrid] = useState(true);
@@ -142,13 +144,14 @@ export const App: React.FC = () => {
   };
 
   const handleQuickKotlinExport = async () => {
-    const files = exportKotlinCompose(doc.project);
+    const files = await prepareKotlinComposeFiles(doc.project);
     const slug = (doc.project.name || 'ComposeForge').replace(/[^A-Za-z0-9._-]+/g, '-');
     await downloadExportZip(files, `${slug}-kotlin-compose.zip`);
     doc.notify(`${files.length} Kotlin-Dateien exportiert`);
   };
 
   const totalElements = doc.project.screens.reduce((acc, s) => acc + s.elements.length, 0);
+  const activePluginCount = doc.project.plugins.enabled.length;
 
   const toolBtnCls = (active = false) =>
     `flex items-center gap-1.5 px-2 py-1.5 rounded-md text-xs transition-colors whitespace-nowrap shrink-0 ${
@@ -180,11 +183,11 @@ export const App: React.FC = () => {
         {/* Project File Controls */}
         <button type="button" onClick={doc.newProject} className={toolBtnCls()} title="Neues leeres Projekt">
           <FilePlus2 className="w-3.5 h-3.5" />
-          <span className="hidden xl:inline">Neu</span>
+          <span className="hidden 2xl:inline">Neu</span>
         </button>
         <button type="button" onClick={doc.loadDemo} className={toolBtnCls()} title="Demo-App laden">
           <Sparkles className="w-3.5 h-3.5 text-[#c4b5fd]" />
-          <span className="hidden xl:inline">Demo</span>
+          <span className="hidden 2xl:inline">Demo</span>
         </button>
         <button
           type="button"
@@ -193,7 +196,7 @@ export const App: React.FC = () => {
           title="ComposeForge JSON-Projekt öffnen"
         >
           <FolderOpen className="w-3.5 h-3.5" />
-          <span className="hidden xl:inline">Öffnen</span>
+          <span className="hidden 2xl:inline">Öffnen</span>
         </button>
         <button
           type="button"
@@ -202,7 +205,7 @@ export const App: React.FC = () => {
           title="Projekt als JSON speichern (Strg+S)"
         >
           <Save className="w-3.5 h-3.5" />
-          <span className="hidden xl:inline">Speichern</span>
+          <span className="hidden 2xl:inline">Speichern</span>
         </button>
 
         <div className="w-px h-5 bg-[#1d212c] mx-1 shrink-0" />
@@ -354,19 +357,19 @@ export const App: React.FC = () => {
             type="button"
             onClick={() => setBottomDock((d) => (d === 'android' ? 'none' : 'android'))}
             className={toolBtnCls(bottomDock === 'android')}
-            title="Android-Projekt & APK vorbereiten"
+            title="Android-Projekt, Diff & APK vorbereiten"
           >
             <Package className="w-3.5 h-3.5" />
-            <span>APK vorbereiten</span>
+            <span>Android / APK</span>
           </button>
           <button
             type="button"
             onClick={handleQuickKotlinExport}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold bg-[#7c3aed] hover:bg-[#8b5cf6] text-white transition-colors whitespace-nowrap shrink-0"
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-semibold bg-[#7c3aed] hover:bg-[#8b5cf6] text-white transition-colors whitespace-nowrap shrink-0"
             title="Generierte Kotlin-Quellen als ZIP herunterladen"
           >
             <Download className="w-3.5 h-3.5" />
-            Kotlin exportieren
+            <span>Kotlin Export</span>
           </button>
         </div>
       </header>
@@ -402,6 +405,12 @@ export const App: React.FC = () => {
                 onClick: () => setInspectorPage('project'),
               },
               {
+                label: activePluginCount > 0 ? `Plugins (${activePluginCount})` : 'Plugins',
+                icon: Puzzle,
+                active: showPlugins,
+                onClick: () => setShowPlugins(true),
+              },
+              {
                 label: 'Code',
                 icon: Code2,
                 active: bottomDock === 'code',
@@ -428,7 +437,7 @@ export const App: React.FC = () => {
                 }`}
               >
                 <Icon className="w-4 h-4" />
-                <span>{item.label}</span>
+                <span className="truncate max-w-full">{item.label}</span>
               </button>
             );
           })}
@@ -453,7 +462,11 @@ export const App: React.FC = () => {
             <CodePreviewDock doc={doc} onClose={() => setBottomDock('none')} />
           )}
           {bottomDock === 'android' && (
-            <AndroidExportDock doc={doc} onClose={() => setBottomDock('none')} />
+            <AndroidExportDock
+              doc={doc}
+              onOpenPlugins={() => setShowPlugins(true)}
+              onClose={() => setBottomDock('none')}
+            />
           )}
         </div>
 
@@ -462,6 +475,7 @@ export const App: React.FC = () => {
           doc={doc}
           page={inspectorPage}
           onPageChange={setInspectorPage}
+          onOpenPlugins={() => setShowPlugins(true)}
         />
       </div>
 
@@ -476,6 +490,12 @@ export const App: React.FC = () => {
           <span>{totalElements} Elemente</span>
           <span>·</span>
           <span>{doc.project.connections.length} Verbindungen</span>
+          {activePluginCount > 0 && (
+            <>
+              <span>·</span>
+              <span className="text-[#c4b5fd]">{activePluginCount} Plugins</span>
+            </>
+          )}
           {doc.selection.length > 0 && (
             <>
               <span>·</span>
@@ -491,8 +511,15 @@ export const App: React.FC = () => {
 
       {/* Interactive Preview Simulator */}
       {showPreview && (
-        <PreviewModal project={doc.project} onClose={() => setShowPreview(false)} />
+        <PreviewModal
+          project={doc.project}
+          mediaVersion={doc.mediaVersion}
+          onClose={() => setShowPreview(false)}
+        />
       )}
+
+      {/* Plugins & Dependencies Modal */}
+      {showPlugins && <PluginsModal doc={doc} onClose={() => setShowPlugins(false)} />}
     </div>
   );
 };

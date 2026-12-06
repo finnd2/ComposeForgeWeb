@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Check, Copy, Download, X } from 'lucide-react';
-import { downloadExportZip } from '../core/androidTemplate';
+import { downloadExportZip, prepareKotlinComposeFiles } from '../core/androidTemplate';
 import { exportKotlinCompose } from '../core/kotlinExporter';
 import type { DocumentController } from '../hooks/useDocument';
 
@@ -12,7 +12,8 @@ interface CodePreviewDockProps {
 export const CodePreviewDock: React.FC<CodePreviewDockProps> = ({ doc, onClose }) => {
   const files = useMemo(
     () => exportKotlinCompose(doc.project).filter((f) => !f.binaryBase64),
-    [doc.project],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [doc.project, doc.mediaVersion],
   );
   const [selectedPath, setSelectedPath] = useState<string>('');
   const [copied, setCopied] = useState(false);
@@ -31,7 +32,7 @@ export const CodePreviewDock: React.FC<CodePreviewDockProps> = ({ doc, onClose }
   };
 
   const handleDownloadZip = async () => {
-    const allFiles = exportKotlinCompose(doc.project);
+    const allFiles = await prepareKotlinComposeFiles(doc.project);
     const slug = (doc.project.name || 'ComposeForge').replace(/[^A-Za-z0-9._-]+/g, '-');
     await downloadExportZip(allFiles, `${slug}-kotlin-sources.zip`);
     doc.notify(`${allFiles.length} Kotlin-Dateien als ZIP exportiert`);
@@ -72,7 +73,11 @@ export const CodePreviewDock: React.FC<CodePreviewDockProps> = ({ doc, onClose }
             onClick={handleCopy}
             className="flex items-center gap-1.5 px-2.5 py-1 bg-[#1c2030] border border-[#2a3042] hover:border-[#8b5cf6] rounded-md text-xs text-[#d7dae3] whitespace-nowrap"
           >
-            {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+            {copied ? (
+              <Check className="w-3.5 h-3.5 text-emerald-400" />
+            ) : (
+              <Copy className="w-3.5 h-3.5" />
+            )}
             {copied ? 'Kopiert' : 'Kopieren'}
           </button>
           <button

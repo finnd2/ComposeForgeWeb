@@ -1,6 +1,8 @@
 import JSZip from 'jszip';
-import type { Project } from './model';
+import { allElements, type Project } from './model';
 import { exportKotlinCompose, type ExportFile } from './kotlinExporter';
+import { getMediaMemorySnapshot, isExternalHttpUrl, resolveAllMediaDataUrls } from './mediaStore';
+import { collectPluginGradleLines, collectPluginPermissions, isPluginEnabled } from './plugins';
 import { safePackage } from './registry';
 
 export const GRADLE_VERSION = '8.10.2';
@@ -64,7 +66,20 @@ function rootBuildGradle(): string {
 `;
 }
 
-function appBuildGradle(pkg: string): string {
+function appBuildGradle(pkg: string, project: Project): string {
+  const pluginBlocks = collectPluginGradleLines(project.plugins);
+  const pluginSection =
+    pluginBlocks.length > 0
+      ? [
+          '',
+          '    // Aktivierte ComposeForge-Plugins (Manifest-basiert)',
+          ...pluginBlocks.flatMap((pb) => [
+            `    // Plugin: ${pb.pluginName}`,
+            ...pb.lines.map((line) => `    ${line}`),
+          ]),
+        ].join('\n')
+      : '';
+
   return `plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -111,15 +126,26 @@ dependencies {
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.material3:material3")
-    implementation("androidx.navigation:navigation-compose:2.8.5")
+    implementation("androidx.navigation:navigation-compose:2.8.5")${pluginSection}
 }
 `;
 }
 
-function androidManifest(): string {
+function androidManifest(project: Project): string {
+  const perms = new Set(collectPluginPermissions(project.plugins));
+  const usesExternalImg = allElements(project).some(
+    (e) => e.type === 'image' && isExternalHttpUrl(e.props.src),
+  );
+  if (usesExternalImg && isPluginEnabled(project.plugins, 'coil')) {
+    perms.add('android.permission.INTERNET');
+  }
+  const permLines = Array.from(perms)
+    .sort()
+    .map((p) => `    <uses-permission android:name="${p}" />`);
+
   return `<?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <application
+${permLines.length > 0 ? permLines.join('\n') + '\n' : ''}    <application
         android:allowBackup="true"
         android:label="@string/app_name"
         android:supportsRtl="true"
@@ -182,6 +208,37 @@ function gradleProperties(): string {
   ].join('\n');
 }
 
+function setupWrapperShell(): string {
+  return `#!/usr/bin/env bash
+set -euo pipefail
+
+# ComposeForge verzichtet bewusst auf eingecheckte Binärdateien (gradle-wrapper.jar).
+# Dieses Skript lädt den offiziellen Gradle-Wrapper lokal nach.
+if ! command -v gradle >/dev/null 2>&1; then
+  echo "Hinweis: Öffne den Ordner direkt in Android Studio (lädt Gradle ${GRADLE_VERSION} automatisch)"
+  echo "oder installiere Gradle lokal und führe erneut aus: gradle wrapper --gradle-version ${GRADLE_VERSION}"
+  exit 1
+fi
+
+gradle wrapper --gradle-version ${GRADLE_VERSION}
+echo "Gradle-Wrapper ${GRADLE_VERSION} bereit. Build starten mit: ./gradlew assembleDebug"
+`;
+}
+
+function setupWrapperBat(): string {
+  return `@echo off
+REM ComposeForge verzichtet bewusst auf eingecheckte Binaerdateien (gradle-wrapper.jar).
+where gradle >nul 2>&1
+if errorlevel 1 (
+  echo Oeffne den Ordner direkt in Android Studio oder installiere Gradle lokal.
+  echo Danach ausfuehren: gradle wrapper --gradle-version ${GRADLE_VERSION}
+  exit /b 1
+)
+gradle wrapper --gradle-version ${GRADLE_VERSION}
+echo Gradle-Wrapper ${GRADLE_VERSION} bereit. Build starten mit: gradlew.bat assembleDebug
+`;
+}
+
 function fileRole(path: string): string {
   if (path.endsWith('AppLogic.kt')) return 'Deine Aktionslogik; wird beim erneuten Export nicht überschrieben';
   if (path.endsWith('MainActivity.kt')) return 'Android-Einstieg; wird beim erneuten Export nicht überschrieben';
@@ -190,9 +247,10 @@ function fileRole(path: string): string {
   if (path.endsWith('AppNavigation.kt')) return 'Generierte Navigation und Routen';
   if (path.endsWith('UiActions.kt')) return 'Generierte Action-ID-Konstanten';
   if (path.endsWith('ActionRegistry.kt')) return 'Dynamische Anbindung der App-Logik';
-  if (path.endsWith('AndroidManifest.xml')) return 'App-Deklaration und Launcher-Activity';
-  if (path.endsWith('.gradle.kts')) return 'Gradle-/Android-Konfiguration';
-  if (path.includes('gradle/wrapper')) return 'Gradle-Wrapper-Konfiguration';
+  if (path.endsWith('AndroidManifest.xml')) return 'App-Deklaration, Permissions und Launcher-Activity';
+  if (path.endsWith('.gradle.kts')) return 'Gradle-/Android-Konfiguration inkl. aktivierter Plugins';
+  if (path.includes('gradle/wrapper')) return 'Gradle-Wrapper-Konfiguration (ohne Binär-JAR)';
+  if (path.startsWith('setup-gradle-wrapper.')) return 'Hilfsskript zum Nachladen von gradle-wrapper.jar';
   if (path === 'local.properties.example') return 'Beispiel für den lokalen SDK-Pfad; in local.properties kopieren';
   if (path === 'ANLEITUNG.md') return 'Voraussetzungen und Build-/Installationsschritte';
   if (path === 'PROJEKT_SCHEMA.md' || path === 'export-schema.json') return 'Übersicht dieses Exports';
@@ -208,22 +266,36 @@ function byteSize(file: ExportFile): number {
 
 function instructionsMarkdown(project: Project): string {
   const reqs = EXTERNAL_REQUIREMENTS.map((r) => `- **${r.name}**: ${r.purpose}`).join('\n');
+  const activePlugins = collectPluginGradleLines(project.plugins);
+  const pluginNote =
+    activePlugins.length > 0
+      ? `\n## Aktivierte Plugins\n\n${activePlugins.map((p) => `- **${p.pluginName}**: \`${p.lines.join('`, `')}\``).join('\n')}\n`
+      : '';
   return `# ${project.name}: Android-Projekt vorbereiten und APK bauen
 
-ComposeForge hat die Projektstruktur vorbereitet. Es werden keine Android-Werkzeuge oder großen Icon-Pakete gebündelt.
+ComposeForge hält das Projekt strikt schlank und **binärfrei**: weder \`gradle-wrapper.jar\` noch Android-SDKs oder ungenutzte Bibliotheken werden gebündelt.
 
 ## Benötigte externe Werkzeuge (nicht im Projekt enthalten)
 
 ${reqs}
-
+${pluginNote}
 Am einfachsten installierst du **Android Studio**: https://developer.android.com/studio
 
-## APK bauen in Android Studio
+## Option A: Direkt in Android Studio bauen (empfohlen)
 
 1. ZIP entpacken und den Ordner in Android Studio über **Open** öffnen.
-2. Gradle-Sync abwarten und fehlende SDK-Pakete bei Bedarf über den SDK Manager nachinstallieren.
+2. Android Studio liest \`gradle/wrapper/gradle-wrapper.properties\` und lädt Gradle ${GRADLE_VERSION} automatisch.
 3. **Build > Build App Bundle(s) / APK(s) > Build APK(s)** wählen.
 4. Das fertige APK liegt unter \`app/build/outputs/apk/debug/app-debug.apk\`.
+
+## Option B: Gradle-Wrapper per Terminal initialisieren (ohne Binär-JAR im Repo)
+
+\`\`\`bash
+gradle wrapper --gradle-version ${GRADLE_VERSION}
+./gradlew assembleDebug
+\`\`\`
+
+Alternativ kannst du \`./setup-gradle-wrapper.sh\` (Linux/macOS) bzw. \`setup-gradle-wrapper.bat\` (Windows) ausführen.
 
 ## Auf einem Android-Gerät installieren
 
@@ -236,19 +308,24 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 `;
 }
 
-export function androidProjectFiles(project: Project): ExportFile[] {
+export function androidProjectFiles(
+  project: Project,
+  mediaDataMap: Record<string, string> = getMediaMemorySnapshot(),
+): ExportFile[] {
   const pkg = safePackage(project.packageName);
   const files: ExportFile[] = [
-    ...exportKotlinCompose(project),
+    ...exportKotlinCompose(project, mediaDataMap),
     { path: 'settings.gradle.kts', code: settingsGradle() },
     { path: 'build.gradle.kts', code: rootBuildGradle() },
     { path: 'gradle.properties', code: gradleProperties() },
-    { path: 'app/build.gradle.kts', code: appBuildGradle(pkg) },
+    { path: 'app/build.gradle.kts', code: appBuildGradle(pkg, project) },
     { path: 'app/proguard-rules.pro', code: '# ComposeForge: keine zusätzlichen Regeln nötig.\n' },
-    { path: 'app/src/main/AndroidManifest.xml', code: androidManifest() },
+    { path: 'app/src/main/AndroidManifest.xml', code: androidManifest(project) },
     { path: 'app/src/main/res/values/strings.xml', code: stringsXml(project.name) },
     { path: 'app/src/main/res/values/themes.xml', code: themesXml() },
     { path: 'gradle/wrapper/gradle-wrapper.properties', code: wrapperProperties() },
+    { path: 'setup-gradle-wrapper.sh', code: setupWrapperShell() },
+    { path: 'setup-gradle-wrapper.bat', code: setupWrapperBat() },
     { path: 'local.properties.example', code: '# Beispiel: sdk.dir=/pfad/zum/android-sdk\n' },
     {
       path: '.gitignore',
@@ -308,8 +385,31 @@ function buildManifest(files: ExportFile[]): ManifestEntry[] {
     }));
 }
 
-export function androidExportManifest(project: Project): ManifestEntry[] {
-  return buildManifest(androidProjectFiles(project));
+export function androidExportManifest(
+  project: Project,
+  mediaDataMap: Record<string, string> = getMediaMemorySnapshot(),
+): ManifestEntry[] {
+  return buildManifest(androidProjectFiles(project, mediaDataMap));
+}
+
+/**
+ * Resolves all IndexedDB media references (`idb://...`) asynchronously before generating
+ * the complete Android project file list for ZIP export.
+ */
+export async function prepareAndroidProjectFiles(project: Project): Promise<ExportFile[]> {
+  const refs = allElements(project)
+    .map((e) => e.props.src || '')
+    .filter(Boolean);
+  const mediaDataMap = await resolveAllMediaDataUrls(refs);
+  return androidProjectFiles(project, { ...getMediaMemorySnapshot(), ...mediaDataMap });
+}
+
+export async function prepareKotlinComposeFiles(project: Project): Promise<ExportFile[]> {
+  const refs = allElements(project)
+    .map((e) => e.props.src || '')
+    .filter(Boolean);
+  const mediaDataMap = await resolveAllMediaDataUrls(refs);
+  return exportKotlinCompose(project, { ...getMediaMemorySnapshot(), ...mediaDataMap });
 }
 
 export async function downloadExportZip(files: ExportFile[], zipName: string): Promise<void> {

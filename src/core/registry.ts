@@ -1,4 +1,6 @@
 import type { Block, Element, ElementProps, Project, Screen } from './model';
+import { isExternalHttpUrl } from './mediaStore';
+import { isPluginEnabled } from './plugins';
 
 export interface BlockFragment {
   imports: string[];
@@ -27,6 +29,7 @@ export interface EmitContextLike {
   byId: Record<string, Element>;
   media: Record<string, string>;
   extraImports: Set<string>;
+  inContainer?: boolean;
   d(n: number, el?: Element | null, axis?: 'x' | 'y'): string;
   sp(n: number, el?: Element | null): string;
   modifier(el: Element): string;
@@ -67,6 +70,41 @@ export function kstr(s: string): string {
     .replace(/\$/g, '\\$')
     .replace(/\n/g, '\\n');
   return `"${escaped}"`;
+}
+
+/**
+ * Emits a Kotlin string literal while preserving `${appState.<ident>}` (or `${<knownState>}`)
+ * interpolations for live shared-state text bindings.
+ */
+export function kTextTemplate(s: string, knownStates: string[]): string {
+  if (!s.includes('${') || knownStates.length === 0) return kstr(s);
+  const known = new Set(knownStates.map((n) => kIdent(n)));
+  const tokenRe = /\$\{\s*(?:appState\.)?([A-Za-z_][A-Za-z0-9_]*)\s*\}/g;
+  let result = '';
+  let lastIndex = 0;
+  let matchedAny = false;
+  let m: RegExpExecArray | null;
+  while ((m = tokenRe.exec(s)) !== null) {
+    const ident = kIdent(m[1]);
+    if (!known.has(ident)) continue;
+    matchedAny = true;
+    const before = s.slice(lastIndex, m.index);
+    result += before
+      .replace(/\\/g, '\\\\')
+      .replace(/"/g, '\\"')
+      .replace(/\$/g, '\\$')
+      .replace(/\n/g, '\\n');
+    result += `\${appState.${ident}}`;
+    lastIndex = m.index + m[0].length;
+  }
+  if (!matchedAny) return kstr(s);
+  result += s
+    .slice(lastIndex)
+    .replace(/\\/g, '\\\\')
+    .replace(/"/g, '\\"')
+    .replace(/\$/g, '\\$')
+    .replace(/\n/g, '\\n');
+  return `"${result}"`;
 }
 
 export function kColor(c: string): string {
@@ -248,46 +286,61 @@ function emitCard(el: Element, c: EmitContextLike): string[] {
 function emitImage(el: Element, c: EmitContextLike): string[] {
   const f = el.props;
   const resource = c.media[el.id];
-  if (resource) {
-    c.extraImports.add('androidx.compose.foundation.Image');
-    c.extraImports.add('androidx.compose.ui.layout.ContentScale');
-    c.extraImports.add('androidx.compose.ui.res.painterResource');
+  const src = (f.src || '').trim();
+  const buildMod = () => {
     const mod = [
       `    modifier = ${c.modifier(el)}`,
       `        .clip(RoundedCornerShape(${c.d(f.radius, el, 'x')}))`,
     ];
     const body = c.eventLines(el);
     if (body.length > 0) {
-      mod.push(`        .background(${kColor(f.bg)})`, '        .clickable {', ...body.map((l) => `            ${l}`), '        },');
+      mod.push(
+        `        .background(${kColor(f.bg)})`,
+        '        .clickable {',
+        ...body.map((l) => `            ${l}`),
+        '        },',
+      );
     } else {
       mod.push(`        .background(${kColor(f.bg)}),`);
     }
+    return mod;
+  };
+
+  if (resource) {
+    c.extraImports.add('androidx.compose.foundation.Image');
+    c.extraImports.add('androidx.compose.ui.layout.ContentScale');
+    c.extraImports.add('androidx.compose.ui.res.painterResource');
     return [
       'Image(',
       `    painter = painterResource(R.drawable.${resource}),`,
       `    contentDescription = ${kstr(el.name)},`,
-      ...mod,
+      ...buildMod(),
       '    contentScale = ContentScale.Crop,',
       ')',
     ];
   }
 
-  const mod = [
-    `    modifier = ${c.modifier(el)}`,
-    `        .clip(RoundedCornerShape(${c.d(f.radius, el, 'x')}))`,
-  ];
-  const body = c.eventLines(el);
-  if (body.length > 0) {
-    mod.push(`        .background(${kColor(f.bg)})`, '        .clickable {', ...body.map((l) => `            ${l}`), '        },');
-  } else {
-    mod.push(`        .background(${kColor(f.bg)}),`);
+  if (isExternalHttpUrl(src) && isPluginEnabled(c.project.plugins, 'coil')) {
+    c.extraImports.add('coil.compose.AsyncImage');
+    c.extraImports.add('androidx.compose.ui.layout.ContentScale');
+    return [
+      'AsyncImage(',
+      `    model = ${kstr(src)},`,
+      `    contentDescription = ${kstr(el.name)},`,
+      ...buildMod(),
+      '    contentScale = ContentScale.Crop,',
+      ')',
+    ];
   }
+
   return [
     'Box(',
-    ...mod,
+    ...buildMod(),
     '    contentAlignment = Alignment.Center',
     ') {',
-    '    // Platzhalter: Bilddatei im Inspector auswaehlen.',
+    isExternalHttpUrl(src)
+      ? `    // Externe Bild-URL: ${src} – Aktiviere das Plugin "Coil Compose" fuer AsyncImage.`
+      : '    // Platzhalter: Bilddatei oder URL im Inspector auswaehlen.',
     `    Text("Bild", color = ${kColor(f.fg)}, fontSize = 14.sp)`,
     '}',
   ];
@@ -314,6 +367,239 @@ function emitProgress(el: Element, c: EmitContextLike): string[] {
     `    modifier = ${c.modifier(el)}.clip(RoundedCornerShape(${c.d(f.radius, el, 'x')}))`,
     ')',
   ];
+}
+
+function parseItemList(raw: unknown, fallback: string[]): string[] {
+  const list = String(raw ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  return list.length > 0 ? list : fallback;
+}
+
+function emitTopBar(el: Element, c: EmitContextLike): string[] {
+  const f = el.props;
+  c.extraImports.add('androidx.compose.foundation.layout.Row');
+  c.extraImports.add('androidx.compose.foundation.layout.Spacer');
+  c.extraImports.add('androidx.compose.foundation.layout.padding');
+  c.extraImports.add('androidx.compose.foundation.layout.width');
+  const icon = String(f.icon ?? '').trim();
+  const trailing = String(f.trailing ?? '').trim();
+  const body = c.eventLines(el);
+  const iconClick =
+    body.length > 0
+      ? [
+          '            IconButton(onClick = {',
+          ...body.map((l) => `                ${l}`),
+          '            }) {',
+          `                Text(${kstr(icon)}, color = ${kColor(f.fg)}, fontSize = 20.sp)`,
+          '            }',
+        ]
+      : icon
+        ? [
+            '            IconButton(onClick = { }) {',
+            `                Text(${kstr(icon)}, color = ${kColor(f.fg)}, fontSize = 20.sp)`,
+            '            }',
+          ]
+        : [];
+  return [
+    'Surface(',
+    `    modifier = ${c.modifier(el)},`,
+    `    color = ${kColor(f.bg)},`,
+    '    shadowElevation = 2.dp',
+    ') {',
+    '    Row(',
+    '        modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),',
+    '        verticalAlignment = Alignment.CenterVertically',
+    '    ) {',
+    ...iconClick,
+    ...(icon ? ['            Spacer(modifier = Modifier.width(8.dp))'] : []),
+    '        Text(',
+    `            text = ${c.textExpr(el)},`,
+    `            color = ${kColor(f.fg)},`,
+    `            fontSize = ${c.sp(f.fontSize, el)},`,
+    `            fontWeight = ${weight(el)},`,
+    '            modifier = Modifier.weight(1f)',
+    '        )',
+    ...(trailing
+      ? [`        Text(${kstr(trailing)}, color = ${kColor(f.fg)}, fontSize = 18.sp)`]
+      : []),
+    '    }',
+    '}',
+  ];
+}
+
+function emitBottomBar(el: Element, c: EmitContextLike): string[] {
+  const f = el.props;
+  const items = parseItemList(f.items, ['Home', 'Suche', 'Profil']);
+  const ev = c.eventLines(el);
+  return [
+    'NavigationBar(',
+    `    modifier = ${c.modifier(el)},`,
+    `    containerColor = ${kColor(f.bg)}`,
+    ') {',
+    ...items.flatMap((label, idx) => [
+      '    NavigationBarItem(',
+      `        selected = selected_${el.id} == ${idx},`,
+      '        onClick = {',
+      `            selected_${el.id} = ${idx}`,
+      ...ev.map((l) => `            ${l.replace(/\bit\b/g, String(idx))}`),
+      '        },',
+      `        icon = { Text(${kstr(label.slice(0, 1).toUpperCase())}, fontWeight = FontWeight.Bold) },`,
+      `        label = { Text(${kstr(label)}, fontSize = 11.sp) },`,
+      `        colors = NavigationBarItemDefaults.colors(selectedIconColor = ${kColor(f.fg)}, selectedTextColor = ${kColor(f.fg)})`,
+      '    )',
+    ]),
+    '}',
+  ];
+}
+
+function emitChip(el: Element, c: EmitContextLike): string[] {
+  const f = el.props;
+  const ev = c.eventLines(el);
+  return [
+    'FilterChip(',
+    `    selected = checked_${el.id},`,
+    '    onClick = {',
+    `        val it = !checked_${el.id}`,
+    `        checked_${el.id} = it`,
+    ...ev.map((l) => `        ${l}`),
+    '    },',
+    `    label = { Text(text = ${c.textExpr(el)}, fontSize = ${c.sp(f.fontSize, el)}) },`,
+    `    shape = RoundedCornerShape(${c.d(f.radius, el, 'x')}),`,
+    `    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = ${kColor(f.bg)}, selectedLabelColor = ${kColor(f.fg)}),`,
+    `    modifier = ${c.modifier(el)}`,
+    ')',
+  ];
+}
+
+function emitRadioGroup(el: Element, c: EmitContextLike): string[] {
+  const f = el.props;
+  c.extraImports.add('androidx.compose.foundation.layout.Column');
+  c.extraImports.add('androidx.compose.foundation.layout.Row');
+  c.extraImports.add('androidx.compose.foundation.layout.Arrangement');
+  const items = parseItemList(f.items, ['Option A', 'Option B', 'Option C']);
+  const ev = c.eventLines(el);
+  return [
+    `Column(modifier = ${c.modifier(el)}, verticalArrangement = Arrangement.spacedBy(4.dp)) {`,
+    ...items.flatMap((label, idx) => [
+      '    Row(',
+      '        verticalAlignment = Alignment.CenterVertically,',
+      '        modifier = Modifier.fillMaxWidth().clickable {',
+      `            selected_${el.id} = ${idx}`,
+      ...ev.map((l) => `            ${l.replace(/\bit\b/g, String(idx))}`),
+      '        }',
+      '    ) {',
+      '        RadioButton(',
+      `            selected = selected_${el.id} == ${idx},`,
+      '            onClick = {',
+      `                selected_${el.id} = ${idx}`,
+      ...ev.map((l) => `                ${l.replace(/\bit\b/g, String(idx))}`),
+      '            },',
+      `            colors = RadioButtonDefaults.colors(selectedColor = ${kColor(f.fg)})`,
+      '        )',
+      `        Text(text = ${kstr(label)}, fontSize = ${c.sp(f.fontSize, el)}, color = Color(0xFF1C1B1F))`,
+      '    }',
+    ]),
+    '}',
+  ];
+}
+
+function emitBadge(el: Element, c: EmitContextLike): string[] {
+  const f = el.props;
+  return [
+    'Surface(',
+    `    modifier = ${c.modifier(el)},`,
+    `    shape = RoundedCornerShape(${c.d(f.radius, el, 'x')}),`,
+    `    color = ${kColor(f.bg)}`,
+    ') {',
+    '    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {',
+    '        Text(',
+    `            text = ${c.textExpr(el)},`,
+    `            color = ${kColor(f.fg)},`,
+    `            fontSize = ${c.sp(f.fontSize, el)},`,
+    `            fontWeight = ${weight(el)}`,
+    '        )',
+    '    }',
+    '}',
+  ];
+}
+
+function emitIconButton(el: Element, c: EmitContextLike): string[] {
+  const f = el.props;
+  return [
+    'FilledTonalIconButton(',
+    ...c.clickLines(el),
+    `    modifier = ${c.modifier(el)},`,
+    `    shape = RoundedCornerShape(${c.d(f.radius, el, 'x')}),`,
+    `    colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = ${kColor(f.bg)}, contentColor = ${kColor(f.fg)})`,
+    ') {',
+    `    Text(text = ${kstr(String(f.icon ?? '★'))}, fontSize = ${c.sp(f.fontSize, el)}, fontWeight = FontWeight.Bold)`,
+    '}',
+  ];
+}
+
+function emitListItem(el: Element, c: EmitContextLike): string[] {
+  const f = el.props;
+  const subtitle = String(f.subtitle ?? '').trim();
+  const trailing = String(f.trailing ?? '').trim();
+  const body = c.eventLines(el);
+  const clickMod =
+    body.length > 0
+      ? [
+          `    modifier = ${c.modifier(el)}`,
+          `        .clip(RoundedCornerShape(${c.d(f.radius, el, 'x')}))`,
+          '        .clickable {',
+          ...body.map((l) => `            ${l}`),
+          '        },',
+        ]
+      : [`    modifier = ${c.modifier(el)},`];
+  return [
+    'Surface(',
+    ...clickMod,
+    `    shape = RoundedCornerShape(${c.d(f.radius, el, 'x')}),`,
+    `    color = ${kColor(f.bg)},`,
+    '    shadowElevation = 1.dp',
+    ') {',
+    '    ListItem(',
+    `        headlineContent = { Text(text = ${c.textExpr(el)}, fontSize = ${c.sp(f.fontSize, el)}, color = ${kColor(f.fg)}) },`,
+    ...(subtitle
+      ? [`        supportingContent = { Text(text = ${kstr(subtitle)}, fontSize = 13.sp) },`]
+      : []),
+    ...(trailing
+      ? [`        trailingContent = { Text(text = ${kstr(trailing)}, fontSize = 14.sp, color = ${kColor(f.fg)}) },`]
+      : []),
+    `        colors = ListItemDefaults.colors(containerColor = ${kColor(f.bg)})`,
+    '    )',
+    '}',
+  ];
+}
+
+function emitStackContainer(axis: 'column' | 'row') {
+  return (el: Element, c: EmitContextLike): string[] => {
+    const f = el.props;
+    const isCol = axis === 'column';
+    c.extraImports.add(
+      isCol
+        ? 'androidx.compose.foundation.layout.Column'
+        : 'androidx.compose.foundation.layout.Row',
+    );
+    c.extraImports.add('androidx.compose.foundation.layout.Arrangement');
+    c.extraImports.add('androidx.compose.foundation.layout.padding');
+    const pad = Number(f.padding ?? 12);
+    const gap = Number(f.spacing ?? 8);
+    const arrProp = isCol ? 'verticalArrangement' : 'horizontalArrangement';
+    const comp = isCol ? 'Column' : 'Row';
+    return [
+      `${comp}(`,
+      `    modifier = ${c.modifier(el)}`,
+      `        .clip(RoundedCornerShape(${c.d(f.radius, el, 'x')}))`,
+      `        .background(${kColor(f.bg)})`,
+      `        .padding(${c.d(pad, el, 'x')}),`,
+      `    ${arrProp} = Arrangement.spacedBy(${c.d(gap, el, isCol ? 'y' : 'x')})`,
+      ') { }',
+    ];
+  };
 }
 
 export const WIDGET_DEFS: WidgetDef[] = [
@@ -464,6 +750,129 @@ export const WIDGET_DEFS: WidgetDef[] = [
     event: '',
     acceptsText: false,
     emit: emitProgress,
+  },
+  {
+    type: 'column',
+    label: 'Spalte (Column)',
+    category: 'Layout-Container',
+    w: 312,
+    h: 200,
+    props: { bg: '#F3EDF7', radius: 16, padding: 12, spacing: 8 },
+    fields: ['padding', 'spacing', 'bg', 'radius'],
+    event: '',
+    acceptsText: false,
+    emit: emitStackContainer('column'),
+  },
+  {
+    type: 'row',
+    label: 'Zeile (Row)',
+    category: 'Layout-Container',
+    w: 312,
+    h: 88,
+    props: { bg: '#F3EDF7', radius: 16, padding: 12, spacing: 8 },
+    fields: ['padding', 'spacing', 'bg', 'radius'],
+    event: '',
+    acceptsText: false,
+    emit: emitStackContainer('row'),
+  },
+  {
+    type: 'topbar',
+    label: 'TopAppBar',
+    category: 'Navigation & Struktur',
+    w: 360,
+    h: 64,
+    props: { text: 'Übersicht', bg: '#6750A4', fg: '#FFFFFF', fontSize: 20, bold: true, icon: '←', trailing: '⋮' },
+    fields: ['text', 'icon', 'trailing', 'fontSize', 'bold', 'bg', 'fg'],
+    event: 'click',
+    acceptsText: true,
+    emit: emitTopBar,
+  },
+  {
+    type: 'bottombar',
+    label: 'BottomBar',
+    category: 'Navigation & Struktur',
+    w: 360,
+    h: 68,
+    props: { items: 'Home,Suche,Profil', value: 0, bg: '#F3EDF7', fg: '#6750A4' },
+    fields: ['items', 'value', 'bg', 'fg'],
+    event: 'change',
+    acceptsText: false,
+    emit: emitBottomBar,
+    state: (el) => [
+      `var selected_${el.id} by remember { mutableIntStateOf(${Math.max(0, Math.round(Number(el.props.value ?? 0)))}) }`,
+    ],
+  },
+  {
+    type: 'chip',
+    label: 'Filter-Chip',
+    category: 'Auswahl',
+    w: 128,
+    h: 36,
+    props: { text: 'Filter', checked: true, bg: '#E8DEF8', fg: '#1D192B', radius: 8, fontSize: 13 },
+    fields: ['text', 'checked', 'fontSize', 'bg', 'fg', 'radius'],
+    event: 'toggle',
+    acceptsText: true,
+    emit: emitChip,
+    state: (el) => [`var checked_${el.id} by remember { mutableStateOf(${el.props.checked ? 'true' : 'false'}) }`],
+  },
+  {
+    type: 'radiogroup',
+    label: 'Radio-Gruppe',
+    category: 'Auswahl',
+    w: 240,
+    h: 120,
+    props: { items: 'Option A,Option B,Option C', value: 0, fg: '#6750A4', fontSize: 14 },
+    fields: ['items', 'value', 'fontSize', 'fg'],
+    event: 'change',
+    acceptsText: false,
+    emit: emitRadioGroup,
+    state: (el) => [
+      `var selected_${el.id} by remember { mutableIntStateOf(${Math.max(0, Math.round(Number(el.props.value ?? 0)))}) }`,
+    ],
+  },
+  {
+    type: 'badge',
+    label: 'Badge / Tag',
+    category: 'Text & Eingabe',
+    w: 96,
+    h: 28,
+    props: { text: 'NEU', bg: '#EADDFF', fg: '#21005D', radius: 14, fontSize: 12, bold: true },
+    fields: ['text', 'fontSize', 'bold', 'bg', 'fg', 'radius'],
+    event: '',
+    acceptsText: true,
+    emit: emitBadge,
+  },
+  {
+    type: 'iconbutton',
+    label: 'Icon-Button',
+    category: 'Aktionen',
+    w: 44,
+    h: 44,
+    props: { icon: '★', bg: '#E8DEF8', fg: '#6750A4', radius: 22, fontSize: 20 },
+    fields: ['icon', 'fontSize', 'bg', 'fg', 'radius'],
+    event: 'click',
+    acceptsText: false,
+    emit: emitIconButton,
+  },
+  {
+    type: 'listitem',
+    label: 'Listen-Zeile',
+    category: 'Container & Medien',
+    w: 312,
+    h: 68,
+    props: {
+      text: 'Eintrag',
+      subtitle: 'Beschreibungstext',
+      trailing: '›',
+      bg: '#FFFFFF',
+      fg: '#1C1B1F',
+      radius: 12,
+      fontSize: 15,
+    },
+    fields: ['text', 'subtitle', 'trailing', 'fontSize', 'bg', 'fg', 'radius'],
+    event: 'click',
+    acceptsText: true,
+    emit: emitListItem,
   },
 ];
 

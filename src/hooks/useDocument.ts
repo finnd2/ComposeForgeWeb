@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { createDemoProject } from '../core/demo';
 import {
   BASE_PROPS,
+  allElements,
+  buildContainerMembership,
   cleanConnections,
   cloneBlocksForCopy,
   cloneProject,
@@ -11,6 +13,7 @@ import {
   findElement,
   findScreen,
   isNavAction,
+  isStackContainer,
   normalizeProject,
   uid,
   type Block,
@@ -21,7 +24,18 @@ import {
   type StateVar,
   type StateVarType,
 } from '../core/model';
-import { getWidgetDef, routeOf } from '../core/registry';
+import {
+  deleteMediaAsset,
+  isExternalHttpUrl,
+  isIdbMediaRef,
+  resolveAllMediaDataUrls,
+  saveMediaDataUrl,
+} from '../core/mediaStore';
+import {
+  getEnabledPluginWidgets,
+  type PluginManifest,
+} from '../core/plugins';
+import { WIDGET_MAP, getWidgetDef, routeOf } from '../core/registry';
 
 const STORAGE_KEY = 'composeforge_web_project_v1';
 const MAX_HISTORY = 80;
@@ -60,13 +74,61 @@ export function useDocument() {
   const gestureSnapRef = useRef<Project | null>(null);
   const clipboardRef = useRef<Element[]>([]);
   const [historyVersion, setHistoryVersion] = useState(0);
+  const [mediaVersion, setMediaVersion] = useState(0);
 
-  // Persist to localStorage automatically
+  // Hydrate idb:// media assets into memory cache and migrate legacy base64 blobs out of localStorage
+  useEffect(() => {
+    let cancelled = false;
+    const elements = allElements(project);
+    const idbRefs = elements
+      .map((e) => e.props.src || '')
+      .filter((s) => isIdbMediaRef(s));
+    const legacyInline = elements.filter(
+      (e) => typeof e.props.src === 'string' && e.props.src.startsWith('data:image/'),
+    );
+
+    if (idbRefs.length > 0) {
+      resolveAllMediaDataUrls(idbRefs).then(() => {
+        if (!cancelled) setMediaVersion((v) => v + 1);
+      });
+    }
+
+    if (legacyInline.length > 0) {
+      Promise.all(
+        legacyInline.map(async (el) => {
+          const { ref } = await saveMediaDataUrl(
+            el.props.src,
+            el.props.srcName || `${el.name}.png`,
+          );
+          return { id: el.id, ref };
+        }),
+      ).then((migrated) => {
+        if (cancelled || migrated.length === 0) return;
+        const byId = new Map(migrated.map((m) => [m.id, m.ref]));
+        setProjectState((prev) => ({
+          ...prev,
+          screens: prev.screens.map((s) => ({
+            ...s,
+            elements: s.elements.map((el) => {
+              const ref = byId.get(el.id);
+              return ref ? { ...el, props: { ...el.props, src: ref } } : el;
+            }),
+          })),
+        }));
+        setMediaVersion((v) => v + 1);
+      });
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [project]);
+
+  // Persist to localStorage automatically (strip any large inline data URLs if present)
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(project));
     } catch {
-      // Ignore quota exceeded errors (e.g. very large embedded images)
+      // Ignore quota exceeded errors
     }
   }, [project]);
 
@@ -165,12 +227,46 @@ export function useDocument() {
           bg: '#FFFBFE',
           elements: [],
           statusBarsPadding: null,
+          scrollable: false,
         });
       });
       setActiveScreenId(newId);
       setSelection([]);
     },
     [mutate],
+  );
+
+  const duplicateScreen = useCallback(
+    (screenId: string) => {
+      const src = findScreen(projectRef.current, screenId);
+      if (!src) return;
+      const newId = uid('screen');
+      mutate((p) => {
+        const original = findScreen(p, screenId);
+        if (!original) return;
+        const clonedElements: Element[] = original.elements.map((el) => {
+          const copy: Element = {
+            ...JSON.parse(JSON.stringify(el)),
+            id: uid(el.type),
+            blocks: cloneBlocksForCopy(el.blocks),
+          };
+          ensureElementBlocks(p, copy);
+          return copy;
+        });
+        p.screens.push({
+          id: newId,
+          name: `${original.name} Kopie`,
+          bg: original.bg,
+          elements: clonedElements,
+          statusBarsPadding: original.statusBarsPadding,
+          scrollable: Boolean(original.scrollable),
+        });
+      });
+      setActiveScreenId(newId);
+      setSelection([]);
+      notify(`Screen "${src.name}" dupliziert`);
+    },
+    [mutate, notify],
   );
 
   const renameScreen = useCallback(
@@ -225,23 +321,38 @@ export function useDocument() {
 
   const addElement = useCallback(
     (type: string, x: number, y: number) => {
-      const wd = getWidgetDef(type);
+      const pluginWidget = !WIDGET_MAP[type]
+        ? getEnabledPluginWidgets(projectRef.current.plugins).find((w) => w.type === type)
+        : undefined;
+      const wd = WIDGET_MAP[type] ? getWidgetDef(type) : null;
+      const w = pluginWidget?.w ?? wd?.w ?? 160;
+      const h = pluginWidget?.h ?? wd?.h ?? 64;
+      const label = pluginWidget?.label ?? wd?.label ?? type;
+      const event = wd?.event ?? '';
       const id = uid(type);
       mutate((p) => {
         const screen = findScreen(p, activeScreenIdRef.current) ?? p.screens[0];
         const count = p.screens.flatMap((s) => s.elements).filter((e) => e.type === type).length + 1;
-        const name = `${wd.label} ${count}`;
-        const actionId = wd.event ? `${routeOf(name)}_${wd.event}` : '';
+        const name = `${label} ${count}`;
+        const actionId = event ? `${routeOf(name)}_${event}` : '';
+        const extraProps = pluginWidget
+          ? {
+              text: pluginWidget.defaultText ?? pluginWidget.label,
+              bg: pluginWidget.bg ?? '#EADDFF',
+              fg: pluginWidget.fg ?? '#1C1B1F',
+              radius: pluginWidget.radius ?? 12,
+            }
+          : (wd?.props ?? {});
         const el: Element = {
           id,
           type,
           name,
           x,
           y,
-          w: wd.w,
-          h: wd.h,
+          w,
+          h,
           actionId,
-          props: { ...BASE_PROPS, ...wd.props },
+          props: { ...BASE_PROPS, ...extraProps },
           scaleMode: 'inherit',
           blocks: [],
         };
@@ -256,12 +367,17 @@ export function useDocument() {
   const addElementAtCenter = useCallback(
     (type: string) => {
       const p = projectRef.current;
-      const wd = getWidgetDef(type);
+      const pluginWidget = !WIDGET_MAP[type]
+        ? getEnabledPluginWidgets(p.plugins).find((w) => w.type === type)
+        : undefined;
+      const wd = WIDGET_MAP[type] ? getWidgetDef(type) : null;
+      const w = pluginWidget?.w ?? wd?.w ?? 160;
+      const h = pluginWidget?.h ?? wd?.h ?? 64;
       const screen = findScreen(p, activeScreenIdRef.current) ?? p.screens[0];
       const g = p.grid;
       const off = (screen.elements.length % 6) * g * 2;
-      const x = Math.round((p.device.w - wd.w) / 2 / g) * g;
-      const y = Math.round((p.device.h / 3 - wd.h / 2 + off) / g) * g;
+      const x = Math.round((p.device.w - w) / 2 / g) * g;
+      const y = Math.round((p.device.h / 3 - h / 2 + off) / g) * g;
       addElement(type, x, y);
     },
     [addElement],
@@ -464,28 +580,135 @@ export function useDocument() {
   );
 
   const uploadMedia = useCallback(
-    (elementId: string, dataUrl: string, fileName: string) => {
+    async (elementId: string, dataUrl: string, fileName: string) => {
+      const { ref } = await saveMediaDataUrl(dataUrl, fileName);
       mutate((p) => {
         const el = findElement(p, elementId);
         if (!el) return;
-        el.props.src = dataUrl;
+        el.props.src = ref;
         el.props.srcName = fileName;
       });
-      notify(`Bild geladen: ${fileName}`);
+      setMediaVersion((v) => v + 1);
+      notify(`Bild in IndexedDB gespeichert: ${fileName}`);
+    },
+    [mutate, notify],
+  );
+
+  const setMediaUrl = useCallback(
+    (elementId: string, url: string) => {
+      const trimmed = url.trim();
+      if (!trimmed) {
+        mutate((p) => {
+          const el = findElement(p, elementId);
+          if (!el) return;
+          el.props.src = '';
+          delete el.props.srcName;
+        });
+        return;
+      }
+      if (!isExternalHttpUrl(trimmed)) {
+        notify('Bitte eine gültige http:// oder https:// Bild-URL eingeben');
+        return;
+      }
+      mutate((p) => {
+        const el = findElement(p, elementId);
+        if (!el) return;
+        el.props.src = trimmed;
+        el.props.srcName = trimmed;
+      });
+      notify('Externe Bild-URL verknüpft (Projektdatei bleibt schlank)');
     },
     [mutate, notify],
   );
 
   const clearMedia = useCallback(
     (elementId: string) => {
+      const existing = findElement(projectRef.current, elementId)?.props.src;
+      if (existing && isIdbMediaRef(existing)) {
+        void deleteMediaAsset(existing);
+      }
       mutate((p) => {
         const el = findElement(p, elementId);
         if (!el) return;
         el.props.src = '';
         delete el.props.srcName;
       });
+      setMediaVersion((v) => v + 1);
     },
     [mutate],
+  );
+
+  const arrangeContainerChildren = useCallback(
+    (containerId: string) => {
+      mutate((p) => {
+        const screen = findScreen(p, activeScreenIdRef.current) ?? p.screens[0];
+        const container = screen.elements.find((e) => e.id === containerId);
+        if (!container || !isStackContainer(container.type)) return;
+        const membership = buildContainerMembership(screen);
+        const children = membership.get(container.id) ?? [];
+        if (children.length === 0) return;
+
+        const pad = Math.max(0, Number(container.props.padding ?? 12));
+        const gap = Math.max(0, Number(container.props.spacing ?? 8));
+        let cursor = container.type === 'column' ? container.y + pad : container.x + pad;
+
+        for (const child of children) {
+          if (container.type === 'column') {
+            child.x = Math.round(container.x + pad);
+            child.y = Math.round(cursor);
+            child.w = Math.max(24, Math.min(child.w, Math.round(container.w - pad * 2)));
+            cursor += child.h + gap;
+          } else {
+            child.x = Math.round(cursor);
+            child.y = Math.round(container.y + pad);
+            child.h = Math.max(24, Math.min(child.h, Math.round(container.h - pad * 2)));
+            cursor += child.w + gap;
+          }
+        }
+      });
+      notify('Elemente im Container angeordnet');
+    },
+    [mutate, notify],
+  );
+
+  // Plugins
+  const togglePlugin = useCallback(
+    (pluginId: string) => {
+      mutate((p) => {
+        const exists = p.plugins.enabled.includes(pluginId);
+        p.plugins.enabled = exists
+          ? p.plugins.enabled.filter((id) => id !== pluginId)
+          : [...p.plugins.enabled, pluginId];
+      });
+    },
+    [mutate],
+  );
+
+  const addCustomPlugin = useCallback(
+    (manifest: PluginManifest) => {
+      mutate((p) => {
+        p.plugins.custom = [
+          ...p.plugins.custom.filter((c) => c.id !== manifest.id),
+          manifest,
+        ];
+        if (!p.plugins.enabled.includes(manifest.id)) {
+          p.plugins.enabled.push(manifest.id);
+        }
+      });
+      notify(`Plugin "${manifest.name}" hinzugefügt und aktiviert`);
+    },
+    [mutate, notify],
+  );
+
+  const removeCustomPlugin = useCallback(
+    (pluginId: string) => {
+      mutate((p) => {
+        p.plugins.custom = p.plugins.custom.filter((c) => c.id !== pluginId);
+        p.plugins.enabled = p.plugins.enabled.filter((id) => id !== pluginId);
+      });
+      notify('Benutzerdefiniertes Plugin entfernt');
+    },
+    [mutate, notify],
   );
 
   // Lego Blocks
@@ -686,12 +909,14 @@ export function useDocument() {
     selection,
     dirty,
     statusMessage,
+    mediaVersion,
     canUndo: undoStackRef.current.length > 0 && historyVersion >= 0,
     canRedo: redoStackRef.current.length > 0 && historyVersion >= 0,
     notify,
     setSelection,
     setActiveScreen,
     addScreen,
+    duplicateScreen,
     renameScreen,
     deleteScreen,
     setScreenField,
@@ -711,7 +936,12 @@ export function useDocument() {
     setField,
     setProp,
     uploadMedia,
+    setMediaUrl,
     clearMedia,
+    arrangeContainerChildren,
+    togglePlugin,
+    addCustomPlugin,
+    removeCustomPlugin,
     addBlock,
     updateBlock,
     removeBlock,

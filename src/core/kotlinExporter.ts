@@ -1,16 +1,21 @@
 import {
   allElements,
+  buildContainerMembership,
   cloneProject,
   ensureElementBlocks,
   ensureProjectBlocks,
   findElement,
   findScreen,
+  isStackContainer,
   usesStatusBarsPadding,
   type Block,
   type Element,
   type Project,
   type Screen,
 } from './model';
+import { getMediaMemorySnapshot, isIdbMediaRef } from './mediaStore';
+import { getEnabledPluginBlocks, getEnabledPluginWidgets } from './plugins';
+import { compileConditionToKotlin } from './previewRuntime';
 import {
   BLOCK_MAP,
   WIDGET_MAP,
@@ -20,6 +25,7 @@ import {
   kIdent,
   kNum,
   kPascal,
+  kTextTemplate,
   kstr,
   routeOf,
   safePackage,
@@ -181,6 +187,7 @@ class EmitContext implements EmitContextLike {
   media: Record<string, string>;
   eventMap: Record<string, string[]> | null;
   extraImports: Set<string>;
+  inContainer: boolean;
 
   constructor(
     project: Project,
@@ -192,6 +199,7 @@ class EmitContext implements EmitContextLike {
       extraImports?: Set<string>;
       visTargets?: Set<string>;
       textTargets?: Set<string>;
+      inContainer?: boolean;
     } = {},
   ) {
     this.project = project;
@@ -203,6 +211,7 @@ class EmitContext implements EmitContextLike {
     this.extraImports = opts.extraImports ?? new Set();
     this.visTargets = opts.visTargets ?? new Set();
     this.textTargets = opts.textTargets ?? new Set();
+    this.inContainer = Boolean(opts.inContainer);
   }
 
   modeFor(el?: Element | null): string {
@@ -242,11 +251,16 @@ class EmitContext implements EmitContextLike {
   }
 
   modifier(el: Element): string {
+    if (this.inContainer) {
+      return `Modifier.size(width = ${this.d(el.w, el, 'x')}, height = ${this.d(el.h, el, 'y')})`;
+    }
     return `Modifier.offset(x = ${this.d(el.x, el, 'x')}, y = ${this.d(el.y, el, 'y')}).size(width = ${this.d(el.w, el, 'x')}, height = ${this.d(el.h, el, 'y')})`;
   }
 
   textExpr(el: Element): string {
-    return this.textTargets.has(el.id) ? `text_${el.id}` : kstr(el.props.text ?? '');
+    if (this.textTargets.has(el.id)) return `text_${el.id}`;
+    const knownStates = this.project.sharedState.map((sv) => sv.name);
+    return kTextTemplate(el.props.text ?? '', knownStates);
   }
 
   eventLines(el: Element): string[] {
@@ -332,7 +346,10 @@ function renderBlock(
     return { comment, imports: [], state: [], locals: [], event: [], ui: [], prelude: [] };
   }
   let frag = emptyFragment();
-  if (block.kind === 'custom' || !BLOCK_MAP[block.type]) {
+  const pluginBlocks = getEnabledPluginBlocks(ctx.project.plugins);
+  const pluginBlock = pluginBlocks.find((pb) => pb.type === block.type);
+
+  if (block.kind === 'custom') {
     frag = emptyFragment({
       imports: [...block.imports],
       locals: [...block.locals],
@@ -340,9 +357,27 @@ function renderBlock(
       ui: block.slot === 'ui' ? block.code.split(/\r?\n/).filter((l) => l.trim()) : [],
       event: block.slot !== 'ui' ? block.code.split(/\r?\n/).filter((l) => l.trim()) : [],
     });
-  } else {
+  } else if (BLOCK_MAP[block.type]) {
     const def = BLOCK_MAP[block.type];
     frag = def.emit ? def.emit(block, el, ctx, payload) : emptyFragment();
+  } else if (pluginBlock) {
+    const codeLines = (block.code.trim() || pluginBlock.code)
+      .split(/\r?\n/)
+      .filter((l) => l.trim());
+    frag = emptyFragment({
+      imports: [...(pluginBlock.imports ?? []), ...block.imports],
+      prelude: [...(pluginBlock.prelude ?? [])],
+      ui: pluginBlock.slot === 'ui' ? codeLines : [],
+      event: pluginBlock.slot !== 'ui' ? codeLines : [],
+    });
+  } else {
+    frag = emptyFragment({
+      imports: [...block.imports],
+      locals: [...block.locals],
+      state: [...block.state],
+      ui: block.slot === 'ui' ? block.code.split(/\r?\n/).filter((l) => l.trim()) : [],
+      event: block.slot !== 'ui' ? block.code.split(/\r?\n/).filter((l) => l.trim()) : [],
+    });
   }
   return { comment, ...frag };
 }
@@ -448,26 +483,32 @@ function resourceName(stem: string, used: Set<string>): string {
   return name;
 }
 
-function collectMedia(project: Project): { media: Record<string, string>; files: ExportFile[] } {
+function collectMedia(
+  project: Project,
+  mediaDataMap: Record<string, string>,
+): { media: Record<string, string>; files: ExportFile[] } {
   const media: Record<string, string> = {};
   const files: ExportFile[] = [];
   const used = new Set<string>();
   const bySrc = new Map<string, string>();
 
   for (const el of allElements(project)) {
-    const src = (el.props.src || '').trim();
-    if (!src) continue;
-    if (bySrc.has(src)) {
-      media[el.id] = bySrc.get(src)!;
+    const rawSrc = (el.props.src || '').trim();
+    if (!rawSrc) continue;
+    const resolvedSrc = isIdbMediaRef(rawSrc) ? (mediaDataMap[rawSrc] ?? '') : rawSrc;
+    if (!resolvedSrc) continue;
+
+    if (bySrc.has(resolvedSrc)) {
+      media[el.id] = bySrc.get(resolvedSrc)!;
       continue;
     }
 
-    const dataMatch = src.match(/^data:image\/(png|jpeg|jpg|webp|gif);base64,(.+)$/i);
+    const dataMatch = resolvedSrc.match(/^data:image\/(png|jpeg|jpg|webp|gif);base64,(.+)$/i);
     if (dataMatch) {
       const ext = dataMatch[1].toLowerCase() === 'jpeg' ? 'jpg' : dataMatch[1].toLowerCase();
       const rawName = (el.props.srcName || el.name || 'image').replace(/\.[^.]+$/, '');
       const name = resourceName(rawName, used);
-      bySrc.set(src, name);
+      bySrc.set(resolvedSrc, name);
       media[el.id] = name;
       files.push({
         path: `app/src/main/res/drawable-nodpi/${name}.${ext}`,
@@ -553,9 +594,15 @@ function generateScreen(
     bodyLines.push(...preludeLines, '');
   }
 
+  const containerChildren = buildContainerMembership(screen);
+  const claimedChildIds = new Set<string>();
+  for (const list of containerChildren.values()) {
+    for (const child of list) claimedChildIds.add(child.id);
+  }
+  const pluginWidgets = getEnabledPluginWidgets(project.plugins);
+  const knownStateNames = project.sharedState.map((sv) => sv.name);
+
   for (const el of screen.elements) {
-    const enabledBlocks = el.blocks.filter((b) => b.enabled);
-    const renderedBlocks = renderedMap[el.id] ?? [];
     const autoState: string[] = [];
     if (visTargets.has(el.id)) {
       autoState.push(`var visible_${el.id} by remember { mutableStateOf(${el.props.hidden ? 'false' : 'true'}) }`);
@@ -570,20 +617,73 @@ function generateScreen(
     if (autoState.length > 0) {
       stateLines.push(commentLine(`[State] ${el.name}`), ...autoState);
     }
+  }
 
+  const emitSingleElement = (el: Element, targetCtx: EmitContext): string[] => {
+    const enabledBlocks = el.blocks.filter((b) => b.enabled);
+    const renderedBlocks = renderedMap[el.id] ?? [];
+    const wd = WIDGET_MAP[el.type];
+    const pluginWidget = !wd ? pluginWidgets.find((pw) => pw.type === el.type) : undefined;
     const elBody: string[] = [];
+
     for (let i = 0; i < enabledBlocks.length; i++) {
       const block = enabledBlocks[i];
       const rb = renderedBlocks[i];
       if (!rb) continue;
       if (block.type === 'widget') {
         elBody.push(rb.comment);
-        if (wd) {
-          elBody.push(...wd.emit(el, ctx));
+        if (isStackContainer(el.type)) {
+          const children = containerChildren.get(el.id) ?? [];
+          const isCol = el.type === 'column';
+          extraImports.add(
+            isCol
+              ? 'androidx.compose.foundation.layout.Column'
+              : 'androidx.compose.foundation.layout.Row',
+          );
+          extraImports.add('androidx.compose.foundation.layout.Arrangement');
+          extraImports.add('androidx.compose.foundation.layout.padding');
+          const pad = Number(el.props.padding ?? 12);
+          const gap = Number(el.props.spacing ?? 8);
+          const comp = isCol ? 'Column' : 'Row';
+          const arrProp = isCol ? 'verticalArrangement' : 'horizontalArrangement';
+          elBody.push(
+            `${comp}(`,
+            `    modifier = ${targetCtx.modifier(el)}`,
+            `        .clip(RoundedCornerShape(${targetCtx.d(el.props.radius, el, 'x')}))`,
+            `        .background(${kColor(el.props.bg)})`,
+            `        .padding(${targetCtx.d(pad, el, 'x')}),`,
+            `    ${arrProp} = Arrangement.spacedBy(${targetCtx.d(gap, el, isCol ? 'y' : 'x')})`,
+            children.length > 0 ? ') {' : ') { }',
+          );
+          if (children.length > 0) {
+            const childCtx = new EmitContext(project, screen, routes, {
+              media,
+              eventMap,
+              extraImports,
+              visTargets,
+              textTargets,
+              inContainer: true,
+            });
+            for (const child of children) {
+              const childLines = emitSingleElement(child, childCtx);
+              elBody.push(...indentLines(childLines, 4));
+            }
+            elBody.push('}');
+          }
+        } else if (wd) {
+          elBody.push(...wd.emit(el, targetCtx));
+        } else if (pluginWidget) {
+          for (const imp of pluginWidget.imports ?? []) extraImports.add(imp);
+          const rendered = pluginWidget.composeTemplate
+            .replace(/\{\{MODIFIER\}\}/g, targetCtx.modifier(el))
+            .replace(/\{\{TEXT\}\}/g, targetCtx.textExpr(el))
+            .replace(/\{\{BG\}\}/g, kColor(el.props.bg))
+            .replace(/\{\{FG\}\}/g, kColor(el.props.fg));
+          elBody.push(...rendered.split(/\r?\n/));
         } else {
           elBody.push(`// Unbekanntes Element: ${el.type}`);
         }
-      } else if (block.slot === 'ui' && (rb.ui.length > 0 || rb.locals.length > 0)) {
+      } else if ((block.slot === 'ui' || rb.ui.length > 0) && (rb.ui.length > 0 || rb.locals.length > 0)) {
         elBody.push(rb.comment);
         for (const l of rb.locals) {
           const decl = localDecl(l);
@@ -593,34 +693,66 @@ function generateScreen(
       }
     }
 
-    if (visTargets.has(el.id)) {
-      bodyLines.push(`if (visible_${el.id}) {`);
-      bodyLines.push(...elBody.map((line) => (line ? `    ${line}` : line)));
-      bodyLines.push('}');
-    } else {
-      bodyLines.push(...elBody);
+    const condExpr = compileConditionToKotlin(el.visibleWhen, knownStateNames);
+    const hasVisToggle = visTargets.has(el.id);
+    if (hasVisToggle || condExpr) {
+      const fullCond =
+        hasVisToggle && condExpr
+          ? `visible_${el.id} && (${condExpr})`
+          : hasVisToggle
+            ? `visible_${el.id}`
+            : condExpr!;
+      return [`if (${fullCond}) {`, ...indentLines(elBody, 4), '}'];
     }
-    bodyLines.push('');
+    return elBody;
+  };
+
+  for (const el of screen.elements) {
+    if (claimedChildIds.has(el.id)) continue;
+    bodyLines.push(...emitSingleElement(el, ctx), '');
   }
 
   const needsConstraints = ctx.needsConstraints();
   const needsScale = ctx.needsScale();
   const usesPercent = screen.elements.some((e) => ctx.modeFor(e) === 'percent');
   const statusPadding = usesStatusBarsPadding(project, screen);
+  const scrollable = Boolean(screen.scrollable);
   if (statusPadding) {
     extraImports.add('androidx.compose.foundation.layout.statusBarsPadding');
+  }
+  if (scrollable) {
+    extraImports.add('androidx.compose.foundation.rememberScrollState');
+    extraImports.add('androidx.compose.foundation.verticalScroll');
+    extraImports.add('androidx.compose.foundation.layout.height');
   }
 
   let rootModifier = `Modifier.fillMaxSize().background(${kColor(screen.bg)})`;
   if (statusPadding) rootModifier += '.statusBarsPadding()';
 
+  const contentHeight = Math.max(
+    project.device.h,
+    ...screen.elements.map((e) => Math.round(e.y + e.h + 24)),
+  );
+
   const head: string[] = [];
+  const foot: string[] = [];
+  let bodyIndent = 8;
+
   if (needsConstraints) {
     head.push(`BoxWithConstraints(modifier = ${rootModifier}) {`);
     if (needsScale) head.push(`    val s = maxWidth.value / ${project.device.w}f`);
     if (usesPercent) head.push('    // Prozent-Bausteine: maxWidth/maxHeight als Referenz');
   } else {
     head.push(`Box(modifier = ${rootModifier}) {`);
+  }
+
+  if (scrollable) {
+    head.push(
+      '    Box(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {',
+      `        Box(modifier = Modifier.fillMaxWidth().height(${ctx.d(contentHeight, null, 'y')})) {`,
+    );
+    foot.push('        }', '    }');
+    bodyIndent = 16;
   }
 
   const trimmedBody =
@@ -655,7 +787,8 @@ function generateScreen(
     ...indentLines(stateLines, 4),
     ...(stateLines.length > 0 ? [''] : []),
     ...indentLines(head, 4),
-    ...indentLines(trimmedBody, 8),
+    ...indentLines(trimmedBody, bodyIndent),
+    ...indentLines(foot, 4),
     '    }',
     '}',
     '',
@@ -663,7 +796,10 @@ function generateScreen(
   return out.join('\n');
 }
 
-export function exportKotlinCompose(inputProject: Project): ExportFile[] {
+export function exportKotlinCompose(
+  inputProject: Project,
+  mediaDataMap: Record<string, string> = getMediaMemorySnapshot(),
+): ExportFile[] {
   const project = cloneProject(inputProject);
   ensureProjectBlocks(project);
 
@@ -689,7 +825,7 @@ export function exportKotlinCompose(inputProject: Project): ExportFile[] {
   });
 
   const routes = Object.fromEntries(infos.map((i) => [i.screen.id, i.constName]));
-  const { media, files: mediaFiles } = collectMedia(project);
+  const { media, files: mediaFiles } = collectMedia(project, mediaDataMap);
   const files: ExportFile[] = [];
 
   const add = (name: string, code: string, userOwned = false) => {

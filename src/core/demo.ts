@@ -5,6 +5,7 @@ import {
   type ElementProps,
   type Project,
 } from './model';
+import { createEmptyPluginConfig } from './plugins';
 import { getWidgetDef } from './registry';
 
 function el(
@@ -155,8 +156,8 @@ export function createDemoProject(): Project {
     grid: 8,
     startScreen: 'screen_login',
     screens: [
-      { id: 'screen_login', name: 'Login', bg: '#FFFBFE', elements: login, statusBarsPadding: null },
-      { id: 'screen_home', name: 'Home', bg: '#FFFBFE', elements: home, statusBarsPadding: null },
+      { id: 'screen_login', name: 'Login', bg: '#FFFBFE', elements: login, statusBarsPadding: null, scrollable: false },
+      { id: 'screen_home', name: 'Home', bg: '#FFFBFE', elements: home, statusBarsPadding: null, scrollable: false },
     ],
     connections: [
       { id: 'demo_c1', from: 'login_button', action: 'navigate', targetScreen: 'screen_home' },
@@ -167,6 +168,7 @@ export function createDemoProject(): Project {
     ],
     statusBarsPadding: false,
     sharedState: [{ id: 'demo_status', name: 'status', type: 'String', initial: '"bereit"' }],
+    plugins: createEmptyPluginConfig(),
     extensions: {},
   };
 
