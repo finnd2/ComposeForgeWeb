@@ -9,6 +9,15 @@ export interface BlockFragment {
   event: string[];
   ui: string[];
   prelude: string[];
+  /**
+   * The block may bail out of the event handler before later blocks run (`validate_input`).
+   *
+   * The handler body is then wrapped in `run { … }` by the exporter and the block emits
+   * `return@run`. This is deliberately widget-agnostic: a `Button` gets its lambda, an
+   * `OutlinedButton` gets its own, a `FloatingActionButton` has no named lambda at all, and a
+   * `listitem` uses `Modifier.clickable` — hardcoding a receiver label broke every one of those.
+   */
+  earlyExit: boolean;
 }
 
 export function emptyFragment(partial: Partial<BlockFragment> = {}): BlockFragment {
@@ -19,6 +28,7 @@ export function emptyFragment(partial: Partial<BlockFragment> = {}): BlockFragme
     event: partial.event ?? [],
     ui: partial.ui ?? [],
     prelude: partial.prelude ?? [],
+    earlyExit: partial.earlyExit ?? false,
   };
 }
 
@@ -1049,9 +1059,13 @@ export const BLOCK_DEFS: BlockDef[] = [
     defaults: { name: '', value: '' },
     eventOnly: true,
     emit: (block) => {
-      const name = kIdent((block.params.name ?? '').trim());
-      if (!name) return emptyFragment();
-      const value = block.params.value ?? '';
+      // Check the raw param: kIdent('') returns a placeholder, so testing the converted name
+      // would let an unset block emit `appState.value = …` — a write into nothing.
+      const rawName = (block.params.name ?? '').trim();
+      if (!rawName) return emptyFragment();
+      const name = kIdent(rawName);
+      const value = (block.params.value ?? '').trim();
+      if (!value) return emptyFragment();
       return emptyFragment({ event: [`appState.${name} = ${value}`] });
     },
   },
@@ -1095,8 +1109,9 @@ export const BLOCK_DEFS: BlockDef[] = [
     defaults: { name: '', op: 'increment', amount: '1' },
     eventOnly: true,
     emit: (block, _el, ctx) => {
-      const name = kIdent((block.params.name ?? '').trim());
-      if (!name) return emptyFragment();
+      const rawName = (block.params.name ?? '').trim();
+      if (!rawName) return emptyFragment();
+      const name = kIdent(rawName);
       const op = block.params.op || 'increment';
       const sv = ctx.project.sharedState.find((s) => kIdent(s.name) === name);
       const isFloat = sv?.type === 'Float';
@@ -1200,12 +1215,14 @@ export const BLOCK_DEFS: BlockDef[] = [
       return emptyFragment({
         imports: ['android.widget.Toast', 'androidx.compose.ui.platform.LocalContext'],
         prelude: [`val ${ctxVar} = LocalContext.current`],
+        // `return@run` is provided by the exporter's handler wrapper; see BlockFragment.earlyExit.
         event: [
           `if (${cond}) {`,
           `    Toast.makeText(${ctxVar}, ${kstr(errMsg)}, Toast.LENGTH_SHORT).show()`,
-          '    return@Button',
+          '    return@run',
           '}',
         ],
+        earlyExit: true,
       });
     },
   },
@@ -1213,34 +1230,77 @@ export const BLOCK_DEFS: BlockDef[] = [
     type: 'http_get',
     label: 'HTTP-Daten laden (GET)',
     category: 'Daten & API',
-    description: 'Lädt Text/JSON per Coroutine von einer URL in eine AppState-Variable.',
+    description:
+      'Lädt Text oder JSON per Coroutine von einer URL in eine AppState-Variable. Optional wird ein '
+      + 'JSON-Feld (auch verschachtelt: a.b oder a[0].b) extrahiert und ein Fehler-Flag gesetzt.',
     defaults: {
       url: 'https://api.example.com/status',
       targetState: '',
       jsonField: '',
       fallback: 'Offline-Wert',
+      errorState: '',
+      timeoutSeconds: '8',
     },
     eventOnly: true,
-    emit: (block, el) => {
-      const targetState = kIdent((block.params.targetState ?? '').trim());
+    emit: (block, el, ctx) => {
+      const rawTarget = (block.params.targetState ?? '').trim();
       const url = (block.params.url ?? '').trim();
+      const jsonField = (block.params.jsonField ?? '').trim();
       const fallback = block.params.fallback ?? 'Offline-Wert';
-      if (!targetState || !url) return emptyFragment();
+      const rawErrorTarget = (block.params.errorState ?? '').trim();
+      const errorState = rawErrorTarget ? kIdent(rawErrorTarget) : '';
+      const timeoutParsed = Number.parseInt(block.params.timeoutSeconds ?? '8', 10);
+      const timeoutSeconds = Number.isFinite(timeoutParsed)
+        ? Math.min(60, Math.max(1, timeoutParsed))
+        : 8;
+      // Verify the raw params, not the converted identifiers (kIdent('') is truthy).
+      if (!rawTarget || !url) return emptyFragment();
+      const targetState = kIdent(rawTarget);
+
+      // The target state's Kotlin type decides how the loaded value is coerced, so the emitted code
+      // type-checks even when the user picks an Int or Boolean state.
+      const targetVar = ctx.project.sharedState.find((sv) => kIdent(sv.name) === targetState);
+      const targetType = targetVar?.type ?? 'String';
+
       const scopeVar = `httpScope_${kIdent(el.id)}_${kIdent(block.id)}`;
+      const resultVar = `httpResult_${kIdent(el.id)}_${kIdent(block.id)}`;
+      const valueLiteral = kstr(fallback);
+
+      const convert = (expr: string): string => {
+        switch (targetType) {
+          case 'Int':
+            return `${expr}.trim().toIntOrNull() ?: (${valueLiteral}).trim().toIntOrNull() ?: 0`;
+          case 'Float':
+            return `${expr}.trim().toFloatOrNull() ?: (${valueLiteral}).trim().toFloatOrNull() ?: 0f`;
+          case 'Boolean':
+            return `${expr}.trim().equals("true", ignoreCase = true)`;
+          default:
+            return expr;
+        }
+      };
+
+      const extract = jsonField
+        ? `cfJsonField(cfHttpText(body), ${kstr(jsonField)}) ?: ${valueLiteral}`
+        : `cfHttpText(body)`;
+
       return emptyFragment({
-        imports: [
-          'kotlinx.coroutines.Dispatchers',
-          'kotlinx.coroutines.launch',
-          'kotlinx.coroutines.withContext',
-          'java.net.URL',
-        ],
+        imports: ['kotlinx.coroutines.Dispatchers', 'kotlinx.coroutines.launch', 'kotlinx.coroutines.withContext'],
         prelude: [`val ${scopeVar} = rememberCoroutineScope()`],
         event: [
           `${scopeVar}.launch {`,
-          '    val loaded = withContext(Dispatchers.IO) {',
-          `        runCatching { URL(${kstr(url)}).readText().take(240) }.getOrDefault(${kstr(fallback)})`,
+          `    val ${resultVar} = withContext(Dispatchers.IO) {`,
+          `        runCatching { cfHttpGet(${kstr(url)}, ${timeoutSeconds}) }`,
           '    }',
-          `    appState.${targetState} = loaded`,
+          `    ${resultVar}.fold(`,
+          '        onSuccess = { body ->',
+          `            appState.${targetState} = ${convert(extract)}`,
+          ...(errorState ? [`            appState.${errorState} = false`] : []),
+          '        },',
+          '        onFailure = {',
+          `            appState.${targetState} = ${convert(valueLiteral)}`,
+          ...(errorState ? [`            appState.${errorState} = true`] : []),
+          '        },',
+          '    )',
           '}',
         ],
       });

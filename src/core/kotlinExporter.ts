@@ -22,6 +22,7 @@ import {
 } from './motion';
 import { getEnabledPluginBlocks, getEnabledPluginWidgets } from './plugins';
 import { compileConditionToKotlin } from './previewRuntime';
+import { DATA_HELPERS_FILE, generateDataHelpersKotlin } from './dataHelpers';
 import { generateAppThemeKotlin } from './theme';
 import {
   BLOCK_MAP,
@@ -194,6 +195,11 @@ class EmitContext implements EmitContextLike {
   eventMap: Record<string, string[]> | null;
   extraImports: Set<string>;
   inContainer: boolean;
+  /**
+   * Element ids whose handler body must be wrapped in `run { }` because a block emits
+   * `return@run` (see BlockFragment.earlyExit).
+   */
+  earlyExitIds: Set<string>;
 
   constructor(
     project: Project,
@@ -206,6 +212,7 @@ class EmitContext implements EmitContextLike {
       visTargets?: Set<string>;
       textTargets?: Set<string>;
       inContainer?: boolean;
+      earlyExitIds?: Set<string>;
     } = {},
   ) {
     this.project = project;
@@ -218,6 +225,7 @@ class EmitContext implements EmitContextLike {
     this.visTargets = opts.visTargets ?? new Set();
     this.textTargets = opts.textTargets ?? new Set();
     this.inContainer = Boolean(opts.inContainer);
+    this.earlyExitIds = opts.earlyExitIds ?? new Set();
   }
 
   modeFor(el?: Element | null): string {
@@ -292,9 +300,21 @@ class EmitContext implements EmitContextLike {
     return kTextTemplate(el.props.text ?? '', knownStates);
   }
 
+  /**
+   * The element's event-handler body.
+   *
+   * When any enabled block on the element needs to abort the handler (`return@run`, see
+   * `BlockFragment.earlyExit`), the body is wrapped in `run { … }` — *here*, at the single point
+   * every widget and plugin reads from. Widgets that inline their own lambda
+   * (`Modifier.clickable { }`, `FilterChip(onClick = { })`, `NavigationBarItem(onClick = { })`)
+   * therefore get the correct Kotlin for free; a per-widget receiver label was the original bug.
+   */
   eventLines(el: Element): string[] {
-    if (this.eventMap) return [...(this.eventMap[el.id] ?? [])];
-    return [];
+    if (!this.eventMap) return [];
+    const body = [...(this.eventMap[el.id] ?? [])];
+    if (body.length === 0) return body;
+    if (!this.earlyExitIds.has(el.id)) return body;
+    return ['run {', ...body.map((line) => `    ${line}`), '}'];
   }
 
   clickLines(el: Element, indent = '    '): string[] {
@@ -321,6 +341,8 @@ interface RenderedBlock {
   event: string[];
   ui: string[];
   prelude: string[];
+  /** See `BlockFragment.earlyExit` — requires the handler body to be wrapped in `run { }`. */
+  earlyExit: boolean;
 }
 
 function blockComment(block: Block, el: Element, project: Project): string {
@@ -372,7 +394,16 @@ function renderBlock(
   if (!block.enabled) return null;
   const comment = blockComment(block, el, ctx.project);
   if (block.type === 'widget') {
-    return { comment, imports: [], state: [], locals: [], event: [], ui: [], prelude: [] };
+    return {
+      comment,
+      imports: [],
+      state: [],
+      locals: [],
+      event: [],
+      ui: [],
+      prelude: [],
+      earlyExit: false,
+    };
   }
   let frag = emptyFragment();
   const pluginBlocks = getEnabledPluginBlocks(ctx.project.plugins);
@@ -632,6 +663,7 @@ function generateScreen(
 
   const renderedMap: Record<string, RenderedBlock[]> = {};
   const eventMap: Record<string, string[]> = {};
+  const earlyExitIds = new Set<string>();
 
   for (const el of screen.elements) {
     const wd = WIDGET_MAP[el.type];
@@ -674,6 +706,8 @@ function generateScreen(
     }
     renderedMap[el.id] = renderedBlocks;
     eventMap[el.id] = evLines;
+    // A block that may `return@run` forces the element's handler body into a labelled lambda.
+    if (renderedBlocks.some((rb) => rb.earlyExit)) earlyExitIds.add(el.id);
   }
 
   const ctx = new EmitContext(project, screen, routes, {
@@ -682,6 +716,7 @@ function generateScreen(
     extraImports,
     visTargets,
     textTargets,
+    earlyExitIds,
   });
 
   if (preludeLines.length > 0) {
@@ -890,6 +925,24 @@ function generateScreen(
   return out.join('\n');
 }
 
+/**
+ * The data blocks emit calls into DataHelpers.kt. The file is only generated when such a block
+ * exists, so projects without network logic stay dependency- and helper-free.
+ */
+function projectUsesDataHelpers(project: Project): boolean {
+  return allElements(project).some((el) =>
+    el.blocks.some(
+      (block) =>
+        block.enabled
+        && block.type === 'http_get'
+        // Mirror the block's own guard (raw params, not converted identifiers) so an unfilled
+        // HTTP block does not drag DataHelpers.kt into the project.
+        && (block.params.targetState ?? '').trim().length > 0
+        && (block.params.url ?? '').trim().length > 0,
+    ),
+  );
+}
+
 export function exportKotlinCompose(
   inputProject: Project,
   mediaDataMap: Record<string, string> = getMediaMemorySnapshot(),
@@ -930,6 +983,9 @@ export function exportKotlinCompose(
   add('AppTheme.kt', generateAppThemeKotlin(pkg, project.theme));
   if (projectHasAnimations(project)) {
     add('MotionHelpers.kt', generateMotionHelpersKotlin(pkg));
+  }
+  if (projectUsesDataHelpers(project)) {
+    add(DATA_HELPERS_FILE, generateDataHelpersKotlin(pkg));
   }
   add('AppState.kt', appStateSource(pkg, project));
 
