@@ -26,8 +26,21 @@ jobs:
       - name: Install
         run: npm ci
 
-      - name: Typecheck
+      - name: Typecheck (app)
         run: npm run typecheck
+
+      - name: Typecheck (toolkit scripts)
+        run: npx tsc -p tsconfig.scripts.json
+
+      # Documentation that cannot rot: an undocumented export or a doc entry for a deleted symbol
+      # fails here, not in a code review nobody has time for.
+      - name: API surface documented
+        run: npm run api:check
+
+      # Fails only on hard inconsistencies (dependency forks, incomplete catalog, i18n parity).
+      # Warnings (file-size budgets) are reported, not enforced, while the debt is being paid down.
+      - name: Toolkit doctor
+        run: npm run doctor
 
       - name: Tests (incl. golden emitter snapshots + structural lint gate)
         run: npm test

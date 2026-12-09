@@ -12,8 +12,18 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:update": "vitest run -u",
-    "verify": "tsc --noEmit && vitest run",
-    "i18n:check": "vitest run src/i18n"
+    "verify": "tsc --noEmit && vitest run && tsc -p tsconfig.scripts.json",
+    "i18n:check": "vitest run src/i18n",
+    "toolkit": "node scripts/run.mjs",
+    "doctor": "node scripts/run.mjs doctor",
+    "catalog": "node scripts/run.mjs catalog",
+    "new:widget": "node scripts/run.mjs new-widget",
+    "new:block": "node scripts/run.mjs new-block",
+    "api:check": "node scripts/run.mjs check-exports",
+    "api:write": "node scripts/run.mjs check-exports --write",
+    "bounds": "node scripts/run.mjs bounds",
+    "i18n:census": "node scripts/run.mjs i18n-check",
+    "verify:all": "npm run verify && npm run api:check && npm run doctor"
   },
   "dependencies": {
     "jszip": "^3.10.1",
@@ -23,6 +33,7 @@
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.1.7",
+    "@types/node": "^22.20.7",
     "@types/react": "^19.1.4",
     "@types/react-dom": "^19.1.5",
     "@vitejs/plugin-react": "^5.2.0",

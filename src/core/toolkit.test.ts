@@ -1,0 +1,98 @@
+// @vitest-environment node
+/**
+ * Toolkit self-test.
+ *
+ * The toolkit's whole claim is "the scaffolder knows the checklist". That claim is only worth
+ * something if the checklist is checked. This suite asserts the **registration points the scaffolder
+ * writes to are exactly the registration points the analysis reads from** — so the day someone adds a
+ * fifth place to register a widget and forgets the scaffolder, this goes red instead of the
+ * scaffolder quietly producing half-registered widgets.
+ *
+ * It also guards the scanner itself: a scanner that silently returns an empty set would make
+ * `doctor` report a healthy catalog for an empty catalog.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { WIDGET_DEFS } from './registry';
+
+const ROOT = path.resolve(__dirname, '../..');
+
+const POINTS = {
+  catalog: 'src/core/widgets/catalog.ts',
+  emitters: 'src/core/widgets/emitters.ts',
+  renderers: 'src/components/renderers/index.ts',
+  fieldLabels: 'src/components/InspectorPanel.tsx',
+  model: 'src/core/model.ts',
+  scaffolder: 'scripts/newWidget.ts',
+  toolkitLib: 'scripts/lib/registry.mjs',
+};
+
+function source(rel: string): string {
+  return fs.readFileSync(path.join(ROOT, rel), 'utf8');
+}
+
+describe('toolkit registration points', () => {
+  it('the scaffolder names every registration point it edits', () => {
+    const scaffolder = source(POINTS.scaffolder);
+    // Every file the scaffolder writes must be a point the analysis library also knows about,
+    // otherwise `catalog --gaps` cannot see what the scaffolder produced.
+    for (const rel of [POINTS.catalog, POINTS.emitters, POINTS.renderers, POINTS.fieldLabels, POINTS.model]) {
+      expect(scaffolder, `scripts/newWidget.ts no longer touches ${rel}`).toContain(rel);
+    }
+  });
+
+  it('the analysis library knows the same points', () => {
+    const lib = source(POINTS.toolkitLib);
+    for (const rel of [POINTS.catalog, POINTS.emitters, POINTS.renderers, POINTS.fieldLabels]) {
+      expect(lib, `scripts/lib/registry.mjs no longer knows ${rel}`).toContain(rel);
+    }
+  });
+
+  it('scanning the renderer registry finds a plausible number of entries', () => {
+    // Guards against a scanner that silently matches nothing (e.g. after a formatting change).
+    const registry = source(POINTS.renderers);
+    const entries = Array.from(registry.matchAll(/^\s{2}'([a-z0-9-]+)':\s*[A-Za-z0-9]+Face,/gm));
+    expect(entries.length).toBe(WIDGET_DEFS.length);
+  });
+
+  it('every catalog entry names an emitter that is actually exported', () => {
+    const catalog = source(POINTS.catalog);
+    const emitters = source(POINTS.emitters);
+    const exported = new Set(
+      Array.from(emitters.matchAll(/export function (emit[A-Za-z0-9_]+)/g), (m) => m[1]),
+    );
+    const referenced = Array.from(catalog.matchAll(/emit: (emit[A-Za-z0-9_]+)/g), (m) => m[1]);
+    expect(referenced.length).toBe(WIDGET_DEFS.length);
+    const missing = referenced.filter((name) => !exported.has(name));
+    expect(missing, `catalog references emitters that do not exist: ${missing.join(', ')}`).toEqual([]);
+  });
+
+  it('every widget field has an inspector label', () => {
+    const labels = source(POINTS.fieldLabels);
+    const labelled = new Set(
+      Array.from(
+        /const FIELD_LABELS[^=]*=\s*\{([\s\S]*?)\n\};/.exec(labels)?.[1].matchAll(
+          /^\s{2}([a-zA-Z0-9_]+):/gm,
+        ) ?? [],
+        (m) => m[1],
+      ),
+    );
+    const missing = WIDGET_DEFS.flatMap((w) => w.fields.filter((f) => !labelled.has(f)).map((f) => `${w.type}.${f}`));
+    expect(missing, `fields without a label: ${missing.join(', ')}`).toEqual([]);
+  });
+});
+
+describe('toolkit commands', () => {
+  it('every advertised task has a module file', () => {
+    const runner = source('scripts/run.mjs');
+    // Task names contain digits (`i18n-check`), so the character class must allow them.
+    const tasks = Array.from(runner.matchAll(/^\s{2}'?([a-z0-9-]+)'?:\s*\{\s*\n\s*file: '([^']+)'/gm));
+    expect(tasks.length).toBeGreaterThanOrEqual(7);
+    for (const [, name, file] of tasks) {
+      expect(fs.existsSync(path.join(ROOT, 'scripts', file)), `task ${name} points at missing ${file}`).toBe(
+        true,
+      );
+    }
+  });
+});
