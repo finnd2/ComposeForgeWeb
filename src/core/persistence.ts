@@ -203,7 +203,14 @@ export function removeRaw(key: string): void {
  * Project persistence
  * ------------------------------------------------------------------ */
 
-/** Writes the autosave cache. Returns a failure the UI must show — never throws. */
+/**
+ * Writes the autosave cache. Returns a failure the UI must show — never throws.
+ *
+ * Only the modern key is written. Mirroring the legacy key would double the quota footprint of
+ * every project for the sole benefit of older builds — which works directly against the goal of
+ * this module. The legacy key is still *read* (see `loadProjectCache`), so nothing is lost; it is
+ * simply dropped on the first successful save rather than duplicated forever.
+ */
 export function persistProjectCache(project: unknown): PersistResult {
   const serialized = safeSerialize(project);
   if (!serialized.ok) return { ok: false, bytes: 0, failure: serialized.failure };
@@ -211,16 +218,8 @@ export function persistProjectCache(project: unknown): PersistResult {
   const result = writeRaw(AUTOSAVE_KEY, serialized.json);
   if (!result.ok) return result;
 
-  // Keep the legacy key in sync for one release so an older build (or a stale tab) still opens.
-  // Its failure is only fatal if the primary write also failed, so it is downgraded to a warning.
-  const legacy = writeRaw(STORAGE_KEY, serialized.json);
-  if (!legacy.ok && legacy.failure?.reason === 'quota') {
-    return {
-      ok: false,
-      bytes: result.bytes,
-      failure: legacy.failure,
-    };
-  }
+  // Free the space the legacy key occupies (it can hold a duplicate of an older, larger project).
+  if (readRaw(STORAGE_KEY) !== null) removeRaw(STORAGE_KEY);
   return result;
 }
 

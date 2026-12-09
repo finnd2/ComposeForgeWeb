@@ -112,12 +112,29 @@ describe('autosave cache', () => {
     expect(result.failure?.reason).toBe('serialize');
   });
 
-  it('writes both the modern and legacy keys on success', () => {
+  it('writes only the modern key, so a project is never stored twice', () => {
     const result = persistProjectCache({ name: 'X' });
     expect(result.ok).toBe(true);
     expect(localStorage.getItem(AUTOSAVE_KEY)).toContain('"name":"X"');
-    expect(localStorage.getItem(STORAGE_KEY)).toContain('"name":"X"');
+    expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
     expect(loadProjectCache()?.source).toBe('autosave');
+  });
+
+  it('reclaims the legacy key after a successful save', () => {
+    localStorage.setItem(STORAGE_KEY, '{"name":"Alt"}');
+    persistProjectCache({ name: 'Neu' });
+    expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
+    expect(loadProjectCache()?.source).toBe('autosave');
+  });
+
+  it('does not exceed the quota for a project that fits exactly once', () => {
+    const project = { name: 'P', blob: 'x'.repeat(400) };
+    const once = estimateBytes(JSON.stringify(project));
+    installStorage(once + 16);
+    // Previously this failed because the payload was written twice.
+    expect(persistProjectCache(project).ok).toBe(true);
+    installStorage(once - 1);
+    expect(persistProjectCache(project).ok).toBe(false);
   });
 
   it('falls back to the legacy key for projects saved by an older build', () => {
