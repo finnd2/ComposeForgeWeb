@@ -4,12 +4,15 @@ import {
   cloneProject,
   ensureElementBlocks,
   ensureProjectBlocks,
+  findComponent,
   findElement,
+  isListType,
   findScreen,
   isStackContainer,
   usesStatusBarsPadding,
   type Block,
   type Element,
+  type ComponentDef,
   type Project,
   type Screen,
   type StateVarType,
@@ -40,7 +43,7 @@ import {
   safePackage,
   type EmitContextLike,
 } from './registry';
-import { derivedNames, markDerivedTextTarget, resolveBinding } from './bindings';
+import { derivedNames, markDerivedTextTarget, resolveBinding, stateVarDeclaration } from './bindings';
 
 export interface ExportFile {
   path: string;
@@ -202,6 +205,11 @@ class EmitContext implements EmitContextLike {
    * `return@run` (see BlockFragment.earlyExit).
    */
   earlyExitIds: Set<string>;
+  /**
+   * When generating a component master: maps an element id to the Kotlin parameter that carries its
+   * override, so the master reads `text0` instead of the value baked in at creation time.
+   */
+  componentParam: ((elementId: string) => string | null) | null;
 
   constructor(
     project: Project,
@@ -215,6 +223,7 @@ class EmitContext implements EmitContextLike {
       textTargets?: Set<string>;
       inContainer?: boolean;
       earlyExitIds?: Set<string>;
+      componentParam?: ((elementId: string) => string | null) | null;
     } = {},
   ) {
     this.project = project;
@@ -228,6 +237,7 @@ class EmitContext implements EmitContextLike {
     this.textTargets = opts.textTargets ?? new Set();
     this.inContainer = Boolean(opts.inContainer);
     this.earlyExitIds = opts.earlyExitIds ?? new Set();
+    this.componentParam = opts.componentParam ?? null;
   }
 
   modeFor(el?: Element | null): string {
@@ -297,6 +307,12 @@ class EmitContext implements EmitContextLike {
   }
 
   textExpr(el: Element): string {
+    // Inside a component master an overridable element renders its parameter, so every instance shows
+    // its own text while the composable stays unique.
+    if (this.componentParam) {
+      const param = this.componentParam(el.id);
+      if (param) return param;
+    }
     if (this.textTargets.has(el.id)) return derivedNames.text(el.id);
     const knownStates = this.project.sharedState.map((sv) => sv.name);
     return kTextTemplate(el.props.text ?? '', knownStates);
@@ -500,7 +516,13 @@ function appStateSource(pkg: string, project: Project): string {
     seen.add(name);
     const initial = normalizeStateInitial(sv.type, sv.initial);
     props.push(`    // [State] ${sv.name} (${sv.type}${sv.persisted ? ', persistent' : ''})`);
-    props.push(`    var ${name}: ${sv.type} by mutableStateOf(${initial})`);
+    // List state must be a SnapshotStateList (mutableStateListOf) — `mutableStateOf(listOf())` compiles
+    // but gives a read-only list, so `items()` additions would be impossible in the generated app.
+    if (isListType(sv.type)) {
+      props.push(stateVarDeclaration({ ...sv, initial }));
+    } else {
+      props.push(`    var ${name}: ${sv.type} by mutableStateOf(${initial})`);
+    }
     if (sv.persisted) {
       hasPersisted = true;
       if (sv.type === 'Boolean') {
@@ -534,6 +556,12 @@ function appStateSource(pkg: string, project: Project): string {
           'import androidx.compose.runtime.getValue',
           'import androidx.compose.runtime.mutableStateOf',
           'import androidx.compose.runtime.setValue',
+        ]
+      : []),
+    ...(project.sharedState.some((sv) => isListType(sv.type))
+      ? [
+          'import androidx.compose.runtime.mutableStateListOf',
+          'import androidx.compose.runtime.snapshots.SnapshotStateList',
         ]
       : []),
     'import androidx.compose.runtime.remember',
@@ -647,16 +675,80 @@ function collectMedia(
   return { media, files };
 }
 
+/**
+ * Component masters are rendered with the same pipeline as screens — that reuse is the reason a
+ * component costs ~40 lines here instead of a second code generator.
+ */
+interface ComponentContext {
+  def: ComponentDef;
+  /** Kotlin function name, e.g. `UserCard`. */
+  fnName: string;
+}
+
+
+/** Kotlin function name for a component master. */
+function componentFnName(def: ComponentDef): string {
+  return `CF${kPascal(def.name)}`;
+}
+
+interface ComponentOverride {
+  elementId: string;
+  paramName: string;
+  defaultValue: string;
+}
+
+/**
+ * Which values an instance may override: the text- or media-bearing elements of the master that the
+ * component declares as overridable. Deliberately limited to text and images — the escape hatch that
+ * keeps instances from becoming a second editing surface.
+ */
+function componentOverrides(def: ComponentDef): ComponentOverride[] {
+  const out: ComponentOverride[] = [];
+  if (!def.overridable || def.overridable.length === 0) return out;
+  const byId = new Map(def.elements.map((e) => [e.id, e]));
+  def.overridable.forEach((id, index) => {
+    const el = byId.get(id);
+    if (!el) return;
+    const isImage = el.type === 'image';
+    out.push({
+      elementId: id,
+      paramName: `${isImage ? 'image' : 'text'}${index}`,
+      defaultValue: isImage ? `""` : kstr(el.props.text ?? ''),
+    });
+  });
+  return out;
+}
+
+/**
+ * The value an instance passes for an override.
+ *
+ * Overrides live on the instance's own props (`prop_<elementId>`), so an instance never edits the
+ * master — that is what makes "change the component once, all instances follow" true.
+ */
+function overrideExpr(instance: Element, elementId: string): string {
+  const raw = instance.props[`prop_${elementId}`];
+  if (typeof raw === 'string' && raw.trim()) return kstr(raw);
+  return `""`;
+}
+
 function generateScreen(
   project: Project,
   screen: Screen,
   fn: string,
   routes: Record<string, string>,
   media: Record<string, string>,
+  component?: ComponentContext,
 ): string {
   for (const el of screen.elements) {
     ensureElementBlocks(project, el);
   }
+  // element id -> parameter name, for component masters only.
+  const overrideParams = component
+    ? new Map(componentOverrides(component.def).map((o) => [o.elementId, o.paramName]))
+    : new Map<string, string>();
+  const componentParam = component
+    ? (elementId: string) => overrideParams.get(elementId) ?? null
+    : null;
   const { vis: visTargets, text: textTargets } = analyzeTargets(project, screen);
   // Tell the binding resolver which elements already own an exporter-derived `text_<id>` variable, so
   // blocks write into that variable instead of inventing a second one.
@@ -680,6 +772,7 @@ function generateScreen(
       visTargets,
       textTargets,
       extraImports,
+      componentParam,
     });
     const renderedBlocks: RenderedBlock[] = [];
     const evLines: string[] = [];
@@ -724,6 +817,7 @@ function generateScreen(
     visTargets,
     textTargets,
     earlyExitIds,
+    componentParam,
   });
 
   if (preludeLines.length > 0) {
@@ -769,6 +863,20 @@ function generateScreen(
   }
 
   const emitSingleElement = (el: Element, targetCtx: EmitContext): string[] => {
+    // An instance of a component renders the master's @Composable with its own overrides.
+    if (el.type === 'component') {
+      const def = findComponent(project, String(el.props.componentId ?? ''));
+      if (!def) {
+        return [`// Komponente "${el.name}" verweist auf eine gelöschte Vorlage – bitte neu zuweisen.`];
+      }
+      const args = componentOverrides(def).map((o) => `${o.paramName} = ${overrideExpr(el, o.elementId)}`);
+      return [
+        `${componentFnName(def)}(`,
+        ...args.map((a) => `    ${a},`),
+        `    modifier = ${targetCtx.modifier(el)},`,
+        ')',
+      ];
+    }
     const enabledBlocks = el.blocks.filter((b) => b.enabled);
     const renderedBlocks = renderedMap[el.id] ?? [];
     const wd = WIDGET_MAP[el.type];
@@ -919,20 +1027,38 @@ function generateScreen(
   const importsBlock =
     uniqueDynamic.length > 0 ? `${BASE_IMPORTS}\n${uniqueDynamic.join('\n')}` : BASE_IMPORTS;
 
+  const headerComment = component
+    ? `/** Generiert von ComposeForge – Komponente "${component.def.name}". Nicht manuell bearbeiten. */`
+    : `/** Generiert von ComposeForge – Screen "${screen.name}". Nicht manuell bearbeiten. */`;
+
+  // A component has no navigation of its own: it takes the overridable text/media values it needs and
+  // renders its master subtree. Instances pass overrides through, so one @Composable serves N uses.
+  const signature = component
+    ? [
+        `fun ${component.fnName}(`,
+        ...componentOverrides(component.def).map(
+          (o) => `    ${o.paramName}: String = ${o.defaultValue},`,
+        ),
+        ') {',
+      ]
+    : [
+        `fun ${fn}(`,
+        '    actions: ActionRegistry,',
+        '    appState: AppState = rememberAppState(),',
+        '    onNavigate: (String) -> Unit = {},',
+        '    onNavigateBack: () -> Unit = {},',
+        '    onNavigateAndClear: (String) -> Unit = {}',
+        ') {',
+      ];
+
   const out: string[] = [
     `package ${safePackage(project.packageName)}`,
     '',
     importsBlock,
     '',
-    `/** Generiert von ComposeForge – Screen "${screen.name}". Nicht manuell bearbeiten. */`,
+    headerComment,
     '@Composable',
-    `fun ${fn}(`,
-    '    actions: ActionRegistry,',
-    '    appState: AppState = rememberAppState(),',
-    '    onNavigate: (String) -> Unit = {},',
-    '    onNavigateBack: () -> Unit = {},',
-    '    onNavigateAndClear: (String) -> Unit = {}',
-    ') {',
+    ...signature,
     ...indentLines(stateLines, 4),
     ...(stateLines.length > 0 ? [''] : []),
     ...indentLines(head, 4),
@@ -1114,6 +1240,26 @@ export function exportKotlinCompose(
       '',
     ].join('\n'),
   );
+
+  // One @Composable per component master — regardless of how many instances exist. That single
+  // property is what makes a component library scale; N uses must not mean N copies.
+  for (const def of project.components) {
+    const screen: Screen = {
+      id: `cmp_${def.id}`,
+      name: def.name,
+      bg: 'transparent',
+      elements: def.elements,
+      statusBarsPadding: null,
+      scrollable: false,
+    };
+    add(
+      `${componentFnName(def)}.kt`,
+      generateScreen(project, screen, componentFnName(def), routes, media, {
+        def,
+        fnName: componentFnName(def),
+      }),
+    );
+  }
 
   for (const info of infos) {
     add(`${info.fn}.kt`, generateScreen(project, info.screen, info.fn, routes, media));

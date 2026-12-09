@@ -178,6 +178,11 @@ bindings; goldens reviewed and updated deliberately.
 
 ## 3. P1.2 — Components, LazyList, Repeater (the big one)
 
+> **Landed so far:** component masters + instances (model, emitter, validation, palette, inspector,
+> canvas/preview rendering), `LazyList` with `List<String>`/`List<Record>` state, dot-path collection for
+> lists. **Open:** Repeater (bind any container to a collection), nested components, drag-to-palette for
+> components. The schema is at v4.
+
 ### 3.1 Component master/instance
 
 `Project.components: ComponentDef[]` (`{ id, name, root: Element tree, props }`). An instance is an
@@ -203,6 +208,10 @@ collection state, so it is one concept with two presentations.
 
 **Exit criteria**: a detail screen built from one template + one bound list produces a single
 `LazyColumn` with `items()`, not N copies; a component used 3x produces one `@Composable`.
+
+**Result:** both proven by `component.export.test.ts` (7 tests) and `lazy.bound.test.ts` (5 tests) —
+including "an instance is one call, not an inlined copy" and "a deleted master emits a comment, not a
+call to a function that does not exist".
 
 ---
 

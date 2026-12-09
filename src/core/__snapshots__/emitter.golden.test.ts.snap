@@ -10946,6 +10946,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 
 /** Generiert von ComposeForge – Screen "Main". Nicht manuell bearbeiten. */
 @Composable
@@ -11298,6 +11300,11 @@ fun MainScreen(
                 trailingContent = { Text(text = "›", fontSize = 14.sp, color = Color(0xFF1C1B1F)) },
                 colors = ListItemDefaults.colors(containerColor = Color(0xFFFFFFFF))
             )
+        }
+
+        // [Widget] Lazy-Liste (lazy-list)
+        Column(modifier = Modifier.offset(x = (8f * s).dp, y = (1268f * s).dp).size(width = (320f * s).dp, height = (240f * s).dp), verticalArrangement = Arrangement.spacedBy((8f * s).dp)) {
+            Text("Wert für Lazy-Liste", color = Color(0xFF1C1B1F), fontSize = (14f * s).sp)
         }
     }
 }

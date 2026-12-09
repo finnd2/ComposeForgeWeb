@@ -18,6 +18,7 @@ import {
   emitSlider,
   emitCard,
   emitImage,
+  emitLazyList,
   emitDivider,
   emitProgress,
   emitTopBar,
@@ -306,6 +307,20 @@ export const WIDGET_DEFS: WidgetDef[] = [
     event: 'click',
     acceptsText: true,
     emit: emitListItem,
+  },
+  {
+    type: 'lazy-list',
+    label: 'Lazy-Liste',
+    category: 'Container & Medien',
+    w: 320,
+    h: 240,
+    props: { text: 'Eintrag', fg: '#1C1B1F', fontSize: 14, spacing: 8 },
+    fields: ['text', 'fontSize', 'spacing', 'fg'],
+    event: '',
+    acceptsText: true,
+    emit: emitLazyList,
+    // No `binding` slot on purpose: a lazy list has no scalar local state. It reads the list state
+    // variable it is bound to, and renders its template once when unbound.
   },
 ];
 

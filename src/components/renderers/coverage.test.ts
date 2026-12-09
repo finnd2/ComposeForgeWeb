@@ -11,7 +11,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { WIDGET_DEFS } from '../../core/registry';
-import { RENDERERS } from './index';
+import { RENDERERS, STRUCTURAL_RENDERERS } from './index';
 
 describe('renderer registry', () => {
   it('has a face for every widget in the catalog', () => {
@@ -35,9 +35,22 @@ describe('renderer registry', () => {
   it('does not register types that are not in the catalog', () => {
     // A leftover key is harmless at runtime but it means the registry and the catalog drifted, which
     // is exactly what makes the completeness report untrustworthy.
+    //
+    // Structural types are exempt by name: `component` is an instance of a component master, not a
+    // palette primitive, so it must have a face without appearing in WIDGET_DEFS.
     const catalogTypes = new Set(WIDGET_DEFS.map((w) => w.type));
-    const orphans = Object.keys(RENDERERS).filter((type) => !catalogTypes.has(type));
+    const orphans = Object.keys(RENDERERS).filter(
+      (type) => !catalogTypes.has(type) && !STRUCTURAL_RENDERERS.includes(type),
+    );
     expect(orphans, `Stale renderer entries: ${orphans.join(', ')}`).toEqual([]);
+  });
+
+  it('declares every structural renderer, and no structural type shadows a widget', () => {
+    const catalogTypes = new Set(WIDGET_DEFS.map((w) => w.type));
+    for (const type of STRUCTURAL_RENDERERS) {
+      expect(RENDERERS[type], `structural renderer ${type} has no face`).toBeDefined();
+      expect(catalogTypes.has(type), `${type} is both structural and a palette widget`).toBe(false);
+    }
   });
 
   it('every face is a function', () => {

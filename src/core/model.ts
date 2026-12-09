@@ -203,6 +203,27 @@ export interface Connection {
   param?: string;
 }
 
+/**
+ * A reusable component: a named subtree of elements with declared props.
+ *
+ * Instances reference the master by id (`type: 'component'`, `props.componentId`) and may override
+ * text/media only. The emitter renders the master **once** as a `@Composable` and every instance calls
+ * it — which is the difference between "the library scales" and "copy-paste by screen 8".
+ *
+ * Kept deliberately minimal: props are text/media overrides, not typed slots. That is enough to ship
+ * components that behave identically in every target, and it is extensible without a model rewrite.
+ */
+export interface ComponentDef {
+  id: string;
+  name: string;
+  /** Master subtree. Positions are relative to the component's own origin. */
+  elements: Element[];
+  w: number;
+  h: number;
+  /** Element ids inside the master that an instance may override. */
+  overridable: string[];
+}
+
 export interface Screen {
   id: string;
   name: string;
@@ -229,6 +250,7 @@ export interface Project {
   connections: Connection[];
   statusBarsPadding: boolean;
   sharedState: StateVar[];
+  components: ComponentDef[];
   plugins: ProjectPluginConfig;
   theme: AppTheme;
   extensions: Record<string, unknown>;
@@ -271,6 +293,101 @@ function normalizeLines(value: unknown): string[] {
   return [];
 }
 
+
+/**
+ * Tolerant component normaliser.
+ *
+ * Two invariants that matter more than shape tolerance:
+ *   • component ids are unique (instances resolve by id, so a duplicate silently binds the wrong master),
+ *   • `overridable` only names elements that actually exist inside the master.
+ */
+export function normalizeComponents(input: unknown): ComponentDef[] {
+  if (!Array.isArray(input)) return [];
+  const seen = new Set<string>();
+  const out: ComponentDef[] = [];
+  for (const raw of input) {
+    const rc = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+    const id = String(rc.id || uid('cmp'));
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const elements = Array.isArray(rc.elements)
+      ? (rc.elements as Record<string, unknown>[]).map((re) => normalizeElement(re))
+      : [];
+    const ids = new Set(elements.map((e) => e.id));
+    const overridable = Array.isArray(rc.overridable)
+      ? rc.overridable.map((v) => String(v)).filter((v) => ids.has(v))
+      : [];
+    out.push({
+      id,
+      name: String(rc.name || 'Komponente'),
+      elements,
+      w: Math.max(1, Number(rc.w ?? 200)),
+      h: Math.max(1, Number(rc.h ?? 120)),
+      overridable,
+    });
+  }
+  return out;
+}
+
+/** Instances of a component anywhere in the project (for "in use" guards and validation). */
+export function componentInstances(project: Project, componentId: string): Element[] {
+  const out: Element[] = [];
+  for (const screen of project.screens) {
+    for (const el of screen.elements) {
+      if (el.type === 'component' && el.props.componentId === componentId) out.push(el);
+    }
+  }
+  return out;
+}
+
+export function findComponent(project: Project, componentId: string | undefined): ComponentDef | undefined {
+  if (!componentId) return undefined;
+  return project.components.find((c) => c.id === componentId);
+}
+
+
+/** Normalises one element. Shared by screens and component masters so they cannot drift. */
+export function normalizeElement(re: Record<string, unknown>): Element {
+  const rawBlocks = Array.isArray(re.blocks) ? re.blocks : [];
+  const blocks: Block[] = rawBlocks.map((rb: Record<string, unknown>) => ({
+    id: String(rb.id || uid('blk')),
+    kind: rb.kind === 'custom' ? 'custom' : 'prefab',
+    type: String(rb.type || 'custom'),
+    comment: String(rb.comment || ''),
+    enabled: rb.enabled !== undefined ? Boolean(rb.enabled) : true,
+    auto: Boolean(rb.auto),
+    params:
+      rb.params && typeof rb.params === 'object'
+        ? Object.fromEntries(
+            Object.entries(rb.params as Record<string, unknown>).map(([k, v]) => [k, String(v ?? '')]),
+          )
+        : {},
+    code: String(rb.code || ''),
+    imports: normalizeLines(rb.imports),
+    locals: normalizeLines(rb.locals),
+    state: normalizeLines(rb.state),
+    slot: rb.slot === 'ui' ? 'ui' : 'event',
+  }));
+  const propsObj = (re.props && typeof re.props === 'object' ? re.props : {}) as Partial<ElementProps>;
+  return {
+    id: String(re.id || uid('el')),
+    type: String(re.type || 'card'),
+    name: String(re.name || re.type || 'Element'),
+    x: Number(re.x ?? 0),
+    y: Number(re.y ?? 0),
+    w: Number(re.w ?? 100),
+    h: Number(re.h ?? 40),
+    actionId: String(re.actionId || ''),
+    props: { ...BASE_PROPS, ...propsObj },
+    scaleMode: (SCALE_MODES.includes(re.scaleMode as ScaleMode) ? re.scaleMode : 'inherit') as ScaleMode,
+    blocks,
+    ...(typeof re.visibleWhen === 'string' && re.visibleWhen.trim()
+      ? { visibleWhen: re.visibleWhen }
+      : {}),
+    animations: re.animations ? normalizeElementMotion(re.animations) : createDefaultMotion(),
+  };
+}
+
 export interface NormalizeOptions {
   /** Collects migration facts for the caller (status bar, diagnostics). */
   onMigration?: (result: MigrationResult) => void;
@@ -292,43 +409,7 @@ export function normalizeProject(
   const rawScreens = Array.isArray(raw.screens) ? raw.screens : [];
   const screens: Screen[] = rawScreens.map((rs: Record<string, unknown>) => {
     const rawEls = Array.isArray(rs.elements) ? rs.elements : [];
-    const elements: Element[] = rawEls.map((re: Record<string, unknown>) => {
-      const rawBlocks = Array.isArray(re.blocks) ? re.blocks : [];
-      const blocks: Block[] = rawBlocks.map((rb: Record<string, unknown>) => ({
-        id: String(rb.id || uid('blk')),
-        kind: rb.kind === 'custom' ? 'custom' : 'prefab',
-        type: String(rb.type || 'custom'),
-        comment: String(rb.comment || ''),
-        enabled: rb.enabled !== undefined ? Boolean(rb.enabled) : true,
-        auto: Boolean(rb.auto),
-        params: rb.params && typeof rb.params === 'object'
-          ? Object.fromEntries(Object.entries(rb.params as Record<string, unknown>).map(([k, v]) => [k, String(v ?? '')]))
-          : {},
-        code: String(rb.code || ''),
-        imports: normalizeLines(rb.imports),
-        locals: normalizeLines(rb.locals),
-        state: normalizeLines(rb.state),
-        slot: rb.slot === 'ui' ? 'ui' : 'event',
-      }));
-      const propsObj = (re.props && typeof re.props === 'object' ? re.props : {}) as Partial<ElementProps>;
-      return {
-        id: String(re.id || uid('el')),
-        type: String(re.type || 'card'),
-        name: String(re.name || re.type || 'Element'),
-        x: Number(re.x ?? 0),
-        y: Number(re.y ?? 0),
-        w: Number(re.w ?? 100),
-        h: Number(re.h ?? 40),
-        actionId: String(re.actionId || ''),
-        props: { ...BASE_PROPS, ...propsObj },
-        scaleMode: (SCALE_MODES.includes(re.scaleMode as ScaleMode) ? re.scaleMode : 'inherit') as ScaleMode,
-        blocks,
-        ...(typeof re.visibleWhen === 'string' && re.visibleWhen.trim()
-          ? { visibleWhen: re.visibleWhen }
-          : {}),
-        animations: re.animations ? normalizeElementMotion(re.animations) : createDefaultMotion(),
-      };
-    });
+    const elements: Element[] = rawEls.map((re: Record<string, unknown>) => normalizeElement(re));
     return {
       id: String(rs.id || uid('screen')),
       name: String(rs.name || 'Screen'),
@@ -400,6 +481,7 @@ export function normalizeProject(
     connections,
     statusBarsPadding: Boolean(raw.statusBarsPadding ?? false),
     sharedState,
+    components: normalizeComponents(raw.components),
     plugins: normalizeProjectPlugins(raw.plugins),
     theme: normalizeProjectTheme(raw.theme),
     extensions: (raw.extensions && typeof raw.extensions === 'object' ? raw.extensions : {}) as Record<string, unknown>,
@@ -437,6 +519,7 @@ export function createEmptyProject(): Project {
     connections: [],
     statusBarsPadding: true,
     sharedState: [],
+    components: [],
     plugins: createEmptyPluginConfig(),
     theme,
     extensions: {},

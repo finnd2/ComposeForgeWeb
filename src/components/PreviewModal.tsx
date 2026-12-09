@@ -714,6 +714,7 @@ export const PreviewModal: React.FC<PreviewModalProps> = ({
                             previewMode
                             mediaVersion={mediaVersion}
                             sharedStateValues={sharedState}
+                            components={project.components}
                             interactiveText={textFor(el)}
                             interactiveChecked={checkedFor(el)}
                             interactiveValue={valueFor(el)}

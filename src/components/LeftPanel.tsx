@@ -28,6 +28,7 @@ import {
   Trash2,
   Type,
   TextCursorInput,
+  Boxes,
 } from 'lucide-react';
 import { buildContainerMembership } from '../core/model';
 import { hasAnyAnimation } from '../core/motion';
@@ -83,6 +84,8 @@ interface PaletteItem {
   w: number;
   h: number;
   isPlugin?: boolean;
+  /** Set for component instances: the master to instantiate. */
+  componentId?: string;
 }
 
 export const LeftPanel: React.FC<LeftPanelProps> = ({ doc, page, onPageChange }) => {
@@ -105,8 +108,18 @@ export const LeftPanel: React.FC<LeftPanelProps> = ({ doc, page, onPageChange })
       h: pw.h,
       isPlugin: true,
     }));
-    return [...core, ...pluginItems];
-  }, [doc.project.plugins]);
+    // Components live in the palette next to the primitives — that is what makes a library reusable
+    // instead of a search problem.
+    const componentItems: PaletteItem[] = doc.project.components.map((c) => ({
+      type: 'component',
+      label: c.name,
+      category: 'Komponenten',
+      w: c.w,
+      h: c.h,
+      componentId: c.id,
+    }));
+    return [...core, ...componentItems, ...pluginItems];
+  }, [doc.project.plugins, doc.project.components]);
 
   const categories = useMemo(
     () => ['Alle', ...Array.from(new Set(allItems.map((w) => w.category)))],
@@ -253,17 +266,21 @@ export const LeftPanel: React.FC<LeftPanelProps> = ({ doc, page, onPageChange })
                   </div>
                   <div className="grid grid-cols-2 gap-1.5">
                     {group.items.map((wd) => {
-                      const Icon = wd.isPlugin ? Puzzle : WIDGET_ICONS[wd.type] ?? Square;
+                      const Icon = wd.isPlugin ? Puzzle : wd.componentId ? Boxes : WIDGET_ICONS[wd.type] ?? Square;
                       return (
                         <button
-                          key={wd.type}
+                          key={wd.componentId ?? wd.type}
                           type="button"
                           draggable
                           onDragStart={(e) => {
                             e.dataTransfer.setData('application/x-composeforge-widget', wd.type);
                             e.dataTransfer.effectAllowed = 'copy';
                           }}
-                          onClick={() => doc.addElementAtCenter(wd.type)}
+                          onClick={() =>
+                            wd.componentId
+                              ? doc.addComponentInstance(wd.componentId)
+                              : doc.addElementAtCenter(wd.type)
+                          }
                           title={`${wd.label} auf den Canvas ziehen oder klicken`}
                           className="min-h-[48px] bg-[#161b29] border border-[#242c40] hover:border-[#7c5cff] hover:bg-[#1d2236] hover:text-white rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-[#dde2ee] transition-colors cursor-grab active:cursor-grabbing flex flex-col justify-between gap-1"
                         >

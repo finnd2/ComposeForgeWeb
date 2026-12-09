@@ -832,6 +832,7 @@ export const DesignCanvas: React.FC<DesignCanvasProps> = ({
                   <div className="w-full h-full" style={motionStyle}>
                     <WidgetRenderer
                       element={el}
+                      components={doc.project.components}
                       mediaVersion={doc.mediaVersion}
                       sharedStateValues={initialSharedState}
                     />

@@ -8,7 +8,7 @@
 import type { Element, ElementProps } from '../model';
 import { isExternalHttpUrl } from '../mediaStore';
 import { isPluginEnabled } from '../plugins';
-import { resolveBinding } from '../bindings';
+import { boundStateName, resolveBinding } from '../bindings';
 import {
   emptyFragment,
   kColor,
@@ -254,6 +254,50 @@ export function emitImage(el: Element, c: EmitContextLike): string[] {
       ? `    // Externe Bild-URL: ${src} – Aktiviere das Plugin "Coil Compose" fuer AsyncImage.`
       : '    // Platzhalter: Bilddatei oder URL im Inspector auswaehlen.',
     `    Text("Bild", color = ${kColor(f.fg)}, fontSize = 14.sp)`,
+    '}',
+  ];
+}
+
+
+/**
+ * A real `LazyColumn` bound to a list state variable.
+ *
+ * Before this, a "list screen" meant N duplicated rows in the document. Now the document stores one
+ * item template and the state holds the collection, so the generated app scrolls and recycles.
+ *
+ * The item template is the widget's own text field (`props.text`), rendered once inside `items()`.
+ * When the element is not bound to a `List<…>` state variable the emitter falls back to a static
+ * column so the export never breaks — validation reports the missing binding as an error.
+ */
+export function emitLazyList(el: Element, c: EmitContextLike): string[] {
+  const f = el.props;
+  c.extraImports.add('androidx.compose.foundation.lazy.LazyColumn');
+  c.extraImports.add('androidx.compose.foundation.lazy.items');
+  const stateName = boundStateName(f.bind);
+  const stateVar = stateName ? c.project.sharedState.find((sv) => sv.name === stateName) : undefined;
+  const isStringList = stateVar?.type === 'List<String>';
+  const isRecordList = stateVar?.type === 'List<Record>';
+
+  if (!isStringList && !isRecordList) {
+    // Unbound: render the template once, so the designer still sees the row it is designing.
+    return [
+      `Column(modifier = ${c.modifier(el)}, verticalArrangement = Arrangement.spacedBy(${c.d(Number(f.spacing ?? 8), el, 'y')})) {`,
+      `    Text(${c.textExpr(el)}, color = ${kColor(f.fg)}, fontSize = ${c.sp(f.fontSize, el)})`,
+      '}',
+    ];
+  }
+
+  const itemExpr = isStringList ? 'item' : 'item.title';
+  return [
+    `LazyColumn(`,
+    `    modifier = ${c.modifier(el)},`,
+    `    verticalArrangement = Arrangement.spacedBy(${c.d(f.spacing ?? 8, el, 'y')})`,
+    ') {',
+    isRecordList
+      ? `    items(appState.${stateName}, key = { it.id }) { item ->`
+      : `    items(appState.${stateName}) { item ->`,
+    `        Text(${itemExpr}, color = ${kColor(f.fg)}, fontSize = ${c.sp(f.fontSize, el)})`,
+    '    }',
     '}',
   ];
 }

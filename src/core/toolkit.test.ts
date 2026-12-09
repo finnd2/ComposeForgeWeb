@@ -15,6 +15,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { WIDGET_DEFS } from './registry';
+import { STRUCTURAL_RENDERERS } from '../components/renderers';
 
 const ROOT = path.resolve(__dirname, '../..');
 
@@ -70,7 +71,9 @@ describe('toolkit registration points', () => {
     // Guards against a scanner that silently matches nothing (e.g. after a formatting change).
     const registry = source(POINTS.renderers);
     const entries = Array.from(registry.matchAll(/^\s{2}'([a-z0-9-]+)':\s*[A-Za-z0-9]+Face,/gm));
-    expect(entries.length).toBe(WIDGET_DEFS.length);
+    // Structural renderers (`component`) have a face but are not palette widgets, so the count is
+    // catalog entries + declared structural types.
+    expect(entries.length).toBe(WIDGET_DEFS.length + STRUCTURAL_RENDERERS.length);
   });
 
   it('every catalog entry names an emitter that is actually exported', () => {

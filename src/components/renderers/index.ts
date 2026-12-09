@@ -25,7 +25,15 @@ import { SwitchFace } from './switch';
 import { CheckboxFace } from './checkbox';
 import { SliderFace } from './slider';
 import { DividerFace } from './divider';
+import { LazyListFace } from './lazy-list';
+import { ComponentFace } from './component';
 import { ProgressFace } from './progress';
+
+/**
+ * Types that have a face but are **not** palette widgets: `component` instances are resolved against
+ * the project's component library and rendered by `WidgetRenderer` before the face lookup.
+ */
+export const STRUCTURAL_RENDERERS = ['component'] as const;
 
 export const RENDERERS: Record<string, WidgetFace> = {
   'text': TextFace,
@@ -48,6 +56,8 @@ export const RENDERERS: Record<string, WidgetFace> = {
   'checkbox': CheckboxFace,
   'slider': SliderFace,
   'divider': DividerFace,
+  'lazy-list': LazyListFace,
+  'component': ComponentFace,
   'progress': ProgressFace,
 };
 

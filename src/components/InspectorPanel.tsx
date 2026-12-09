@@ -19,6 +19,7 @@ import {
   Upload,
   Wand2,
   X,
+  Boxes,
 } from 'lucide-react';
 import { isExternalHttpUrl, isIdbMediaRef } from '../core/mediaStore';
 import {
@@ -36,6 +37,8 @@ import {
   type ScaleMode,
   type StateVarType,
   STATE_VAR_TYPES,
+  findComponent,
+  componentInstances,
 } from '../core/model';
 import {
   createDefaultMotion,
@@ -109,6 +112,13 @@ interface InspectorPanelProps {
   onOpenPlugins: () => void;
   onOpenTheme: () => void;
   onOpenTimeline: () => void;
+  /** In-app text prompt (window.prompt is suppressed in sandboxed iframes). */
+  promptText: (options: {
+    title: string;
+    message?: string;
+    label?: string;
+    defaultValue?: string;
+  }) => Promise<string | null>;
 }
 
 const inputCls =
@@ -135,6 +145,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   onOpenPlugins,
   onOpenTheme,
   onOpenTimeline,
+  promptText,
 }) => {
   const [newBlockType, setNewBlockType] = useState<string>('mutate_state');
   const [showStateModal, setShowStateModal] = useState(false);
@@ -646,6 +657,10 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
     const allowedTypes = compatibleStateTypes(element.type);
     const bindableVars = doc.project.sharedState.filter((sv) => allowedTypes.includes(sv.type));
     const bindWarning = resolveBinding(element, doc.project).problems[0] ?? '';
+    const componentInstanceCount = componentInstances(
+      doc.project,
+      String(element.props.componentId ?? ''),
+    ).length;
     const hasExternalUrl = element.type === 'image' && isExternalHttpUrl(element.props.src);
     const hasIdbMedia = element.type === 'image' && isIdbMediaRef(element.props.src);
     const coilEnabled = isPluginEnabled(doc.project.plugins, 'coil');
@@ -703,6 +718,83 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
               <LayoutList className="w-3.5 h-3.5 text-[#c4b5fd]" />
               Elemente im Container anordnen
             </button>
+          </SectionBox>
+        )}
+
+        {element.type === 'component' && (
+          <SectionBox title="Komponente">
+            {(() => {
+              const def = findComponent(doc.project, String(element.props.componentId ?? ''));
+              if (!def) {
+                return (
+                  <div className="text-[11px] text-[#ffb4b4] leading-snug">
+                    Die Vorlage dieser Instanz existiert nicht mehr. Wähle eine andere Komponente
+                    oder lösche das Element.
+                  </div>
+                );
+              }
+              return (
+                <div className="space-y-2">
+                  <FormRow label="Vorlage">
+                    <select
+                      value={def.id}
+                      onChange={(e) => doc.setProp(element.id, 'componentId', e.target.value)}
+                      className={inputCls}
+                    >
+                      {doc.project.components.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </select>
+                  </FormRow>
+                  <FormRow label="Name der Vorlage">
+                    <input
+                      type="text"
+                      value={def.name}
+                      onChange={(e) => doc.renameComponent(def.id, e.target.value)}
+                      className={inputCls}
+                    />
+                  </FormRow>
+                  {def.overridable.length > 0 && (
+                    <div className="space-y-1.5">
+                      <div className="text-[10px] uppercase tracking-wide text-[#7c8499]">
+                        Überschreibungen dieser Instanz
+                      </div>
+                      {def.overridable.map((targetId) => {
+                        const targetEl = def.elements.find((e) => e.id === targetId);
+                        if (!targetEl) return null;
+                        return (
+                          <FormRow key={targetId} label={targetEl.name}>
+                            <input
+                              type="text"
+                              value={String(element.props[`prop_${targetId}`] ?? '')}
+                              placeholder={String(targetEl.props.text ?? '')}
+                              onChange={(e) =>
+                                doc.setProp(element.id, `prop_${targetId}`, e.target.value)
+                              }
+                              className={inputCls}
+                            />
+                          </FormRow>
+                        );
+                      })}
+                    </div>
+                  )}
+                  <div className="flex gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => doc.deleteComponent(def.id)}
+                      className="flex-1 py-1.5 px-2 bg-[#2a1a1a] border border-[#5a2a2a] hover:border-[#ff6b6b] rounded-md text-[11px] text-[#ffb4b4]"
+                    >
+                      Vorlage löschen
+                    </button>
+                  </div>
+                  <div className="text-[10px] text-[#7c8499] leading-snug">
+                    {componentInstanceCount} Instanz(en) verwenden diese Vorlage.
+                  </div>
+                </div>
+              );
+            })()}
           </SectionBox>
         )}
 
@@ -2165,6 +2257,23 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
             <>
               {selectedElements.length > 1 && (
                 <SectionBox title={`${selectedElements.length} Elemente ausgewählt`}>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const name = await promptText({
+                        title: 'Als Komponente speichern',
+                        message:
+                          'Die Auswahl wird zur Vorlage. Änderungen an der Vorlage gelten für alle Instanzen.',
+                        label: 'Name der Komponente',
+                        defaultValue: `Komponente ${doc.project.components.length + 1}`,
+                      });
+                      if (name) doc.createComponentFromSelection(name);
+                    }}
+                    className="w-full flex items-center justify-center gap-1.5 py-1.5 px-2.5 bg-[#241c3a] border border-[#4c3d78] hover:border-[#8b5cf6] rounded-md text-xs text-[#e9e2ff]"
+                  >
+                    <Boxes className="w-3.5 h-3.5" />
+                    Als Komponente speichern
+                  </button>
                   <div className="grid grid-cols-6 gap-1">
                     {(
                       [

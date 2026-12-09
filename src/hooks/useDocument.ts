@@ -608,6 +608,123 @@ export function useDocument() {
     [addElement],
   );
 
+  /**
+   * Creates a component from the current selection.
+   *
+   * The selection *moves* into the master (positions rebased to the selection's bounding box) and is
+   * replaced on the screen by one instance. Doing it in one transaction matters: a half-done
+   * conversion would leave elements in neither the screen nor the component.
+   */
+  const createComponentFromSelection = useCallback(
+    (name: string) => {
+      const sel = new Set(selectionRef.current);
+      if (sel.size === 0) {
+        notify('Wähle zuerst Elemente aus, um eine Komponente zu erstellen.', 'error');
+        return;
+      }
+      let instanceId = '';
+      let createdId = '';
+      mutate((p) => {
+        const screen = findScreen(p, activeScreenIdRef.current) ?? p.screens[0];
+        const picked = screen.elements.filter((e) => sel.has(e.id));
+        if (picked.length === 0) return;
+        const minX = Math.min(...picked.map((e) => e.x));
+        const minY = Math.min(...picked.map((e) => e.y));
+        const maxX = Math.max(...picked.map((e) => e.x + e.w));
+        const maxY = Math.max(...picked.map((e) => e.y + e.h));
+
+        createdId = uid('cmp');
+        // Overridable = the elements that carry text or media; those are the only per-instance edits.
+        const overridable = picked
+          .filter((e) => e.type === 'text' || e.type === 'button' || e.type === 'image')
+          .map((e) => e.id);
+
+        p.components.push({
+          id: createdId,
+          name: name.trim() || 'Komponente',
+          w: Math.max(1, maxX - minX),
+          h: Math.max(1, maxY - minY),
+          overridable,
+          elements: picked.map((e) => ({
+            ...JSON.parse(JSON.stringify(e)),
+            x: e.x - minX,
+            y: e.y - minY,
+          })),
+        });
+
+        instanceId = uid('component');
+        screen.elements = screen.elements.filter((e) => !sel.has(e.id));
+        screen.elements.push({
+          id: instanceId,
+          type: 'component',
+          name: name.trim() || 'Komponente',
+          x: minX,
+          y: minY,
+          w: Math.max(1, maxX - minX),
+          h: Math.max(1, maxY - minY),
+          actionId: '',
+          props: { ...BASE_PROPS, componentId: createdId },
+          scaleMode: 'inherit',
+          blocks: [],
+          animations: createDefaultMotion(),
+        });
+      });
+      if (instanceId) {
+        setSelection([instanceId]);
+        notify(`Komponente "${name}" erstellt – Änderungen an der Vorlage gelten für alle Instanzen`);
+      }
+    },
+    [mutate, notify],
+  );
+
+  /** Places an instance of an existing component on the active screen. */
+  const addComponentInstance = useCallback(
+    (componentId: string) => {
+      mutate((p) => {
+        const def = p.components.find((c) => c.id === componentId);
+        if (!def) return;
+        const screen = findScreen(p, activeScreenIdRef.current) ?? p.screens[0];
+        const g = p.grid;
+        screen.elements.push({
+          id: uid('component'),
+          type: 'component',
+          name: def.name,
+          x: Math.round((p.device.w - def.w) / 2 / g) * g,
+          y: 24,
+          w: def.w,
+          h: def.h,
+          actionId: '',
+          props: { ...BASE_PROPS, componentId: def.id },
+          scaleMode: 'inherit',
+          blocks: [],
+          animations: createDefaultMotion(),
+        });
+      });
+    },
+    [mutate],
+  );
+
+  const renameComponent = useCallback(
+    (componentId: string, name: string) => {
+      mutate((p) => {
+        const def = p.components.find((c) => c.id === componentId);
+        if (def) def.name = name;
+      });
+    },
+    [mutate],
+  );
+
+  /** Deleting a master keeps the instances visible but flags them as orphaned via validation. */
+  const deleteComponent = useCallback(
+    (componentId: string) => {
+      mutate((p) => {
+        p.components = p.components.filter((c) => c.id !== componentId);
+      });
+      notify('Komponenten-Vorlage gelöscht – bestehende Instanzen müssen neu zugewiesen werden', 'error');
+    },
+    [mutate, notify],
+  );
+
   const deleteSelected = useCallback(() => {
     const sel = new Set(selectionRef.current);
     if (sel.size === 0) return;
@@ -1396,6 +1513,10 @@ export function useDocument() {
     setProjectField,
     addElement,
     addElementAtCenter,
+    createComponentFromSelection,
+    addComponentInstance,
+    renameComponent,
+    deleteComponent,
     deleteSelected,
     duplicateSelected,
     copySelected,

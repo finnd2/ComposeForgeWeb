@@ -29,6 +29,7 @@ Ignore list (exported for barrelling, not part of the documented surface): `WIDG
 | `derivedNames` | const | `src/core/bindings.ts` |
 | `markDerivedTextTarget` | function | `src/core/bindings.ts` |
 | `Binding` | interface | `src/core/bindings.ts` |
+| `sanitizeKotlinIdentifier` | function | `src/core/bindings.ts` |
 | `boundStateName` | function | `src/core/bindings.ts` |
 | `resolveBinding` | function | `src/core/bindings.ts` |
 | `stateVarDeclaration` | function | `src/core/bindings.ts` |
@@ -114,11 +115,16 @@ Ignore list (exported for barrelling, not part of the documented surface): `WIDG
 | `StateVar` | interface | `src/core/model.ts` |
 | `Element` | interface | `src/core/model.ts` |
 | `Connection` | interface | `src/core/model.ts` |
+| `ComponentDef` | interface | `src/core/model.ts` |
 | `Screen` | interface | `src/core/model.ts` |
 | `Project` | interface | `src/core/model.ts` |
 | `uid` | function | `src/core/model.ts` |
 | `cloneProject` | function | `src/core/model.ts` |
 | `createBlock` | function | `src/core/model.ts` |
+| `normalizeComponents` | function | `src/core/model.ts` |
+| `componentInstances` | function | `src/core/model.ts` |
+| `findComponent` | function | `src/core/model.ts` |
+| `normalizeElement` | function | `src/core/model.ts` |
 | `NormalizeOptions` | interface | `src/core/model.ts` |
 | `normalizeProject` | function | `src/core/model.ts` |
 | `createEmptyProject` | function | `src/core/model.ts` |
@@ -259,6 +265,7 @@ Ignore list (exported for barrelling, not part of the documented surface): `WIDG
 | `emitSlider` | function | `src/core/widgets/emitters.ts` |
 | `emitCard` | function | `src/core/widgets/emitters.ts` |
 | `emitImage` | function | `src/core/widgets/emitters.ts` |
+| `emitLazyList` | function | `src/core/widgets/emitters.ts` |
 | `emitDivider` | function | `src/core/widgets/emitters.ts` |
 | `emitProgress` | function | `src/core/widgets/emitters.ts` |
 | `emitTopBar` | function | `src/core/widgets/emitters.ts` |

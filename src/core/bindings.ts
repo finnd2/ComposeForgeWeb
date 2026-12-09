@@ -112,7 +112,17 @@ export interface Binding {
  * "UI knows the generated name" bugs from coming back.
  */
 function localVarName(el: Element): string {
-  return `input_${el.id}`;
+  // Element ids are document identifiers and may contain dashes (widget types like `lazy-list` produce
+  // ids like `w_lazy-list`); a dash is not legal in a Kotlin identifier. The lint caught this as
+  // "referenced but never declared" — which is exactly what it looks like to the compiler too.
+  return `input_${sanitizeKotlinIdentifier(el.id)}`;
+}
+
+/** Mirrors `kIdent` in the emitter: strip to `[A-Za-z0-9_]`, never start with a digit. */
+export function sanitizeKotlinIdentifier(raw: string): string {
+  const cleaned = raw.replace(/[^A-Za-z0-9_]/g, '_');
+  if (!cleaned) return 'value';
+  return /^\d/.test(cleaned) ? `_${cleaned}` : cleaned;
 }
 
 /** Strips the `appState.` prefix; returns `''` when the binding is malformed. */

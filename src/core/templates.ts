@@ -101,6 +101,7 @@ function createHabitTrackerProject(): Project {
       { id: 'st_streak', name: 'streakDays', type: 'Int', initial: '12', persisted: true },
       { id: 'st_coachTip', name: 'coachTip', type: 'String', initial: '"Bleib hydriert – noch 3 Gläser!"', persisted: false },
     ],
+    components: [],
     screens: [
       {
         id: 'scr_dash',
@@ -504,6 +505,7 @@ function createFocusListProject(): Project {
       { id: 'st_open', name: 'openCount', type: 'Int', initial: '3', persisted: true },
       { id: 'st_onlyHigh', name: 'onlyPriority', type: 'Boolean', initial: 'false', persisted: false },
     ],
+    components: [],
     screens: [
       {
         id: 'scr_tasks',
@@ -697,6 +699,7 @@ function createNordicShopProject(): Project {
       { id: 'st_cart', name: 'cartCount', type: 'Int', initial: '1', persisted: true },
       { id: 'st_total', name: 'cartTotal', type: 'Int', initial: '89', persisted: true },
     ],
+    components: [],
     screens: [
       {
         id: 'scr_catalog',
@@ -918,6 +921,7 @@ function createOnboardingLoginProject(): Project {
       { id: 'st_email', name: 'userEmail', type: 'String', initial: '""', persisted: true },
       { id: 'st_logged', name: 'isSignedIn', type: 'Boolean', initial: 'false', persisted: true },
     ],
+    components: [],
     screens: [
       {
         id: 'scr_welcome',

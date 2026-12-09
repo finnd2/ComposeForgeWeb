@@ -45,6 +45,7 @@ import { PersistenceBanner } from './components/PersistenceBanner';
 import { CrashRecoveryActions } from './components/CrashRecoveryActions';
 import { installGlobalErrorCapture } from './core/diagnostics';
 import { useUnsavedGuard } from './hooks/useUnsavedGuard';
+import { useConfirm } from './hooks/useConfirm';
 import { SaveStatus } from './components/SaveStatus';
 
 export const App: React.FC = () => {
@@ -55,6 +56,7 @@ export const App: React.FC = () => {
   useEffect(() => installGlobalErrorCapture(), []);
 
   const { guard, dialog: unsavedDialog } = useUnsavedGuard(doc);
+  const { promptText, dialog: promptDialog } = useConfirm();
 
   /** Replaces the document only after the unsaved-work guard has been satisfied. */
   const guardedAction = async (description: string, run: () => void) => {
@@ -202,6 +204,8 @@ export const App: React.FC = () => {
     <div className="h-screen w-screen flex flex-col bg-[#090b10] text-[#e6e9f2] overflow-hidden">
       {/* Unsaved-work confirmation for destructive document actions */}
       {unsavedDialog}
+      {/* In-app text prompt (component naming); window.prompt is suppressed in iframes */}
+      {promptDialog}
 
       {/* Hidden file picker for opening .composeforge.json */}
       <input
@@ -572,6 +576,7 @@ export const App: React.FC = () => {
             onOpenPlugins={() => setShowPlugins(true)}
             onOpenTheme={() => setShowThemeStudio(true)}
             onOpenTimeline={() => setBottomDock('motion')}
+            promptText={promptText}
           />
         </ErrorBoundary>
       </div>

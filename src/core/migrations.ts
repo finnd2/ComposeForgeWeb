@@ -18,7 +18,7 @@
 
 import { t } from '../i18n';
 
-export const CURRENT_SCHEMA_VERSION = 3;
+export const CURRENT_SCHEMA_VERSION = 4;
 
 export type RawProject = Record<string, unknown>;
 
@@ -133,7 +133,25 @@ const v2ToV3: Migration = {
   },
 };
 
-const MIGRATIONS: Migration[] = [v0ToV1, v1ToV2, v2ToV3];
+/**
+ * v3 → v4: components.
+ *
+ * Additive again: a project without components keeps working untouched, so the migration only stamps
+ * the version and the `components` array. Exists because instances resolve masters *by id*, and a file
+ * that claims v4 must be guaranteed to have the field rather than relying on the normaliser.
+ */
+const v3ToV4: Migration = {
+  from: 3,
+  id: 'components',
+  describe: 'Adds the reusable component library (empty for existing projects)',
+  apply: (raw) => ({
+    ...raw,
+    components: Array.isArray(raw.components) ? raw.components : [],
+    schemaVersion: 4,
+  }),
+};
+
+const MIGRATIONS: Migration[] = [v0ToV1, v1ToV2, v2ToV3, v3ToV4];
 
 export const MIGRATION_SUMMARY: ReadonlyArray<{ from: number; to: number; id: string; describe: string }> =
   MIGRATIONS.map((m) => ({ from: m.from, to: m.from + 1, id: m.id, describe: m.describe }));
