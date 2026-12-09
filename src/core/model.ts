@@ -3,6 +3,19 @@ import {
   normalizeProjectPlugins,
   type ProjectPluginConfig,
 } from './plugins';
+import {
+  createDefaultMotion,
+  createDefaultScreenTransition,
+  normalizeElementMotion,
+  normalizeScreenTransition,
+  type ElementMotion,
+  type ScreenTransition,
+} from './motion';
+import {
+  createDefaultTheme,
+  normalizeProjectTheme,
+  type AppTheme,
+} from './theme';
 
 export type ScaleMode = 'inherit' | 'fixed' | 'proportional' | 'percent';
 export type ProjectScaleMode = 'fixed' | 'proportional' | 'percent';
@@ -20,8 +33,15 @@ export type StateVarType = 'String' | 'Boolean' | 'Int' | 'Float';
 export interface ElementProps {
   text: string;
   bg: string;
+  bgEnd?: string;
+  gradientAngle?: number;
   fg: string;
   radius: number;
+  elevation?: number;
+  borderWidth?: number;
+  borderColor?: string;
+  opacity?: number;
+  rotation?: number;
   fontSize: number;
   bold: boolean;
   align: TextAlignMode;
@@ -43,8 +63,15 @@ export interface ElementProps {
 export const BASE_PROPS: ElementProps = {
   text: '',
   bg: '#6750A4',
+  bgEnd: '',
+  gradientAngle: 135,
   fg: '#FFFFFF',
   radius: 12,
+  elevation: 0,
+  borderWidth: 0,
+  borderColor: '',
+  opacity: 100,
+  rotation: 0,
   fontSize: 16,
   bold: false,
   align: 'left',
@@ -97,6 +124,7 @@ export interface StateVar {
   name: string;
   type: StateVarType;
   initial: string;
+  persisted?: boolean;
 }
 
 export interface Element {
@@ -112,6 +140,7 @@ export interface Element {
   scaleMode: ScaleMode;
   blocks: Block[];
   visibleWhen?: string;
+  animations?: ElementMotion;
 }
 
 export interface Connection {
@@ -130,6 +159,7 @@ export interface Screen {
   elements: Element[];
   statusBarsPadding: boolean | null;
   scrollable?: boolean;
+  transition?: ScreenTransition;
 }
 
 export interface Project {
@@ -144,6 +174,7 @@ export interface Project {
   statusBarsPadding: boolean;
   sharedState: StateVar[];
   plugins: ProjectPluginConfig;
+  theme: AppTheme;
   extensions: Record<string, unknown>;
 }
 
@@ -222,6 +253,7 @@ export function normalizeProject(raw: Record<string, unknown>): Project {
         ...(typeof re.visibleWhen === 'string' && re.visibleWhen.trim()
           ? { visibleWhen: re.visibleWhen }
           : {}),
+        animations: re.animations ? normalizeElementMotion(re.animations) : createDefaultMotion(),
       };
     });
     return {
@@ -234,6 +266,9 @@ export function normalizeProject(raw: Record<string, unknown>): Project {
           ? null
           : Boolean(rs.statusBarsPadding),
       scrollable: Boolean(rs.scrollable ?? false),
+      transition: rs.transition
+        ? normalizeScreenTransition(rs.transition)
+        : createDefaultScreenTransition(),
     };
   });
 
@@ -241,10 +276,11 @@ export function normalizeProject(raw: Record<string, unknown>): Project {
     screens.push({
       id: 'screen_main',
       name: 'Main',
-      bg: '#FFFBFE',
+      bg: '#F8FAFC',
       elements: [],
       statusBarsPadding: null,
       scrollable: false,
+      transition: createDefaultScreenTransition(),
     });
   }
 
@@ -264,6 +300,7 @@ export function normalizeProject(raw: Record<string, unknown>): Project {
     name: String(sv.name || 'state'),
     type: (['String', 'Boolean', 'Int', 'Float'].includes(String(sv.type)) ? sv.type : 'String') as StateVarType,
     initial: String(sv.initial ?? '""'),
+    persisted: Boolean(sv.persisted ?? false),
   }));
 
   const rawDevice = (raw.device && typeof raw.device === 'object' ? raw.device : {}) as Record<string, unknown>;
@@ -288,6 +325,7 @@ export function normalizeProject(raw: Record<string, unknown>): Project {
     statusBarsPadding: Boolean(raw.statusBarsPadding ?? false),
     sharedState,
     plugins: normalizeProjectPlugins(raw.plugins),
+    theme: normalizeProjectTheme(raw.theme),
     extensions: (raw.extensions && typeof raw.extensions === 'object' ? raw.extensions : {}) as Record<string, unknown>,
   };
 
@@ -300,6 +338,7 @@ export function normalizeProject(raw: Record<string, unknown>): Project {
 }
 
 export function createEmptyProject(): Project {
+  const theme = createDefaultTheme();
   return {
     name: 'Neues Projekt',
     packageName: 'com.example.composeforge',
@@ -311,16 +350,18 @@ export function createEmptyProject(): Project {
       {
         id: 'screen_main',
         name: 'Main',
-        bg: '#FFFBFE',
+        bg: theme.background,
         elements: [],
         statusBarsPadding: null,
         scrollable: false,
+        transition: createDefaultScreenTransition(),
       },
     ],
     connections: [],
-    statusBarsPadding: false,
+    statusBarsPadding: true,
     sharedState: [],
     plugins: createEmptyPluginConfig(),
+    theme,
     extensions: {},
   };
 }

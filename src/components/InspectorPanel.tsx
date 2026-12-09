@@ -8,12 +8,16 @@ import {
   AlignStartVertical,
   ArrowDown,
   ArrowUp,
+  Film,
   LayoutList,
   Link2,
   Package,
+  Palette,
   Plus,
+  Sparkles,
   Trash2,
   Upload,
+  Wand2,
   X,
 } from 'lucide-react';
 import { isExternalHttpUrl, isIdbMediaRef } from '../core/mediaStore';
@@ -32,8 +36,23 @@ import {
   type ScaleMode,
   type StateVarType,
 } from '../core/model';
+import {
+  createDefaultMotion,
+  createDefaultScreenTransition,
+  EASING_OPTIONS,
+  ENTER_PRESETS,
+  LOOP_PRESETS,
+  SCREEN_TRANSITIONS,
+  TAP_PRESETS,
+  type EasingKind,
+  type EnterPreset,
+  type LoopPreset,
+  type ScreenTransitionType,
+  type TapPreset,
+} from '../core/motion';
 import { getEnabledPluginBlocks, isPluginEnabled } from '../core/plugins';
 import { BLOCK_DEFS, BLOCK_MAP, getWidgetDef } from '../core/registry';
+import { getThemeSwatches } from '../core/theme';
 import type { DocumentController } from '../hooks/useDocument';
 
 const FIELD_LABELS: Record<string, string> = {
@@ -83,23 +102,25 @@ const DEVICE_PRESETS: Array<{ label: string; w: number; h: number }> = [
 
 interface InspectorPanelProps {
   doc: DocumentController;
-  page: 'props' | 'logic' | 'project';
-  onPageChange: (page: 'props' | 'logic' | 'project') => void;
+  page: 'props' | 'motion' | 'logic' | 'project';
+  onPageChange: (page: 'props' | 'motion' | 'logic' | 'project') => void;
   onOpenPlugins: () => void;
+  onOpenTheme: () => void;
+  onOpenTimeline: () => void;
 }
 
 const inputCls =
-  'w-full bg-[#0b0d12] border border-[#262b39] focus:border-[#8b5cf6] rounded-md px-2 py-1 text-xs text-[#d7dae3] outline-none';
+  'w-full bg-[#0b0e15] border border-[#242b3d] focus:border-[#7c5cff] rounded-md px-2 py-1 text-xs text-[#e6e9f2] outline-none';
 
 const SectionBox: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
-  <section className="border border-[#1d212c] rounded-lg p-3 space-y-2.5 bg-[#12151c]">
-    <h3 className="text-[11px] font-semibold text-[#8b92a6] tracking-wide">{title}</h3>
+  <section className="border border-[#202636] rounded-lg p-3 space-y-2.5 bg-[#111520]">
+    <h3 className="text-[11px] font-semibold text-[#8e96aa] tracking-wide">{title}</h3>
     {children}
   </section>
 );
 
 const FormRow: React.FC<{ label: string; children: React.ReactNode }> = ({ label, children }) => (
-  <div className="grid grid-cols-[100px_1fr] items-center gap-2">
+  <div className="grid grid-cols-[84px_1fr] items-center gap-2">
     <label className="text-[11px] text-[#9aa3b8] truncate">{label}</label>
     <div className="min-w-0">{children}</div>
   </div>
@@ -110,11 +131,14 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   page,
   onPageChange,
   onOpenPlugins,
+  onOpenTheme,
+  onOpenTimeline,
 }) => {
-  const [newBlockType, setNewBlockType] = useState<string>('dispatch');
+  const [newBlockType, setNewBlockType] = useState<string>('mutate_state');
   const [showStateModal, setShowStateModal] = useState(false);
   const [urlDraft, setUrlDraft] = useState('');
   const imageInputRef = useRef<HTMLInputElement>(null);
+  const themeSwatches = useMemo(() => getThemeSwatches(doc.project.theme), [doc.project.theme]);
 
   const selectedElements = doc.activeScreen.elements.filter((e) => doc.selection.includes(e.id));
   const el: Element | null = selectedElements.length === 1 ? selectedElements[0] : null;
@@ -171,8 +195,18 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
     } else if (['toggle', 'show', 'hide', 'setText'].includes(newBlockType)) {
       const target = doc.activeScreen.elements.find((e) => e.id !== element.id);
       params.targetEl = target?.id ?? '';
-    } else if (newBlockType === 'set_state' && doc.project.sharedState.length > 0) {
+    } else if (newBlockType === 'validate_input') {
+      const tf =
+        doc.activeScreen.elements.find((e) => e.type === 'textfield') ??
+        doc.activeScreen.elements.find((e) => e.id !== element.id);
+      params.targetEl = tf?.id ?? '';
+    } else if (
+      (newBlockType === 'set_state' || newBlockType === 'mutate_state') &&
+      doc.project.sharedState.length > 0
+    ) {
       params.name = doc.project.sharedState[0].name;
+    } else if (newBlockType === 'http_get' && doc.project.sharedState.length > 0) {
+      params.targetState = doc.project.sharedState[0].name;
     }
     doc.addBlock(element.id, createBlock(newBlockType, { kind: 'prefab', params }));
   };
@@ -242,10 +276,45 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
               type="checkbox"
               checked={Boolean(s.scrollable)}
               onChange={(e) => doc.setScreenField(s.id, 'scrollable', e.target.checked)}
-              className="accent-[#8b5cf6]"
+              className="accent-[#7c5cff]"
             />
             <span>Vertikal scrollbar (verticalScroll)</span>
           </label>
+        </FormRow>
+        <FormRow label="Übergang">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <select
+              value={s.transition?.type ?? 'slideHorizontal'}
+              onChange={(e) =>
+                doc.setScreenTransition(s.id, {
+                  ...(s.transition ?? createDefaultScreenTransition()),
+                  type: e.target.value as ScreenTransitionType,
+                })
+              }
+              className={`${inputCls} flex-1 min-w-0`}
+            >
+              {SCREEN_TRANSITIONS.map((tr) => (
+                <option key={tr.id} value={tr.id}>
+                  {tr.label}
+                </option>
+              ))}
+            </select>
+            <input
+              type="number"
+              min={80}
+              max={1500}
+              step={20}
+              value={s.transition?.durationMs ?? 300}
+              onChange={(e) =>
+                doc.setScreenTransition(s.id, {
+                  ...(s.transition ?? createDefaultScreenTransition()),
+                  durationMs: Math.max(80, Math.min(1500, Number(e.target.value) || 300)),
+                })
+              }
+              title="Übergangsdauer in ms"
+              className={`${inputCls} w-[54px] shrink-0 font-mono tabular-nums`}
+            />
+          </div>
         </FormRow>
       </SectionBox>
     );
@@ -366,11 +435,25 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
             ))}
           </select>
         </FormRow>
+        <FormRow label="Theme">
+          <button
+            type="button"
+            onClick={onOpenTheme}
+            className="w-full flex items-center gap-1.5 py-1.5 px-2.5 bg-[#171c28] border border-[#262e42] hover:border-[#7c5cff] rounded-md text-xs text-[#e6e9f2] text-left transition-colors"
+          >
+            <Palette className="w-3.5 h-3.5 text-[#b5a3ff] shrink-0" />
+            <span className="truncate">Theme-Studio öffnen …</span>
+            <span
+              className="ml-auto w-3.5 h-3.5 rounded-sm border border-white/20 shrink-0"
+              style={{ backgroundColor: p.theme.primary }}
+            />
+          </button>
+        </FormRow>
         <FormRow label="States">
           <button
             type="button"
             onClick={() => setShowStateModal(true)}
-            className="w-full py-1.5 px-2.5 bg-[#1c2030] border border-[#2a3042] hover:border-[#8b5cf6] rounded-md text-xs text-[#d7dae3] text-left transition-colors"
+            className="w-full py-1.5 px-2.5 bg-[#171c28] border border-[#262e42] hover:border-[#7c5cff] rounded-md text-xs text-[#e6e9f2] text-left transition-colors"
           >
             Gemeinsame States … ({p.sharedState.length})
           </button>
@@ -379,9 +462,9 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
           <button
             type="button"
             onClick={onOpenPlugins}
-            className="w-full flex items-center gap-1.5 py-1.5 px-2.5 bg-[#1c2030] border border-[#2a3042] hover:border-[#8b5cf6] rounded-md text-xs text-[#d7dae3] text-left transition-colors"
+            className="w-full flex items-center gap-1.5 py-1.5 px-2.5 bg-[#171c28] border border-[#262e42] hover:border-[#7c5cff] rounded-md text-xs text-[#e6e9f2] text-left transition-colors"
           >
-            <Package className="w-3.5 h-3.5 text-[#c4b5fd] shrink-0" />
+            <Package className="w-3.5 h-3.5 text-[#b5a3ff] shrink-0" />
             <span className="truncate">
               Plugins & Gradle … ({p.plugins.enabled.length})
             </span>
@@ -519,22 +602,36 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
         </select>
       );
     }
-    // Colors (bg / fg)
-    const hex = String(val ?? '#6750A4');
+    // Colors (bg / fg) with 1-click Theme Swatches
+    const hex = String(val ?? '#4F46E5');
     return (
-      <div className="flex items-center gap-2">
-        <input
-          type="color"
-          value={/^#[0-9a-fA-F]{6}$/.test(hex) ? hex : '#6750A4'}
-          onChange={(e) => doc.setProp(element.id, key, e.target.value.toUpperCase())}
-          className="w-7 h-7 rounded bg-transparent border border-[#262b39] cursor-pointer shrink-0"
-        />
-        <input
-          type="text"
-          value={hex}
-          onChange={(e) => doc.setProp(element.id, key, e.target.value)}
-          className={`${inputCls} font-mono`}
-        />
+      <div className="space-y-1.5">
+        <div className="flex items-center gap-2">
+          <input
+            type="color"
+            value={/^#[0-9a-fA-F]{6}$/.test(hex) ? hex : '#4F46E5'}
+            onChange={(e) => doc.setProp(element.id, key, e.target.value.toUpperCase())}
+            className="w-7 h-7 rounded bg-transparent border border-[#242b3d] cursor-pointer shrink-0"
+          />
+          <input
+            type="text"
+            value={hex}
+            onChange={(e) => doc.setProp(element.id, key, e.target.value)}
+            className={`${inputCls} font-mono`}
+          />
+        </div>
+        <div className="flex items-center gap-1 flex-wrap">
+          {themeSwatches.map((sw) => (
+            <button
+              key={sw.label}
+              type="button"
+              title={`Theme: ${sw.label} (${sw.color})`}
+              onClick={() => doc.setProp(element.id, key, sw.color.toUpperCase())}
+              className="w-4 h-4 rounded-sm border border-white/20 hover:scale-110 transition-transform"
+              style={{ backgroundColor: sw.color }}
+            />
+          ))}
+        </div>
       </div>
     );
   };
@@ -639,9 +736,140 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
               </datalist>
             </div>
           </FormRow>
-          <div className="text-[10px] text-[#717990] leading-snug">
-            Wird live in der Vorschau ausgewertet und als <code className="font-mono text-[#c4b5fd]">if (...)</code> in Compose exportiert. Textfelder unterstützen <code className="font-mono text-[#c4b5fd]">{'${appState.name}'}</code>.
+          <div className="text-[10px] text-[#7c8499] leading-snug">
+            Wird live in der Vorschau ausgewertet und als <code className="font-mono text-[#b5a3ff]">if (...)</code> in Compose exportiert. Textfelder unterstützen <code className="font-mono text-[#b5a3ff]">{'${appState.name}'}</code>.
           </div>
+        </SectionBox>
+
+        <SectionBox title="Effekte & Verlauf">
+          <FormRow label="Verlauf bis">
+            <div className="flex items-center gap-1.5">
+              <input
+                type="color"
+                value={
+                  element.props.bgEnd && /^#[0-9a-fA-F]{6}$/.test(element.props.bgEnd)
+                    ? element.props.bgEnd
+                    : doc.project.theme.secondary
+                }
+                onChange={(e) => doc.setProp(element.id, 'bgEnd', e.target.value.toUpperCase())}
+                className="w-6 h-6 rounded bg-transparent border border-[#242b3d] cursor-pointer shrink-0"
+              />
+              <input
+                type="text"
+                value={element.props.bgEnd ?? ''}
+                placeholder="Kein Verlauf"
+                onChange={(e) => doc.setProp(element.id, 'bgEnd', e.target.value)}
+                className={`${inputCls} font-mono`}
+              />
+              {element.props.bgEnd && (
+                <button
+                  type="button"
+                  title="Verlauf entfernen"
+                  onClick={() => doc.setProp(element.id, 'bgEnd', '')}
+                  className="p-1 text-[#8e96aa] hover:text-white"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              )}
+            </div>
+          </FormRow>
+          {element.props.bgEnd && (
+            <FormRow label="Winkel (°)">
+              <div className="flex items-center gap-2">
+                <input
+                  type="range"
+                  min={0}
+                  max={360}
+                  step={15}
+                  value={Number(element.props.gradientAngle ?? 135)}
+                  onChange={(e) => doc.setProp(element.id, 'gradientAngle', Number(e.target.value))}
+                  className="flex-1 accent-[#7c5cff]"
+                />
+                <span className="text-[11px] font-mono tabular-nums text-[#8e96aa] w-8 text-right">
+                  {Number(element.props.gradientAngle ?? 135)}°
+                </span>
+              </div>
+            </FormRow>
+          )}
+          <FormRow label="Schatten (dp)">
+            <div className="flex items-center gap-2">
+              <input
+                type="range"
+                min={0}
+                max={24}
+                value={Number(element.props.elevation ?? 0)}
+                onChange={(e) => doc.setProp(element.id, 'elevation', Number(e.target.value))}
+                className="flex-1 accent-[#7c5cff]"
+              />
+              <span className="text-[11px] font-mono tabular-nums text-[#8e96aa] w-7 text-right">
+                {Number(element.props.elevation ?? 0)}
+              </span>
+            </div>
+          </FormRow>
+          <FormRow label="Rahmen">
+            <div className="flex items-center gap-1.5">
+              <input
+                type="number"
+                min={0}
+                max={8}
+                value={Number(element.props.borderWidth ?? 0)}
+                onChange={(e) =>
+                  doc.setProp(
+                    element.id,
+                    'borderWidth',
+                    Math.max(0, Math.min(8, Number(e.target.value) || 0)),
+                  )
+                }
+                className={`${inputCls} w-14 font-mono tabular-nums`}
+              />
+              <input
+                type="color"
+                value={
+                  element.props.borderColor && /^#[0-9a-fA-F]{6}$/.test(element.props.borderColor)
+                    ? element.props.borderColor
+                    : doc.project.theme.outline
+                }
+                onChange={(e) => doc.setProp(element.id, 'borderColor', e.target.value.toUpperCase())}
+                className="w-6 h-6 rounded bg-transparent border border-[#242b3d] cursor-pointer shrink-0"
+              />
+              <input
+                type="text"
+                value={element.props.borderColor ?? doc.project.theme.outline}
+                onChange={(e) => doc.setProp(element.id, 'borderColor', e.target.value)}
+                className={`${inputCls} font-mono flex-1`}
+              />
+            </div>
+          </FormRow>
+          <FormRow label="Deckkraft">
+            <div className="flex items-center gap-2">
+              <input
+                type="range"
+                min={5}
+                max={100}
+                value={Number(element.props.opacity ?? 100)}
+                onChange={(e) => doc.setProp(element.id, 'opacity', Number(e.target.value))}
+                className="flex-1 accent-[#7c5cff]"
+              />
+              <span className="text-[11px] font-mono tabular-nums text-[#8e96aa] w-9 text-right">
+                {Number(element.props.opacity ?? 100)}%
+              </span>
+            </div>
+          </FormRow>
+          <FormRow label="Drehung">
+            <div className="flex items-center gap-2">
+              <input
+                type="range"
+                min={-180}
+                max={180}
+                value={Number(element.props.rotation ?? 0)}
+                onChange={(e) => doc.setProp(element.id, 'rotation', Number(e.target.value))}
+                className="flex-1 accent-[#7c5cff]"
+              />
+              <span className="text-[11px] font-mono tabular-nums text-[#8e96aa] w-9 text-right">
+                {Number(element.props.rotation ?? 0)}°
+              </span>
+            </div>
+          </FormRow>
         </SectionBox>
 
         {element.type === 'image' && (
@@ -1118,6 +1346,214 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                 </FormRow>
               </>
             )}
+            {block.type === 'mutate_state' && (
+              <>
+                <FormRow label="State">
+                  <input
+                    type="text"
+                    list="shared-state-names"
+                    value={block.params.name ?? ''}
+                    onChange={(e) =>
+                      doc.updateBlock(element.id, block.id, {
+                        params: { ...block.params, name: e.target.value },
+                      })
+                    }
+                    className={inputCls}
+                  />
+                </FormRow>
+                <FormRow label="Operation">
+                  <select
+                    value={block.params.op ?? 'increment'}
+                    onChange={(e) =>
+                      doc.updateBlock(element.id, block.id, {
+                        params: { ...block.params, op: e.target.value },
+                      })
+                    }
+                    className={inputCls}
+                  >
+                    <option value="increment">Erhöhen (+ Betrag)</option>
+                    <option value="decrement">Verringern (− Betrag)</option>
+                    <option value="toggle">Boolean umschalten (!)</option>
+                    <option value="clear">Leeren / Zurücksetzen (0 / "")</option>
+                  </select>
+                </FormRow>
+                {(block.params.op ?? 'increment') !== 'toggle' &&
+                  (block.params.op ?? 'increment') !== 'clear' && (
+                    <FormRow label="Betrag">
+                      <input
+                        type="text"
+                        value={block.params.amount ?? '1'}
+                        onChange={(e) =>
+                          doc.updateBlock(element.id, block.id, {
+                            params: { ...block.params, amount: e.target.value },
+                          })
+                        }
+                        className={`${inputCls} font-mono`}
+                      />
+                    </FormRow>
+                  )}
+              </>
+            )}
+            {block.type === 'show_dialog' && (
+              <>
+                <FormRow label="Titel">
+                  <input
+                    type="text"
+                    value={block.params.title ?? ''}
+                    onChange={(e) =>
+                      doc.updateBlock(element.id, block.id, {
+                        params: { ...block.params, title: e.target.value },
+                      })
+                    }
+                    className={inputCls}
+                  />
+                </FormRow>
+                <FormRow label="Nachricht">
+                  <input
+                    type="text"
+                    value={block.params.message ?? ''}
+                    onChange={(e) =>
+                      doc.updateBlock(element.id, block.id, {
+                        params: { ...block.params, message: e.target.value },
+                      })
+                    }
+                    className={inputCls}
+                  />
+                </FormRow>
+                <FormRow label="Bestätigen">
+                  <input
+                    type="text"
+                    value={block.params.confirmLabel ?? 'OK'}
+                    onChange={(e) =>
+                      doc.updateBlock(element.id, block.id, {
+                        params: { ...block.params, confirmLabel: e.target.value },
+                      })
+                    }
+                    className={inputCls}
+                  />
+                </FormRow>
+                <FormRow label="Abbrechen">
+                  <input
+                    type="text"
+                    value={block.params.cancelLabel ?? 'Abbrechen'}
+                    onChange={(e) =>
+                      doc.updateBlock(element.id, block.id, {
+                        params: { ...block.params, cancelLabel: e.target.value },
+                      })
+                    }
+                    className={inputCls}
+                  />
+                </FormRow>
+              </>
+            )}
+            {block.type === 'show_snackbar' && (
+              <FormRow label="Meldung">
+                <input
+                  type="text"
+                  value={block.params.message ?? ''}
+                  onChange={(e) =>
+                    doc.updateBlock(element.id, block.id, {
+                      params: { ...block.params, message: e.target.value },
+                    })
+                  }
+                  className={inputCls}
+                />
+              </FormRow>
+            )}
+            {block.type === 'validate_input' && (
+              <>
+                <FormRow label="Eingabefeld">
+                  <select
+                    value={block.params.targetEl ?? ''}
+                    onChange={(e) =>
+                      doc.updateBlock(element.id, block.id, {
+                        params: { ...block.params, targetEl: e.target.value },
+                      })
+                    }
+                    className={inputCls}
+                  >
+                    <option value="">Eingabefeld wählen …</option>
+                    {doc.activeScreen.elements
+                      .filter((t) => t.id !== element.id)
+                      .map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.name} ({t.type})
+                        </option>
+                      ))}
+                  </select>
+                </FormRow>
+                <FormRow label="Regel">
+                  <select
+                    value={block.params.rule ?? 'required'}
+                    onChange={(e) =>
+                      doc.updateBlock(element.id, block.id, {
+                        params: { ...block.params, rule: e.target.value },
+                      })
+                    }
+                    className={inputCls}
+                  >
+                    <option value="required">Pflichtfeld (nicht leer)</option>
+                    <option value="email">Gültige E-Mail-Adresse</option>
+                    <option value="min6">Mindestens 6 Zeichen</option>
+                    <option value="number">Gültige Zahl</option>
+                  </select>
+                </FormRow>
+                <FormRow label="Fehlertext">
+                  <input
+                    type="text"
+                    value={block.params.errorMessage ?? ''}
+                    onChange={(e) =>
+                      doc.updateBlock(element.id, block.id, {
+                        params: { ...block.params, errorMessage: e.target.value },
+                      })
+                    }
+                    className={inputCls}
+                  />
+                </FormRow>
+              </>
+            )}
+            {block.type === 'http_get' && (
+              <>
+                <FormRow label="API-URL">
+                  <input
+                    type="url"
+                    value={block.params.url ?? ''}
+                    placeholder="https://api.example.com/status"
+                    onChange={(e) =>
+                      doc.updateBlock(element.id, block.id, {
+                        params: { ...block.params, url: e.target.value },
+                      })
+                    }
+                    className={`${inputCls} font-mono`}
+                  />
+                </FormRow>
+                <FormRow label="Ziel-State">
+                  <input
+                    type="text"
+                    list="shared-state-names"
+                    value={block.params.targetState ?? ''}
+                    onChange={(e) =>
+                      doc.updateBlock(element.id, block.id, {
+                        params: { ...block.params, targetState: e.target.value },
+                      })
+                    }
+                    className={`${inputCls} font-mono`}
+                  />
+                </FormRow>
+                <FormRow label="Fallback">
+                  <input
+                    type="text"
+                    value={block.params.fallback ?? ''}
+                    onChange={(e) =>
+                      doc.updateBlock(element.id, block.id, {
+                        params: { ...block.params, fallback: e.target.value },
+                      })
+                    }
+                    className={inputCls}
+                  />
+                </FormRow>
+              </>
+            )}
             {(block.type === 'log' || block.type === 'toast') && (
               <FormRow label="Nachricht">
                 <input
@@ -1336,14 +1772,320 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
     );
   };
 
+  const renderElementMotion = (element: Element | null) => {
+    if (!element) {
+      return (
+        <>
+          {renderScreenBox()}
+          <SectionBox title="Screen-Animationen">
+            <p className="text-[11px] text-[#8e96aa] leading-relaxed">
+              Wähle ein Element für detaillierte Motion-Presets oder animiere den gesamten Screen
+              mit einem Klick gestaffelt.
+            </p>
+            <div className="space-y-1.5">
+              <button
+                type="button"
+                onClick={() => doc.staggerScreenAnimations(80, 'slideUp')}
+                className="w-full flex items-center justify-center gap-1.5 py-1.5 px-2.5 bg-[#7c5cff]/20 hover:bg-[#7c5cff]/30 border border-[#7c5cff]/45 rounded-md text-xs font-medium text-[#e0d8ff] transition-colors"
+              >
+                <Wand2 className="w-3.5 h-3.5" />
+                Alle Elemente gestaffelt einblenden
+              </button>
+              <button
+                type="button"
+                onClick={onOpenTimeline}
+                className="w-full flex items-center justify-center gap-1.5 py-1.5 px-2.5 bg-[#171c28] border border-[#262e42] hover:border-[#7c5cff] rounded-md text-xs text-[#e6e9f2] transition-colors"
+              >
+                <Film className="w-3.5 h-3.5 text-[#b5a3ff]" />
+                Timeline-Dock öffnen
+              </button>
+            </div>
+          </SectionBox>
+        </>
+      );
+    }
+
+    const motion = element.animations ?? createDefaultMotion();
+
+    return (
+      <>
+        <SectionBox title={`Einblenden · ${element.name}`}>
+          <div className="grid grid-cols-2 gap-1.5">
+            {ENTER_PRESETS.map((p) => {
+              const active = motion.enter.preset === p.id;
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  title={p.hint}
+                  onClick={() =>
+                    doc.updateElementMotion(element.id, (m) => {
+                      m.enter.preset = p.id as EnterPreset;
+                      return m;
+                    })
+                  }
+                  className={`px-2 py-1.5 rounded-md text-left text-[11px] font-medium border transition-colors truncate ${
+                    active
+                      ? 'bg-[#7c5cff]/25 border-[#7c5cff] text-white'
+                      : 'bg-[#0b0e15] border-[#202636] text-[#9aa3b8] hover:text-white hover:border-[#343e58]'
+                  }`}
+                >
+                  {p.label}
+                </button>
+              );
+            })}
+          </div>
+
+          {motion.enter.preset !== 'none' && (
+            <div className="space-y-2 pt-1.5 border-t border-[#1c2233]">
+              <FormRow label="Start (ms)">
+                <div className="flex items-center gap-2">
+                  <input
+                    type="range"
+                    min={0}
+                    max={2000}
+                    step={20}
+                    value={motion.enter.delayMs}
+                    onChange={(e) =>
+                      doc.updateElementMotion(element.id, (m) => {
+                        m.enter.delayMs = Number(e.target.value);
+                        return m;
+                      })
+                    }
+                    className="flex-1 accent-[#7c5cff]"
+                  />
+                  <span className="text-[11px] font-mono tabular-nums text-[#9aa3b8] w-13 text-right whitespace-nowrap shrink-0">
+                    {motion.enter.delayMs} ms
+                  </span>
+                </div>
+              </FormRow>
+              <FormRow label="Dauer (ms)">
+                <div className="flex items-center gap-2">
+                  <input
+                    type="range"
+                    min={100}
+                    max={1500}
+                    step={20}
+                    value={motion.enter.durationMs}
+                    onChange={(e) =>
+                      doc.updateElementMotion(element.id, (m) => {
+                        m.enter.durationMs = Number(e.target.value);
+                        return m;
+                      })
+                    }
+                    className="flex-1 accent-[#7c5cff]"
+                  />
+                  <span className="text-[11px] font-mono tabular-nums text-[#9aa3b8] w-13 text-right whitespace-nowrap shrink-0">
+                    {motion.enter.durationMs} ms
+                  </span>
+                </div>
+              </FormRow>
+              {['slideUp', 'slideDown', 'slideLeft', 'slideRight', 'bounce'].includes(
+                motion.enter.preset,
+              ) && (
+                <FormRow label="Distanz (dp)">
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="range"
+                      min={6}
+                      max={120}
+                      step={2}
+                      value={motion.enter.distanceDp}
+                      onChange={(e) =>
+                        doc.updateElementMotion(element.id, (m) => {
+                          m.enter.distanceDp = Number(e.target.value);
+                          return m;
+                        })
+                      }
+                      className="flex-1 accent-[#7c5cff]"
+                    />
+                    <span className="text-[11px] font-mono tabular-nums text-[#9aa3b8] w-12 text-right whitespace-nowrap shrink-0">
+                      {motion.enter.distanceDp} dp
+                    </span>
+                  </div>
+                </FormRow>
+              )}
+
+              {/* Visual Easing Curves */}
+              <div className="space-y-1.5 pt-1">
+                <div className="text-[11px] text-[#9aa3b8]">Easing-Kurve</div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {EASING_OPTIONS.map((opt) => {
+                    const active = motion.enter.easing === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() =>
+                          doc.updateElementMotion(element.id, (m) => {
+                            m.enter.easing = opt.id as EasingKind;
+                            return m;
+                          })
+                        }
+                        className={`p-1.5 rounded-md border flex flex-col items-center gap-1 transition-colors ${
+                          active
+                            ? 'bg-[#7c5cff]/25 border-[#7c5cff] text-white'
+                            : 'bg-[#0b0e15] border-[#202636] text-[#8e96aa] hover:text-white'
+                        }`}
+                      >
+                        <svg width="28" height="24" viewBox="0 0 28 24" fill="none">
+                          <path
+                            d={opt.svgPath}
+                            stroke={active ? '#c4b5fd' : '#7c8499'}
+                            strokeWidth="1.8"
+                            strokeLinecap="round"
+                            fill="none"
+                          />
+                        </svg>
+                        <span className="text-[9px] leading-none truncate max-w-full">
+                          {opt.label}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
+        </SectionBox>
+
+        <SectionBox title="Tap / Klick-Feedback">
+          <div className="grid grid-cols-2 gap-1.5">
+            {TAP_PRESETS.map((p) => {
+              const active = motion.tap.preset === p.id;
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  title={p.hint}
+                  onClick={() =>
+                    doc.updateElementMotion(element.id, (m) => {
+                      m.tap.preset = p.id as TapPreset;
+                      return m;
+                    })
+                  }
+                  className={`px-2 py-1.5 rounded-md text-left text-[11px] font-medium border transition-colors truncate ${
+                    active
+                      ? 'bg-[#7c5cff]/25 border-[#7c5cff] text-white'
+                      : 'bg-[#0b0e15] border-[#202636] text-[#9aa3b8] hover:text-white'
+                  }`}
+                >
+                  {p.label}
+                </button>
+              );
+            })}
+          </div>
+          {motion.tap.preset !== 'none' && (
+            <FormRow label="Dauer (ms)">
+              <input
+                type="number"
+                min={60}
+                max={600}
+                step={20}
+                value={motion.tap.durationMs}
+                onChange={(e) =>
+                  doc.updateElementMotion(element.id, (m) => {
+                    m.tap.durationMs = Math.max(60, Math.min(600, Number(e.target.value) || 140));
+                    return m;
+                  })
+                }
+                className={`${inputCls} font-mono tabular-nums`}
+              />
+            </FormRow>
+          )}
+        </SectionBox>
+
+        <SectionBox title="Dauer-Loop">
+          <div className="grid grid-cols-2 gap-1.5">
+            {LOOP_PRESETS.map((p) => {
+              const active = motion.loop.preset === p.id;
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  title={p.hint}
+                  onClick={() =>
+                    doc.updateElementMotion(element.id, (m) => {
+                      m.loop.preset = p.id as LoopPreset;
+                      return m;
+                    })
+                  }
+                  className={`px-2 py-1.5 rounded-md text-left text-[11px] font-medium border transition-colors truncate ${
+                    active
+                      ? 'bg-[#7c5cff]/25 border-[#7c5cff] text-white'
+                      : 'bg-[#0b0e15] border-[#202636] text-[#9aa3b8] hover:text-white'
+                  }`}
+                >
+                  {p.label}
+                </button>
+              );
+            })}
+          </div>
+          {motion.loop.preset !== 'none' && (
+            <div className="space-y-2 pt-1">
+              <FormRow label="Zyklus (ms)">
+                <input
+                  type="number"
+                  min={400}
+                  max={6000}
+                  step={100}
+                  value={motion.loop.durationMs}
+                  onChange={(e) =>
+                    doc.updateElementMotion(element.id, (m) => {
+                      m.loop.durationMs = Math.max(400, Math.min(6000, Number(e.target.value) || 1800));
+                      return m;
+                    })
+                  }
+                  className={`${inputCls} font-mono tabular-nums`}
+                />
+              </FormRow>
+              {motion.loop.preset !== 'spin' && (
+                <FormRow label="Stärke">
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="range"
+                      min={2}
+                      max={24}
+                      value={motion.loop.amplitude}
+                      onChange={(e) =>
+                        doc.updateElementMotion(element.id, (m) => {
+                          m.loop.amplitude = Number(e.target.value);
+                          return m;
+                        })
+                      }
+                      className="flex-1 accent-[#7c5cff]"
+                    />
+                    <span className="text-[11px] font-mono tabular-nums text-[#9aa3b8] w-7 text-right">
+                      {motion.loop.amplitude}
+                    </span>
+                  </div>
+                </FormRow>
+              )}
+            </div>
+          )}
+        </SectionBox>
+
+        <button
+          type="button"
+          onClick={onOpenTimeline}
+          className="w-full flex items-center justify-center gap-1.5 py-2 px-3 bg-[#171c28] border border-[#262e42] hover:border-[#7c5cff] rounded-lg text-xs font-medium text-[#e6e9f2] transition-colors"
+        >
+          <Sparkles className="w-3.5 h-3.5 text-[#b5a3ff]" />
+          Timeline-Dock für Timing öffnen
+        </button>
+      </>
+    );
+  };
+
   return (
     <>
-      <aside className="w-[310px] shrink-0 bg-[#12151c] border-l border-[#1d212c] flex flex-col h-full">
+      <aside className="w-[316px] shrink-0 bg-[#111520] border-l border-[#202636] flex flex-col h-full">
         {/* Tabs */}
-        <div className="flex border-b border-[#1d212c] bg-[#0f1219] p-1 gap-1 select-none">
+        <div className="grid grid-cols-4 border-b border-[#202636] bg-[#0f1219] p-1 gap-1 select-none">
           {(
             [
-              ['props', 'Eigenschaften'],
+              ['props', 'Style'],
+              ['motion', 'Motion'],
               ['logic', 'Logik'],
               ['project', 'Projekt'],
             ] as const
@@ -1352,10 +2094,10 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
               key={key}
               type="button"
               onClick={() => onPageChange(key)}
-              className={`flex-1 py-1.5 px-2 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
+              className={`py-1.5 px-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
                 page === key
-                  ? 'bg-[#8b5cf6]/20 text-white'
-                  : 'text-[#8b92a6] hover:text-white hover:bg-[#1c2030]'
+                  ? 'bg-[#7c5cff]/22 text-white'
+                  : 'text-[#8e96aa] hover:text-white hover:bg-[#171c28]'
               }`}
             >
               {label}
@@ -1370,6 +2112,8 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
               {renderProjectBox()}
               {renderScreenBox()}
             </>
+          ) : page === 'motion' ? (
+            renderElementMotion(el)
           ) : page === 'logic' ? (
             el ? (
               renderElementLogic(el)
@@ -1398,7 +2142,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                         type="button"
                         title={title}
                         onClick={() => doc.alignSelected(kind)}
-                        className="flex items-center justify-center py-1.5 bg-[#1c2030] border border-[#2a3042] hover:border-[#8b5cf6] rounded-md text-[#d7dae3]"
+                        className="flex items-center justify-center py-1.5 bg-[#171c28] border border-[#262e42] hover:border-[#7c5cff] rounded-md text-[#e6e9f2]"
                       >
                         <Icon className="w-3.5 h-3.5" />
                       </button>
@@ -1407,8 +2151,8 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                 </SectionBox>
               )}
               {renderScreenBox()}
-              <div className="bg-[#151a25] border border-dashed border-[#30374a] rounded-lg p-3 text-[11px] text-[#8b92a6] leading-relaxed">
-                Wähle ein Element auf dem Canvas oder unter „Ebenen“ aus, um Eigenschaften, Sichtbarkeits-Bedingungen und Lego-Bausteine zu bearbeiten.
+              <div className="bg-[#0e121b] border border-dashed border-[#2a3146] rounded-lg p-3 text-[11px] text-[#8e96aa] leading-relaxed">
+                Wähle ein Element auf dem Canvas oder unter „Ebenen“ aus, um Style, Effekte, Motion-Presets und Lego-Bausteine zu bearbeiten.
               </div>
             </>
           )}
@@ -1427,8 +2171,8 @@ const SharedStatesModal: React.FC<{ doc: DocumentController; onClose: () => void
   onClose,
 }) => {
   const [rows, setRows] = useState<
-    Array<{ id?: string; name: string; type: StateVarType; initial: string }>
-  >(() => doc.project.sharedState.map((s) => ({ ...s })));
+    Array<{ id?: string; name: string; type: StateVarType; initial: string; persisted?: boolean }>
+  >(() => doc.project.sharedState.map((s) => ({ ...s, persisted: Boolean(s.persisted) })));
 
   const handleSave = () => {
     doc.replaceSharedStates(rows);
@@ -1436,104 +2180,134 @@ const SharedStatesModal: React.FC<{ doc: DocumentController; onClose: () => void
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
-      <div className="bg-[#12151c] border border-[#2a3042] rounded-xl w-full max-w-xl shadow-2xl overflow-hidden flex flex-col">
-        <div className="flex items-center justify-between px-4 py-3 bg-[#0f1219] border-b border-[#1d212c]">
+    <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
+      <div className="bg-[#111520] border border-[#262e42] rounded-xl w-full max-w-2xl shadow-2xl overflow-hidden flex flex-col">
+        <div className="flex items-center justify-between px-4 py-3 bg-[#0f1219] border-b border-[#202636]">
           <h2 className="text-sm font-semibold text-white">Gemeinsame Compose-States</h2>
-          <button type="button" onClick={onClose} className="text-[#8b92a6] hover:text-white">
+          <button type="button" onClick={onClose} className="text-[#8e96aa] hover:text-white">
             <X className="w-4 h-4" />
           </button>
         </div>
 
         <div className="p-4 space-y-3">
-          <p className="text-xs text-[#8b92a6] leading-relaxed">
-            Diese States werden zentral in <code className="font-mono text-[#c4b5fd]">AppState.kt</code> gehoistet, von <code className="font-mono text-[#c4b5fd]">GeneratedApp</code> an alle Screens übergeben und bleiben beim Screen-Wechsel erhalten. Zugriff per <code className="font-mono text-[#c4b5fd]">appState.&lt;name&gt;</code>; Startwert als Kotlin-Ausdruck (z. B. <code className="font-mono text-[#c4b5fd]">"Hallo"</code>, <code className="font-mono text-[#c4b5fd]">false</code>, <code className="font-mono text-[#c4b5fd]">0</code>).
+          <p className="text-xs text-[#8e96aa] leading-relaxed">
+            Diese States werden zentral in <code className="font-mono text-[#b5a3ff]">AppState.kt</code> gehoistet und an alle Screens übergeben. Mit <strong className="text-[#e6e9f2]">Speichern</strong> (Persistent) werden Änderungen automatisch per <code className="font-mono text-[#b5a3ff]">SharedPreferences</code> (Android) bzw. <code className="font-mono text-[#b5a3ff]">localStorage</code> (Vorschau) dauerhaft gesichert.
           </p>
 
-          <div className="space-y-2 max-h-64 overflow-y-auto">
+          <div className="space-y-2 max-h-72 overflow-y-auto">
             {rows.length === 0 ? (
-              <div className="text-xs text-[#717990] py-4 text-center border border-dashed border-[#262b39] rounded-lg">
+              <div className="text-xs text-[#7c8499] py-4 text-center border border-dashed border-[#262e42] rounded-lg">
                 Noch keine gemeinsamen States angelegt.
               </div>
             ) : (
-              rows.map((row, idx) => (
-                <div key={idx} className="grid grid-cols-[1fr_110px_1fr_32px] gap-2 items-center">
-                  <input
-                    type="text"
-                    value={row.name}
-                    placeholder="name"
-                    onChange={(e) =>
-                      setRows((r) =>
-                        r.map((item, i) => (i === idx ? { ...item, name: e.target.value } : item)),
-                      )
-                    }
-                    className={`${inputCls} font-mono`}
-                  />
-                  <select
-                    value={row.type}
-                    onChange={(e) =>
-                      setRows((r) =>
-                        r.map((item, i) =>
-                          i === idx ? { ...item, type: e.target.value as StateVarType } : item,
-                        ),
-                      )
-                    }
-                    className={inputCls}
-                  >
-                    <option value="String">String</option>
-                    <option value="Boolean">Boolean</option>
-                    <option value="Int">Int</option>
-                    <option value="Float">Float</option>
-                  </select>
-                  <input
-                    type="text"
-                    value={row.initial}
-                    placeholder='""'
-                    onChange={(e) =>
-                      setRows((r) =>
-                        r.map((item, i) =>
-                          i === idx ? { ...item, initial: e.target.value } : item,
-                        ),
-                      )
-                    }
-                    className={`${inputCls} font-mono`}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setRows((r) => r.filter((_, i) => i !== idx))}
-                    className="p-1.5 text-[#8b92a6] hover:text-rose-400 rounded hover:bg-[#1c2030] flex items-center justify-center"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
+              <>
+                <div className="grid grid-cols-[1fr_100px_1fr_82px_30px] gap-2 px-0.5 text-[10px] font-medium text-[#7c8499]">
+                  <span>Name</span>
+                  <span>Typ</span>
+                  <span>Startwert</span>
+                  <span className="text-center">Persistent</span>
+                  <span />
                 </div>
-              ))
+                {rows.map((row, idx) => (
+                  <div
+                    key={idx}
+                    className="grid grid-cols-[1fr_100px_1fr_82px_30px] gap-2 items-center"
+                  >
+                    <input
+                      type="text"
+                      value={row.name}
+                      placeholder="name"
+                      onChange={(e) =>
+                        setRows((r) =>
+                          r.map((item, i) => (i === idx ? { ...item, name: e.target.value } : item)),
+                        )
+                      }
+                      className={`${inputCls} font-mono`}
+                    />
+                    <select
+                      value={row.type}
+                      onChange={(e) =>
+                        setRows((r) =>
+                          r.map((item, i) =>
+                            i === idx ? { ...item, type: e.target.value as StateVarType } : item,
+                          ),
+                        )
+                      }
+                      className={inputCls}
+                    >
+                      <option value="String">String</option>
+                      <option value="Boolean">Boolean</option>
+                      <option value="Int">Int</option>
+                      <option value="Float">Float</option>
+                    </select>
+                    <input
+                      type="text"
+                      value={row.initial}
+                      placeholder='""'
+                      onChange={(e) =>
+                        setRows((r) =>
+                          r.map((item, i) =>
+                            i === idx ? { ...item, initial: e.target.value } : item,
+                          ),
+                        )
+                      }
+                      className={`${inputCls} font-mono`}
+                    />
+                    <label className="flex items-center justify-center gap-1 text-[11px] text-[#c3c8d6] cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(row.persisted)}
+                        onChange={(e) =>
+                          setRows((r) =>
+                            r.map((item, i) =>
+                              i === idx ? { ...item, persisted: e.target.checked } : item,
+                            ),
+                          )
+                        }
+                        className="accent-[#7c5cff]"
+                      />
+                      <span>Save</span>
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setRows((r) => r.filter((_, i) => i !== idx))}
+                      className="p-1.5 text-[#8e96aa] hover:text-rose-400 rounded hover:bg-[#1a2030] flex items-center justify-center"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </>
             )}
           </div>
 
           <button
             type="button"
             onClick={() =>
-              setRows((r) => [...r, { name: `state${r.length + 1}`, type: 'String', initial: '""' }])
+              setRows((r) => [
+                ...r,
+                { name: `state${r.length + 1}`, type: 'String', initial: '""', persisted: false },
+              ])
             }
-            className="flex items-center gap-1.5 px-3 py-1.5 bg-[#1c2030] border border-[#2a3042] hover:border-[#8b5cf6] rounded-md text-xs text-[#d7dae3]"
+            className="flex items-center gap-1.5 px-3 py-1.5 bg-[#171c28] border border-[#262e42] hover:border-[#7c5cff] rounded-md text-xs text-[#e6e9f2]"
           >
             <Plus className="w-3.5 h-3.5" />
             State hinzufügen
           </button>
         </div>
 
-        <div className="flex justify-end gap-2 px-4 py-3 bg-[#0f1219] border-t border-[#1d212c]">
+        <div className="flex justify-end gap-2 px-4 py-3 bg-[#0f1219] border-t border-[#202636]">
           <button
             type="button"
             onClick={onClose}
-            className="px-3.5 py-1.5 bg-[#1c2030] border border-[#2a3042] hover:border-[#8b5cf6] rounded-md text-xs text-[#d7dae3]"
+            className="px-3.5 py-1.5 bg-[#171c28] border border-[#262e42] hover:border-[#7c5cff] rounded-md text-xs text-[#e6e9f2]"
           >
             Abbrechen
           </button>
           <button
             type="button"
             onClick={handleSave}
-            className="px-4 py-1.5 bg-[#7c3aed] hover:bg-[#8b5cf6] rounded-md text-xs font-semibold text-white"
+            className="px-4 py-1.5 bg-[#7c5cff] hover:bg-[#8d70ff] rounded-md text-xs font-semibold text-white"
           >
             Speichern
           </button>

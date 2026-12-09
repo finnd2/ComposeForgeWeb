@@ -32,10 +32,19 @@ import {
   saveMediaDataUrl,
 } from '../core/mediaStore';
 import {
+  computeStaggeredDelays,
+  createDefaultMotion,
+  createDefaultScreenTransition,
+  type ElementMotion,
+  type ScreenTransition,
+} from '../core/motion';
+import {
   getEnabledPluginWidgets,
   type PluginManifest,
 } from '../core/plugins';
 import { WIDGET_MAP, getWidgetDef, routeOf } from '../core/registry';
+import { SCREEN_SNIPPETS } from '../core/templates';
+import { applyThemeToProject, type AppTheme } from '../core/theme';
 
 const STORAGE_KEY = 'composeforge_web_project_v1';
 const MAX_HISTORY = 80;
@@ -224,10 +233,11 @@ export function useDocument() {
         p.screens.push({
           id: newId,
           name: name || `Screen ${p.screens.length + 1}`,
-          bg: '#FFFBFE',
+          bg: p.theme?.background || '#F8FAFC',
           elements: [],
           statusBarsPadding: null,
           scrollable: false,
+          transition: createDefaultScreenTransition(),
         });
       });
       setActiveScreenId(newId);
@@ -355,6 +365,7 @@ export function useDocument() {
           props: { ...BASE_PROPS, ...extraProps },
           scaleMode: 'inherit',
           blocks: [],
+          animations: createDefaultMotion(),
         };
         ensureElementBlocks(p, el);
         screen.elements.push(el);
@@ -833,7 +844,15 @@ export function useDocument() {
 
   // Shared States
   const replaceSharedStates = useCallback(
-    (states: Array<{ id?: string; name: string; type: StateVarType; initial: string }>) => {
+    (
+      states: Array<{
+        id?: string;
+        name: string;
+        type: StateVarType;
+        initial: string;
+        persisted?: boolean;
+      }>,
+    ) => {
       mutate((p) => {
         p.sharedState = states.map(
           (s): StateVar => ({
@@ -841,11 +860,173 @@ export function useDocument() {
             name: s.name.trim() || 'state',
             type: s.type,
             initial: s.initial,
+            persisted: Boolean(s.persisted),
           }),
         );
       });
     },
     [mutate],
+  );
+
+  // Theme Studio
+  const updateTheme = useCallback(
+    (patch: Partial<AppTheme>) => {
+      mutate((p) => {
+        p.theme = { ...p.theme, ...patch, presetId: patch.presetId ?? 'custom' };
+      });
+    },
+    [mutate],
+  );
+
+  const applyTheme = useCallback(
+    (theme: AppTheme, remapElements = true) => {
+      mutate((p) => {
+        if (remapElements) {
+          applyThemeToProject(p, theme);
+        } else {
+          p.theme = { ...theme };
+        }
+      });
+      notify(remapElements ? 'Theme auf alle Screens angewendet' : 'Theme-Tokens aktualisiert');
+    },
+    [mutate, notify],
+  );
+
+  // Motion & Animation Editor
+  const updateElementMotion = useCallback(
+    (
+      elementId: string,
+      updater: (motion: ElementMotion) => ElementMotion,
+      recordUndo = true,
+    ) => {
+      mutate((p) => {
+        const el = findElement(p, elementId);
+        if (!el) return;
+        const cur = el.animations ?? createDefaultMotion();
+        el.animations = updater(JSON.parse(JSON.stringify(cur)) as ElementMotion);
+      }, recordUndo);
+    },
+    [mutate],
+  );
+
+  const updateElementMotionLive = useCallback(
+    (elementId: string, updater: (motion: ElementMotion) => ElementMotion) => {
+      setProjectState((prev) => ({
+        ...prev,
+        screens: prev.screens.map((s) =>
+          s.id !== activeScreenIdRef.current
+            ? s
+            : {
+                ...s,
+                elements: s.elements.map((el) => {
+                  if (el.id !== elementId) return el;
+                  const cur = el.animations ?? createDefaultMotion();
+                  return {
+                    ...el,
+                    animations: updater(JSON.parse(JSON.stringify(cur)) as ElementMotion),
+                  };
+                }),
+              },
+        ),
+      }));
+    },
+    [],
+  );
+
+  const staggerScreenAnimations = useCallback(
+    (stepMs = 80, ensurePreset: ElementMotion['enter']['preset'] | null = null) => {
+      mutate((p) => {
+        const screen = findScreen(p, activeScreenIdRef.current) ?? p.screens[0];
+        const targets = ensurePreset
+          ? screen.elements
+          : screen.elements.filter((e) => (e.animations?.enter.preset ?? 'none') !== 'none');
+        const list = targets.length > 0 ? targets : screen.elements;
+        const plan = computeStaggeredDelays(list, stepMs, 0);
+        const byId = new Map(plan.map((item) => [item.id, item.delayMs]));
+        for (const el of screen.elements) {
+          const d = byId.get(el.id);
+          if (d === undefined) continue;
+          const cur = el.animations ?? createDefaultMotion();
+          if (cur.enter.preset === 'none') {
+            cur.enter.preset = ensurePreset ?? 'slideUp';
+          }
+          cur.enter.delayMs = d;
+          el.animations = cur;
+        }
+      });
+      notify(`Elemente gestaffelt animiert (+${stepMs} ms)`);
+    },
+    [mutate, notify],
+  );
+
+  const setScreenTransition = useCallback(
+    (screenId: string, transition: ScreenTransition) => {
+      mutate((p) => {
+        const s = findScreen(p, screenId);
+        if (s) s.transition = { ...transition };
+      });
+    },
+    [mutate],
+  );
+
+  // Distribute multi-selection evenly
+  const distributeSelected = useCallback(
+    (axis: 'horizontal' | 'vertical') => {
+      const sel = new Set(selectionRef.current);
+      if (sel.size < 3) return;
+      mutate((p) => {
+        const screen = findScreen(p, activeScreenIdRef.current) ?? p.screens[0];
+        const els = screen.elements.filter((e) => sel.has(e.id));
+        if (els.length < 3) return;
+        if (axis === 'horizontal') {
+          els.sort((a, b) => a.x - b.x);
+          const minX = els[0].x;
+          const maxRight = els[els.length - 1].x + els[els.length - 1].w;
+          const totalW = els.reduce((acc, e) => acc + e.w, 0);
+          const gap = (maxRight - minX - totalW) / (els.length - 1);
+          let cursor = minX;
+          for (const el of els) {
+            el.x = Math.round(cursor);
+            cursor += el.w + gap;
+          }
+        } else {
+          els.sort((a, b) => a.y - b.y);
+          const minY = els[0].y;
+          const maxBottom = els[els.length - 1].y + els[els.length - 1].h;
+          const totalH = els.reduce((acc, e) => acc + e.h, 0);
+          const gap = (maxBottom - minY - totalH) / (els.length - 1);
+          let cursor = minY;
+          for (const el of els) {
+            el.y = Math.round(cursor);
+            cursor += el.h + gap;
+          }
+        }
+      });
+    },
+    [mutate],
+  );
+
+  // Screen Snippets & App Templates
+  const insertSnippet = useCallback(
+    (snippetId: string) => {
+      const snippet = SCREEN_SNIPPETS.find((s) => s.id === snippetId);
+      if (!snippet) return;
+      const insertedIds: string[] = [];
+      mutate((p) => {
+        const screen = findScreen(p, activeScreenIdRef.current) ?? p.screens[0];
+        const maxBottom = screen.elements.reduce((acc, e) => Math.max(acc, e.y + e.h), 24);
+        const startY = Math.min(Math.max(32, maxBottom + 16), Math.max(32, p.device.h - 140));
+        const created = snippet.createElements(p.theme, startY);
+        for (const el of created) {
+          ensureElementBlocks(p, el);
+          screen.elements.push(el);
+          insertedIds.push(el.id);
+        }
+      });
+      setSelection(insertedIds);
+      notify(`Baustein „${snippet.name}“ eingefügt`);
+    },
+    [mutate, notify],
   );
 
   // Project lifecycle
@@ -864,6 +1045,21 @@ export function useDocument() {
       if (message) notify(message);
     },
     [notify],
+  );
+
+  const loadTemplate = useCallback(
+    (next: Project, templateName: string) => {
+      pushUndo(projectRef.current);
+      ensureProjectBlocks(next);
+      setProjectState(next);
+      setActiveScreenId(
+        findScreen(next, next.startScreen) ? next.startScreen : next.screens[0].id,
+      );
+      setSelection([]);
+      setDirty(true);
+      notify(`Vorlage „${templateName}“ geladen`);
+    },
+    [notify, pushUndo],
   );
 
   const newProject = useCallback(() => {
@@ -933,6 +1129,7 @@ export function useDocument() {
     updateGeometryLive,
     reorderElement,
     alignSelected,
+    distributeSelected,
     setField,
     setProp,
     uploadMedia,
@@ -950,6 +1147,14 @@ export function useDocument() {
     updateConnection,
     removeConnection,
     replaceSharedStates,
+    updateTheme,
+    applyTheme,
+    updateElementMotion,
+    updateElementMotionLive,
+    staggerScreenAnimations,
+    setScreenTransition,
+    insertSnippet,
+    loadTemplate,
     undo,
     redo,
     newProject,

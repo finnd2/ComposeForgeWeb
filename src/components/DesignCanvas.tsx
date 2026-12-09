@@ -1,5 +1,19 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Copy, Flag, Pencil, Plus, Trash2 } from 'lucide-react';
+import {
+  AlignCenterHorizontal,
+  AlignCenterVertical,
+  AlignEndHorizontal,
+  AlignEndVertical,
+  AlignStartHorizontal,
+  AlignStartVertical,
+  ArrowUpToLine,
+  Copy,
+  Flag,
+  Pencil,
+  Plus,
+  Sparkles,
+  Trash2,
+} from 'lucide-react';
 import { hitTestArea, snapMove, snapToGrid, type Rect } from '../core/geometry';
 import {
   buildContainerMembership,
@@ -9,7 +23,9 @@ import {
   usesStatusBarsPadding,
   type Element,
 } from '../core/model';
+import { evaluateElementMotionAtTime, hasAnyAnimation } from '../core/motion';
 import { getEnabledPluginWidgets } from '../core/plugins';
+import { createInitialSharedStateMap } from '../core/previewRuntime';
 import { WIDGET_MAP, getWidgetDef } from '../core/registry';
 import type { DocumentController } from '../hooks/useDocument';
 import { WidgetRenderer } from './WidgetRenderer';
@@ -46,6 +62,8 @@ interface DesignCanvasProps {
   zoom: number;
   onZoomChange: (next: number) => void;
   fitTrigger: number;
+  motionTimeMs?: number | null;
+  onOpenMotion?: () => void;
 }
 
 export const DesignCanvas: React.FC<DesignCanvasProps> = ({
@@ -57,6 +75,8 @@ export const DesignCanvas: React.FC<DesignCanvasProps> = ({
   zoom,
   onZoomChange,
   fitTrigger,
+  motionTimeMs = null,
+  onOpenMotion,
 }) => {
   const viewportRef = useRef<HTMLDivElement>(null);
   const phoneRef = useRef<HTMLDivElement>(null);
@@ -410,10 +430,26 @@ export const DesignCanvas: React.FC<DesignCanvasProps> = ({
     setRenamingScreenId(null);
   };
 
+  const initialSharedState = useMemo(
+    () => createInitialSharedStateMap(doc.project.sharedState),
+    [doc.project.sharedState],
+  );
+
+  const selectedBounds = useMemo(() => {
+    if (doc.selection.length === 0 || tool !== 'select') return null;
+    const items = screen.elements.filter((el) => doc.selection.includes(el.id));
+    if (items.length === 0) return null;
+    const minX = Math.min(...items.map((el) => el.x));
+    const minY = Math.min(...items.map((el) => el.y));
+    const maxX = Math.max(...items.map((el) => el.x + el.w));
+    const maxY = Math.max(...items.map((el) => el.y + el.h));
+    return { minX, minY, maxX, maxY, items };
+  }, [doc.selection, screen.elements, tool]);
+
   return (
-    <div className="flex-1 flex flex-col min-w-0 min-h-0 bg-[#0d0f14] relative">
+    <div className="flex-1 flex flex-col min-w-0 min-h-0 bg-[#090b10] relative isolate">
       {/* Screen tabs bar */}
-      <div className="h-9 bg-[#0f1219] border-b border-[#1d212c] px-2 flex items-center gap-1 overflow-x-auto shrink-0 select-none">
+      <div className="h-9 bg-[#0f1219] border-b border-[#202636] px-2 flex items-center gap-1 overflow-x-auto shrink-0 select-none">
         {doc.project.screens.map((s) => {
           const active = s.id === screen.id;
           const isStart = s.id === doc.project.startScreen;
@@ -424,11 +460,11 @@ export const DesignCanvas: React.FC<DesignCanvasProps> = ({
               onDoubleClick={() => startRename(s.id, s.name)}
               className={`group flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-medium cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
                 active
-                  ? 'bg-[#8b5cf6]/20 text-white border border-[#8b5cf6]/40'
-                  : 'text-[#8b92a6] hover:text-white hover:bg-[#1c2030] border border-transparent'
+                  ? 'bg-[#7c5cff]/18 text-white border border-[#7c5cff]/40'
+                  : 'text-[#8e96aa] hover:text-white hover:bg-[#171c28] border border-transparent'
               }`}
             >
-              {isStart && <Flag className="w-3 h-3 text-[#c4b5fd]" />}
+              {isStart && <Flag className="w-3 h-3 text-[#b5a3ff]" />}
               {renamingScreenId === s.id ? (
                 <input
                   autoFocus
@@ -498,7 +534,13 @@ export const DesignCanvas: React.FC<DesignCanvasProps> = ({
           Screen
         </button>
 
-        <div className="ml-auto flex items-center gap-2 text-[11px] text-[#717990] font-mono tabular-nums pr-2 shrink-0">
+        <div className="ml-auto flex items-center gap-2 text-[11px] text-[#7c8499] font-mono tabular-nums pr-2 shrink-0">
+          {motionTimeMs !== null && (
+            <>
+              <span className="text-[#b5a3ff]">Motion {Math.round(motionTimeMs)} ms</span>
+              <span>·</span>
+            </>
+          )}
           {isScrollable && (
             <>
               <span className="text-[#7dd3fc]">Scrollbar</span>
@@ -507,7 +549,7 @@ export const DesignCanvas: React.FC<DesignCanvasProps> = ({
           )}
           {hasStatusBarsPadding && (
             <>
-              <span className="text-[#c4b5fd]">Statusleiste 24dp</span>
+              <span className="text-[#b5a3ff]">Statusleiste 24dp</span>
               <span>·</span>
             </>
           )}
@@ -526,7 +568,7 @@ export const DesignCanvas: React.FC<DesignCanvasProps> = ({
         onDragOver={handleDragOver}
         onDrop={handleDrop}
         onPointerDown={handleCanvasPointerDown}
-        className={`flex-1 overflow-auto relative flex items-start justify-center p-12 ${
+        className={`flex-1 overflow-auto relative flex items-start justify-center p-14 studio-canvas-bg ${
           tool === 'connect' ? 'cursor-crosshair' : 'cursor-default'
         }`}
       >
@@ -538,6 +580,126 @@ export const DesignCanvas: React.FC<DesignCanvasProps> = ({
             flexShrink: 0,
           }}
         >
+          {/* Floating Context Bar above current selection (crisp 1x scale) */}
+          {selectedBounds && motionTimeMs === null && (
+            <div
+              onPointerDown={(e) => e.stopPropagation()}
+              style={{
+                position: 'absolute',
+                left: `${Math.max(
+                  12,
+                  Math.min(
+                    device.w * zoom - 12,
+                    ((selectedBounds.minX + selectedBounds.maxX) / 2) * zoom,
+                  ),
+                )}px`,
+                top: `${Math.max(-42, selectedBounds.minY * zoom - 40)}px`,
+                transform: 'translateX(-50%)',
+                zIndex: 35,
+              }}
+              className="flex items-center gap-0.5 px-1.5 py-1 rounded-lg bg-[#111520]/95 backdrop-blur-md border border-[#2a3146] shadow-[0_10px_28px_rgba(0,0,0,0.55)] text-xs text-[#e6e9f2] whitespace-nowrap"
+            >
+              {selectedBounds.items.length === 1 ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => onOpenMotion?.()}
+                    title="Animation bearbeiten"
+                    className={`flex items-center gap-1 px-2 py-1 rounded text-[11px] font-medium transition-colors ${
+                      hasAnyAnimation(selectedBounds.items[0])
+                        ? 'bg-[#7c5cff]/25 text-[#d7ccff] hover:bg-[#7c5cff]/35'
+                        : 'text-[#9aa3b8] hover:text-white hover:bg-[#1a2030]'
+                    }`}
+                  >
+                    <Sparkles className="w-3 h-3" />
+                    Motion
+                  </button>
+                  <div className="w-px h-3.5 bg-[#242b3d] mx-0.5" />
+                  <button
+                    type="button"
+                    onClick={() => doc.reorderElement(selectedBounds.items[0].id, 'front')}
+                    title="Ganz nach vorne"
+                    className="p-1 rounded text-[#9aa3b8] hover:text-white hover:bg-[#1a2030] transition-colors"
+                  >
+                    <ArrowUpToLine className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => doc.duplicateSelected()}
+                    title="Duplizieren (Strg+D)"
+                    className="p-1 rounded text-[#9aa3b8] hover:text-white hover:bg-[#1a2030] transition-colors"
+                  >
+                    <Copy className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => doc.deleteSelected()}
+                    title="Löschen"
+                    className="p-1 rounded text-[#9aa3b8] hover:text-rose-400 hover:bg-rose-500/10 transition-colors"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </>
+              ) : (
+                <>
+                  <span className="px-1.5 text-[10px] font-mono tabular-nums text-[#8e96aa]">
+                    {selectedBounds.items.length}×
+                  </span>
+                  {(
+                    [
+                      ['left', 'Links ausrichten', AlignStartVertical],
+                      ['center', 'Horizontal zentrieren', AlignCenterVertical],
+                      ['right', 'Rechts ausrichten', AlignEndVertical],
+                      ['top', 'Oben ausrichten', AlignStartHorizontal],
+                      ['middle', 'Vertikal zentrieren', AlignCenterHorizontal],
+                      ['bottom', 'Unten ausrichten', AlignEndHorizontal],
+                    ] as const
+                  ).map(([kind, title, Icon]) => (
+                    <button
+                      key={kind}
+                      type="button"
+                      title={title}
+                      onClick={() => doc.alignSelected(kind)}
+                      className="p-1 rounded text-[#9aa3b8] hover:text-white hover:bg-[#1a2030] transition-colors"
+                    >
+                      <Icon className="w-3.5 h-3.5" />
+                    </button>
+                  ))}
+                  {selectedBounds.items.length >= 3 && (
+                    <>
+                      <div className="w-px h-3.5 bg-[#242b3d] mx-0.5" />
+                      <button
+                        type="button"
+                        title="Horizontal gleichmäßig verteilen"
+                        onClick={() => doc.distributeSelected('horizontal')}
+                        className="px-1.5 py-0.5 rounded text-[10px] font-mono text-[#9aa3b8] hover:text-white hover:bg-[#1a2030]"
+                      >
+                        H-Dist
+                      </button>
+                      <button
+                        type="button"
+                        title="Vertikal gleichmäßig verteilen"
+                        onClick={() => doc.distributeSelected('vertical')}
+                        className="px-1.5 py-0.5 rounded text-[10px] font-mono text-[#9aa3b8] hover:text-white hover:bg-[#1a2030]"
+                      >
+                        V-Dist
+                      </button>
+                    </>
+                  )}
+                  <div className="w-px h-3.5 bg-[#242b3d] mx-0.5" />
+                  <button
+                    type="button"
+                    onClick={() => doc.deleteSelected()}
+                    title="Auswahl löschen"
+                    className="p-1 rounded text-[#9aa3b8] hover:text-rose-400 hover:bg-rose-500/10 transition-colors"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </>
+              )}
+            </div>
+          )}
+
           {/* Phone screen frame */}
           <div
             ref={phoneRef}
@@ -548,7 +710,7 @@ export const DesignCanvas: React.FC<DesignCanvasProps> = ({
               transformOrigin: 'top left',
               backgroundColor: screen.bg,
             }}
-            className="relative shadow-[0_18px_60px_rgba(0,0,0,0.65)] ring-1 ring-[#2a3042] rounded-[2px]"
+            className="relative shadow-[0_24px_70px_rgba(0,0,0,0.72)] ring-1 ring-[#2a3146] rounded-[4px]"
           >
             {/* Grid overlay */}
             {showGrid && (
@@ -634,6 +796,18 @@ export const DesignCanvas: React.FC<DesignCanvasProps> = ({
               const selected = doc.selection.includes(el.id);
               const singleSelected = selected && doc.selection.length === 1 && tool === 'select';
               const navConns = screenConns.filter((c) => c.from === el.id && isNavAction(c.action));
+              const evalMotion =
+                motionTimeMs !== null
+                  ? evaluateElementMotionAtTime(el.animations, motionTimeMs)
+                  : null;
+              const motionStyle: React.CSSProperties | undefined = evalMotion
+                ? {
+                    opacity: evalMotion.opacity,
+                    transform: `translate3d(${evalMotion.translateX.toFixed(1)}px, ${evalMotion.translateY.toFixed(1)}px, 0) scale(${evalMotion.scale.toFixed(3)}) rotate(${evalMotion.rotationDeg.toFixed(1)}deg)`,
+                    transformOrigin: 'center center',
+                  }
+                : undefined;
+
               return (
                 <div
                   key={el.id}
@@ -655,7 +829,13 @@ export const DesignCanvas: React.FC<DesignCanvasProps> = ({
                   }}
                   className={`group ${tool === 'select' ? 'cursor-move' : 'cursor-crosshair'}`}
                 >
-                  <WidgetRenderer element={el} mediaVersion={doc.mediaVersion} />
+                  <div className="w-full h-full" style={motionStyle}>
+                    <WidgetRenderer
+                      element={el}
+                      mediaVersion={doc.mediaVersion}
+                      sharedStateValues={initialSharedState}
+                    />
+                  </div>
 
                   {/* Conditional visibility badge */}
                   {el.visibleWhen && el.visibleWhen.trim() && (

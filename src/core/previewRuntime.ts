@@ -183,3 +183,57 @@ export function evaluateStateAssignment(
   if (cleanIdent in state) return state[cleanIdent];
   return parseStateLiteral(targetType, expr);
 }
+
+export type StateMutationOp = 'increment' | 'decrement' | 'toggle' | 'clear';
+
+export function applyStateMutation(
+  current: RuntimePrimitive | undefined,
+  targetType: StateVarType,
+  op: StateMutationOp,
+  rawAmount = '1',
+): RuntimePrimitive {
+  if (op === 'toggle') {
+    return !Boolean(current);
+  }
+  if (op === 'clear') {
+    if (targetType === 'Boolean') return false;
+    if (targetType === 'Int' || targetType === 'Float') return 0;
+    return '';
+  }
+  const step = Number.parseFloat(rawAmount) || 1;
+  const base = Number(current ?? 0) || 0;
+  const next = op === 'decrement' ? base - step : base + step;
+  return targetType === 'Int' ? Math.round(next) : Number(next.toFixed(2));
+}
+
+export type ValidationRule = 'required' | 'email' | 'min6' | 'number';
+
+export function evaluateInputValidation(
+  value: string,
+  rule: ValidationRule,
+): { valid: boolean; defaultMessage: string } {
+  const trimmed = value.trim();
+  switch (rule) {
+    case 'email':
+      return {
+        valid: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed),
+        defaultMessage: 'Bitte eine gültige E-Mail-Adresse eingeben.',
+      };
+    case 'min6':
+      return {
+        valid: trimmed.length >= 6,
+        defaultMessage: 'Mindestens 6 Zeichen erforderlich.',
+      };
+    case 'number':
+      return {
+        valid: trimmed.length > 0 && !Number.isNaN(Number(trimmed)),
+        defaultMessage: 'Bitte eine gültige Zahl eingeben.',
+      };
+    case 'required':
+    default:
+      return {
+        valid: trimmed.length > 0,
+        defaultMessage: 'Dieses Feld darf nicht leer sein.',
+      };
+  }
+}

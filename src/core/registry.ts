@@ -180,10 +180,19 @@ function emitText(el: Element, c: EmitContextLike): string[] {
   ];
 }
 
+function hasGradient(bgEnd: unknown): bgEnd is string {
+  return typeof bgEnd === 'string' && /^#[0-9a-fA-F]{6}$/.test(bgEnd.trim());
+}
+
 function emitButton(outlined: boolean) {
   return (el: Element, c: EmitContextLike): string[] => {
     const f = el.props;
     c.extraImports.add('androidx.compose.foundation.layout.PaddingValues');
+    const useGrad = !outlined && hasGradient(f.bgEnd);
+    const elev = Math.max(0, Number(f.elevation ?? 0));
+    if (useGrad) {
+      c.extraImports.add('androidx.compose.ui.graphics.Brush');
+    }
     const head = outlined ? 'OutlinedButton(' : 'Button(';
     const style = outlined
       ? [
@@ -191,12 +200,16 @@ function emitButton(outlined: boolean) {
           `    colors = ButtonDefaults.outlinedButtonColors(contentColor = ${kColor(f.fg)})`,
         ]
       : [
-          `    colors = ButtonDefaults.buttonColors(containerColor = ${kColor(f.bg)}, contentColor = ${kColor(f.fg)})`,
+          `    colors = ButtonDefaults.buttonColors(containerColor = ${useGrad ? 'Color.Transparent' : kColor(f.bg)}, contentColor = ${kColor(f.fg)}),`,
+          ...(elev > 0 ? [`    elevation = ButtonDefaults.buttonElevation(defaultElevation = ${kNum(elev)}.dp)`] : []),
         ];
+    const modExpr = useGrad
+      ? `${c.modifier(el)}.clip(RoundedCornerShape(${c.d(f.radius, el, 'x')})).background(Brush.linearGradient(listOf(${kColor(f.bg)}, ${kColor(f.bgEnd!)})))`
+      : c.modifier(el);
     return [
       head,
       ...c.clickLines(el),
-      `    modifier = ${c.modifier(el)},`,
+      `    modifier = ${modExpr},`,
       `    shape = RoundedCornerShape(${c.d(f.radius, el, 'x')}),`,
       '    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),',
       ...style,
@@ -273,12 +286,31 @@ function emitSlider(el: Element, c: EmitContextLike): string[] {
 
 function emitCard(el: Element, c: EmitContextLike): string[] {
   const f = el.props;
+  const useGrad = hasGradient(f.bgEnd);
+  const elev = Math.max(0, Number(f.elevation ?? 2));
+  const bw = Math.max(0, Number(f.borderWidth ?? 0));
+  const bColor = typeof f.borderColor === 'string' && f.borderColor.trim() ? f.borderColor : '#CBD5E1';
+  if (useGrad) {
+    c.extraImports.add('androidx.compose.ui.graphics.Brush');
+    return [
+      'Card(',
+      `    modifier = ${c.modifier(el)},`,
+      `    shape = RoundedCornerShape(${c.d(f.radius, el, 'x')}),`,
+      ...(bw > 0 ? [`    border = BorderStroke(${kNum(bw)}.dp, ${kColor(bColor)}),`] : []),
+      '    colors = CardDefaults.cardColors(containerColor = Color.Transparent),',
+      `    elevation = CardDefaults.cardElevation(defaultElevation = ${kNum(elev)}.dp)`,
+      ') {',
+      `    Box(modifier = Modifier.fillMaxSize().background(Brush.linearGradient(listOf(${kColor(f.bg)}, ${kColor(f.bgEnd!)}))))`,
+      '}',
+    ];
+  }
   return [
     'Card(',
     `    modifier = ${c.modifier(el)},`,
     `    shape = RoundedCornerShape(${c.d(f.radius, el, 'x')}),`,
+    ...(bw > 0 ? [`    border = BorderStroke(${kNum(bw)}.dp, ${kColor(bColor)}),`] : []),
     `    colors = CardDefaults.cardColors(containerColor = ${kColor(f.bg)}),`,
-    '    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)',
+    `    elevation = CardDefaults.cardElevation(defaultElevation = ${kNum(elev)}.dp)`,
     ') { }',
   ];
 }
@@ -1052,6 +1084,165 @@ export const BLOCK_DEFS: BlockDef[] = [
         imports: ['android.widget.Toast', 'androidx.compose.ui.platform.LocalContext'],
         prelude: [`val ${contextVar} = LocalContext.current`],
         event: [`Toast.makeText(${contextVar}, ${kstr(message)}, Toast.LENGTH_SHORT).show()`],
+      });
+    },
+  },
+  {
+    type: 'mutate_state',
+    label: 'State ändern (+1 / Toggle)',
+    category: 'Logik',
+    description: 'Erhöht, verringert, invertiert oder leert eine AppState-Variable ohne Kotlin-Syntax.',
+    defaults: { name: '', op: 'increment', amount: '1' },
+    eventOnly: true,
+    emit: (block, _el, ctx) => {
+      const name = kIdent((block.params.name ?? '').trim());
+      if (!name) return emptyFragment();
+      const op = block.params.op || 'increment';
+      const sv = ctx.project.sharedState.find((s) => kIdent(s.name) === name);
+      const isFloat = sv?.type === 'Float';
+      const rawAmt = Number.parseFloat(block.params.amount || '1') || 1;
+      const amt = isFloat ? `${rawAmt}f` : String(Math.round(rawAmt));
+      if (op === 'toggle') {
+        return emptyFragment({ event: [`appState.${name} = !appState.${name}`] });
+      }
+      if (op === 'clear') {
+        const emptyVal = sv?.type === 'Boolean' ? 'false' : sv?.type === 'Int' ? '0' : isFloat ? '0f' : '""';
+        return emptyFragment({ event: [`appState.${name} = ${emptyVal}`] });
+      }
+      if (op === 'decrement') {
+        return emptyFragment({ event: [`appState.${name} -= ${amt}`] });
+      }
+      return emptyFragment({ event: [`appState.${name} += ${amt}`] });
+    },
+  },
+  {
+    type: 'show_dialog',
+    label: 'Dialog anzeigen',
+    category: 'UI & Feedback',
+    description: 'Öffnet einen Material-3-Bestätigungsdialog (AlertDialog).',
+    defaults: {
+      title: 'Bestätigen',
+      message: 'Möchtest du fortfahren?',
+      confirmLabel: 'OK',
+      cancelLabel: 'Abbrechen',
+    },
+    eventOnly: false,
+    emit: (block, el) => {
+      const flag = `showDialog_${kIdent(el.id)}_${kIdent(block.id)}`;
+      const title = block.params.title || 'Hinweis';
+      const message = block.params.message || '';
+      const confirmLabel = block.params.confirmLabel || 'OK';
+      const cancelLabel = block.params.cancelLabel || 'Abbrechen';
+      return emptyFragment({
+        state: [`var ${flag} by remember { mutableStateOf(false) }`],
+        event: [`${flag} = true`],
+        ui: [
+          `if (${flag}) {`,
+          '    AlertDialog(',
+          `        onDismissRequest = { ${flag} = false },`,
+          `        title = { Text(${kstr(title)}) },`,
+          `        text = { Text(${kstr(message)}) },`,
+          `        confirmButton = { TextButton(onClick = { ${flag} = false }) { Text(${kstr(confirmLabel)}) } },`,
+          `        dismissButton = { TextButton(onClick = { ${flag} = false }) { Text(${kstr(cancelLabel)}) } }`,
+          '    )',
+          '}',
+        ],
+      });
+    },
+  },
+  {
+    type: 'show_snackbar',
+    label: 'Snackbar anzeigen',
+    category: 'UI & Feedback',
+    description: 'Zeigt eine moderne Material-3-Hinweiszeile (Snackbar).',
+    defaults: { message: 'Gespeichert' },
+    eventOnly: false,
+    emit: (block, el) => {
+      const msgState = `snackbar_${kIdent(el.id)}_${kIdent(block.id)}`;
+      const message = block.params.message || 'Aktion ausgeführt';
+      return emptyFragment({
+        imports: ['androidx.compose.foundation.layout.padding'],
+        state: [`var ${msgState} by remember { mutableStateOf<String?>(null) }`],
+        event: [`${msgState} = ${kstr(message)}`],
+        ui: [
+          `${msgState}?.let { msg ->`,
+          '    Snackbar(',
+          '        modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp),',
+          `        action = { TextButton(onClick = { ${msgState} = null }) { Text("OK") } }`,
+          '    ) { Text(msg) }',
+          '}',
+        ],
+      });
+    },
+  },
+  {
+    type: 'validate_input',
+    label: 'Eingabe prüfen',
+    category: 'Formulare',
+    description: 'Prüft ein Eingabefeld (Pflichtfeld, E-Mail, min. 6 Zeichen, Zahl) vor weiteren Aktionen.',
+    defaults: { targetEl: '', rule: 'required', errorMessage: 'Bitte Eingabe prüfen.' },
+    eventOnly: true,
+    emit: (block, el, ctx) => {
+      const targetId = block.params.targetEl || '';
+      if (!targetId || !(targetId in ctx.byId)) return emptyFragment();
+      const rule = block.params.rule || 'required';
+      const errMsg = block.params.errorMessage || 'Bitte Eingabe prüfen.';
+      const ctxVar = `valCtx_${kIdent(el.id)}_${kIdent(block.id)}`;
+      const inputVar = `input_${targetId}`;
+      const cond =
+        rule === 'email'
+          ? `!${inputVar}.contains("@") || !${inputVar}.contains(".")`
+          : rule === 'min6'
+            ? `${inputVar}.trim().length < 6`
+            : rule === 'number'
+              ? `${inputVar}.toDoubleOrNull() == null`
+              : `${inputVar}.isBlank()`;
+      return emptyFragment({
+        imports: ['android.widget.Toast', 'androidx.compose.ui.platform.LocalContext'],
+        prelude: [`val ${ctxVar} = LocalContext.current`],
+        event: [
+          `if (${cond}) {`,
+          `    Toast.makeText(${ctxVar}, ${kstr(errMsg)}, Toast.LENGTH_SHORT).show()`,
+          '    return@Button',
+          '}',
+        ],
+      });
+    },
+  },
+  {
+    type: 'http_get',
+    label: 'HTTP-Daten laden (GET)',
+    category: 'Daten & API',
+    description: 'Lädt Text/JSON per Coroutine von einer URL in eine AppState-Variable.',
+    defaults: {
+      url: 'https://api.example.com/status',
+      targetState: '',
+      jsonField: '',
+      fallback: 'Offline-Wert',
+    },
+    eventOnly: true,
+    emit: (block, el) => {
+      const targetState = kIdent((block.params.targetState ?? '').trim());
+      const url = (block.params.url ?? '').trim();
+      const fallback = block.params.fallback ?? 'Offline-Wert';
+      if (!targetState || !url) return emptyFragment();
+      const scopeVar = `httpScope_${kIdent(el.id)}_${kIdent(block.id)}`;
+      return emptyFragment({
+        imports: [
+          'kotlinx.coroutines.Dispatchers',
+          'kotlinx.coroutines.launch',
+          'kotlinx.coroutines.withContext',
+          'java.net.URL',
+        ],
+        prelude: [`val ${scopeVar} = rememberCoroutineScope()`],
+        event: [
+          `${scopeVar}.launch {`,
+          '    val loaded = withContext(Dispatchers.IO) {',
+          `        runCatching { URL(${kstr(url)}).readText().take(240) }.getOrDefault(${kstr(fallback)})`,
+          '    }',
+          `    appState.${targetState} = loaded`,
+          '}',
+        ],
       });
     },
   },

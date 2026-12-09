@@ -321,3 +321,127 @@ describe('plugins, binary-free Android template, and Kotlin Compose exporter', (
     );
   });
 });
+
+describe('ComposeForge 2.0: Theme Studio, Motion Engine, Templates & Logic Blocks', async () => {
+  const { THEME_PRESETS, applyThemeToProject, generateAppThemeKotlin } = await import('./theme');
+  const {
+    computeStaggeredDelays,
+    createDefaultMotion,
+    evaluateEasing,
+    evaluateElementMotionAtTime,
+    generateMotionHelpersKotlin,
+    getScreenTimelineDuration,
+  } = await import('./motion');
+  const { APP_TEMPLATES, SCREEN_SNIPPETS } = await import('./templates');
+  const { applyStateMutation, evaluateInputValidation } = await import('./previewRuntime');
+
+  it('evaluates easings, motion timelines, stagger ordering, and emits MotionHelpers.kt', () => {
+    assert.equal(evaluateEasing('easeOut', 0), 0);
+    assert.equal(evaluateEasing('easeOut', 1), 1);
+    assert.ok(evaluateEasing('easeOut', 0.5) > 0.5);
+
+    const motion = createDefaultMotion();
+    motion.enter = {
+      preset: 'slideUp',
+      delayMs: 100,
+      durationMs: 400,
+      easing: 'easeOut',
+      distanceDp: 32,
+    };
+
+    const before = evaluateElementMotionAtTime(motion, 50);
+    assert.equal(before.opacity, 0);
+    assert.equal(before.translateY, 32);
+
+    const mid = evaluateElementMotionAtTime(motion, 300);
+    assert.ok(mid.opacity > 0.5 && mid.translateY < 16);
+
+    const done = evaluateElementMotionAtTime(motion, 600);
+    assert.equal(done.opacity, 1);
+    assert.equal(done.translateY, 0);
+
+    const els = [
+      makeEl({ id: 'b', type: 'card', name: 'Unten', x: 16, y: 200, animations: motion }),
+      makeEl({ id: 'a', type: 'text', name: 'Oben', x: 16, y: 40, animations: motion }),
+    ];
+    const staggered = computeStaggeredDelays(els, 80, 0);
+    assert.deepEqual(staggered, [
+      { id: 'a', delayMs: 0 },
+      { id: 'b', delayMs: 80 },
+    ]);
+    assert.ok(getScreenTimelineDuration(els) >= 500);
+
+    const helpersKt = generateMotionHelpersKotlin('com.example.demo');
+    assert.ok(helpersKt.includes('fun Modifier.cfEnterMotion'));
+    assert.ok(helpersKt.includes('fun Modifier.cfTapMotion'));
+    assert.ok(helpersKt.includes('fun Modifier.cfLoopMotion'));
+  });
+
+  it('applies Material 3 themes across all screens and generates AppTheme.kt', () => {
+    const project = createDemoProject();
+    const darkTheme = THEME_PRESETS.find((t) => t.id === 'midnight_slate')!.theme;
+    applyThemeToProject(project, darkTheme, true);
+
+    assert.equal(project.theme.presetId, 'midnight_slate');
+    assert.equal(project.screens[0].bg, darkTheme.background);
+
+    const themeKt = generateAppThemeKotlin('com.example.demo', darkTheme);
+    assert.ok(themeKt.includes('darkColorScheme('));
+    assert.ok(themeKt.includes('fun AppTheme('));
+  });
+
+  it('evaluates state mutations and input validation accurately', () => {
+    assert.equal(applyStateMutation(3, 'Int', 'increment', '2'), 5);
+    assert.equal(applyStateMutation(3, 'Int', 'decrement', '1'), 2);
+    assert.equal(applyStateMutation(false, 'Boolean', 'toggle'), true);
+    assert.equal(applyStateMutation('abc', 'String', 'clear'), '');
+
+    assert.equal(evaluateInputValidation('', 'required').valid, false);
+    assert.equal(evaluateInputValidation('hello', 'required').valid, true);
+    assert.equal(evaluateInputValidation('invalid', 'email').valid, false);
+    assert.equal(evaluateInputValidation('user@example.com', 'email').valid, true);
+    assert.equal(evaluateInputValidation('12345', 'min6').valid, false);
+    assert.equal(evaluateInputValidation('123456', 'min6').valid, true);
+    assert.equal(evaluateInputValidation('42.5', 'number').valid, true);
+    assert.equal(evaluateInputValidation('abc', 'number').valid, false);
+  });
+
+  it('exports all 4 App Templates with AppTheme.kt, MotionHelpers.kt, persisted AppState, and NavHost transitions', () => {
+    assert.equal(APP_TEMPLATES.length, 4);
+    assert.equal(SCREEN_SNIPPETS.length, 5);
+
+    for (const tpl of APP_TEMPLATES) {
+      const proj = tpl.create();
+      const files = exportKotlinCompose(proj);
+      assert.ok(
+        files.some((f) => f.path.endsWith('AppTheme.kt')),
+        `${tpl.id} should emit AppTheme.kt`,
+      );
+      assert.ok(
+        files.some((f) => f.path.endsWith('MotionHelpers.kt')),
+        `${tpl.id} should emit MotionHelpers.kt`,
+      );
+      const genApp = files.find((f) => f.code.includes('fun GeneratedApp('))!.code;
+      assert.ok(genApp.includes('AppTheme {'), `${tpl.id} should wrap NavHost in AppTheme`);
+      assert.ok(genApp.includes('enterTransition ='), `${tpl.id} should emit NavHost transitions`);
+    }
+
+    // PulseFit specifically uses persisted sharedState + AlertDialog + Snackbar + Gradient Card
+    const pulseFit = APP_TEMPLATES.find((t) => t.id === 'pulsefit')!.create();
+    const pfFiles = exportKotlinCompose(pulseFit);
+    const appStateKt = pfFiles.find((f) => f.path.endsWith('AppState.kt'))!.code;
+    assert.ok(
+      appStateKt.includes('SharedPreferences'),
+      'PulseFit persisted states should generate SharedPreferences persistence in AppState.kt',
+    );
+    const screenCode = pfFiles
+      .filter((f) => f.path.endsWith('Screen.kt'))
+      .map((f) => f.code)
+      .join('\n');
+    assert.ok(screenCode.includes('Brush.linearGradient'), 'PulseFit hero should export gradient');
+    assert.ok(screenCode.includes('AlertDialog('), 'PulseFit reset button should export AlertDialog');
+    assert.ok(screenCode.includes('Snackbar('), 'PulseFit should export Material 3 Snackbar');
+    assert.ok(screenCode.includes('.cfEnterMotion('), 'PulseFit should export enter motion modifiers');
+  });
+});
+

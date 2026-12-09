@@ -14,8 +14,15 @@ import {
   type Screen,
 } from './model';
 import { getMediaMemorySnapshot, isIdbMediaRef } from './mediaStore';
+import {
+  generateMotionHelpersKotlin,
+  hasAnyAnimation,
+  projectHasAnimations,
+  type ScreenTransition,
+} from './motion';
 import { getEnabledPluginBlocks, getEnabledPluginWidgets } from './plugins';
 import { compileConditionToKotlin } from './previewRuntime';
+import { generateAppThemeKotlin } from './theme';
 import {
   BLOCK_MAP,
   WIDGET_MAP,
@@ -98,14 +105,13 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.material3.MaterialTheme
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val actions = ActionRegistry().apply { bindAppLogic() }
-        setContent { MaterialTheme { GeneratedApp(actions) } }
+        setContent { AppTheme { GeneratedApp(actions) } }
     }
 }
 `;
@@ -251,10 +257,33 @@ class EmitContext implements EmitContextLike {
   }
 
   modifier(el: Element): string {
-    if (this.inContainer) {
-      return `Modifier.size(width = ${this.d(el.w, el, 'x')}, height = ${this.d(el.h, el, 'y')})`;
+    let base = this.inContainer
+      ? `Modifier.size(width = ${this.d(el.w, el, 'x')}, height = ${this.d(el.h, el, 'y')})`
+      : `Modifier.offset(x = ${this.d(el.x, el, 'x')}, y = ${this.d(el.y, el, 'y')}).size(width = ${this.d(el.w, el, 'x')}, height = ${this.d(el.h, el, 'y')})`;
+
+    const opacity = el.props.opacity !== undefined ? Number(el.props.opacity) : 100;
+    const rotation = el.props.rotation !== undefined ? Number(el.props.rotation) : 0;
+    if (opacity < 100 || rotation !== 0) {
+      this.extraImports.add('androidx.compose.ui.graphics.graphicsLayer');
+      const parts: string[] = [];
+      if (opacity < 100) parts.push(`alpha = ${(Math.max(0, Math.min(100, opacity)) / 100).toFixed(2)}f`);
+      if (rotation !== 0) parts.push(`rotationZ = ${kNum(rotation)}f`);
+      base += `.graphicsLayer { ${parts.join('; ')} }`;
     }
-    return `Modifier.offset(x = ${this.d(el.x, el, 'x')}, y = ${this.d(el.y, el, 'y')}).size(width = ${this.d(el.w, el, 'x')}, height = ${this.d(el.h, el, 'y')})`;
+
+    const anim = el.animations;
+    if (anim && hasAnyAnimation(el)) {
+      if (anim.enter.preset !== 'none') {
+        base += `.cfEnterMotion(preset = ${kstr(anim.enter.preset)}, delayMs = ${anim.enter.delayMs}, durationMs = ${anim.enter.durationMs}, easing = ${kstr(anim.enter.easing)}, distanceDp = ${kNum(anim.enter.distanceDp)}f)`;
+      }
+      if (anim.tap.preset !== 'none') {
+        base += `.cfTapMotion(preset = ${kstr(anim.tap.preset)}, targetScale = ${anim.tap.scale.toFixed(2)}f, durationMs = ${anim.tap.durationMs})`;
+      }
+      if (anim.loop.preset !== 'none') {
+        base += `.cfLoopMotion(preset = ${kstr(anim.loop.preset)}, durationMs = ${anim.loop.durationMs}, amplitude = ${kNum(anim.loop.amplitude)}f)`;
+      }
+    }
+    return base;
   }
 
   textExpr(el: Element): string {
@@ -427,17 +456,44 @@ function normalizeStateInitial(type: string, rawInitial: string): string {
 
 function appStateSource(pkg: string, project: Project): string {
   const props: string[] = [];
+  const loadLines: string[] = [];
+  const saveLines: string[] = [];
   const seen = new Set<string>();
+  let hasPersisted = false;
+
   for (const sv of project.sharedState) {
     const name = kIdent(sv.name);
     if (seen.has(name)) continue;
     seen.add(name);
     const initial = normalizeStateInitial(sv.type, sv.initial);
-    props.push(`    // [State] ${sv.name} (${sv.type})`);
+    props.push(`    // [State] ${sv.name} (${sv.type}${sv.persisted ? ', persistent' : ''})`);
     props.push(`    var ${name}: ${sv.type} by mutableStateOf(${initial})`);
+    if (sv.persisted) {
+      hasPersisted = true;
+      if (sv.type === 'Boolean') {
+        loadLines.push(`        if (prefs.contains(${kstr(name)})) ${name} = prefs.getBoolean(${kstr(name)}, ${name})`);
+        saveLines.push(`            .putBoolean(${kstr(name)}, ${name})`);
+      } else if (sv.type === 'Int') {
+        loadLines.push(`        if (prefs.contains(${kstr(name)})) ${name} = prefs.getInt(${kstr(name)}, ${name})`);
+        saveLines.push(`            .putInt(${kstr(name)}, ${name})`);
+      } else if (sv.type === 'Float') {
+        loadLines.push(`        if (prefs.contains(${kstr(name)})) ${name} = prefs.getFloat(${kstr(name)}, ${name})`);
+        saveLines.push(`            .putFloat(${kstr(name)}, ${name})`);
+      } else {
+        loadLines.push(`        prefs.getString(${kstr(name)}, null)?.let { ${name} = it }`);
+        saveLines.push(`            .putString(${kstr(name)}, ${name})`);
+      }
+    }
   }
 
   const imports = [
+    ...(hasPersisted
+      ? [
+          'import android.content.Context',
+          'import androidx.compose.runtime.LaunchedEffect',
+          'import androidx.compose.ui.platform.LocalContext',
+        ]
+      : []),
     'import androidx.compose.runtime.Composable',
     'import androidx.compose.runtime.Stable',
     ...(props.length > 0
@@ -450,8 +506,47 @@ function appStateSource(pkg: string, project: Project): string {
     'import androidx.compose.runtime.remember',
   ];
 
+  const persistMethods = hasPersisted
+    ? [
+        '',
+        '    fun loadFrom(context: Context) {',
+        '        val prefs = context.getSharedPreferences("composeforge_state", Context.MODE_PRIVATE)',
+        ...loadLines,
+        '    }',
+        '',
+        '    fun saveTo(context: Context) {',
+        '        val prefs = context.getSharedPreferences("composeforge_state", Context.MODE_PRIVATE)',
+        '        prefs.edit()',
+        ...saveLines,
+        '            .apply()',
+        '    }',
+      ]
+    : [];
+
   const classBlock =
-    props.length > 0 ? ['@Stable', 'class AppState {', ...props, '}'] : ['@Stable', 'class AppState'];
+    props.length > 0
+      ? ['@Stable', 'class AppState {', ...props, ...persistMethods, '}']
+      : ['@Stable', 'class AppState'];
+
+  const rememberFn = hasPersisted
+    ? [
+        '@Composable',
+        'fun rememberAppState(): AppState {',
+        '    val context = LocalContext.current',
+        '    val state = remember { AppState().apply { loadFrom(context) } }',
+        `    LaunchedEffect(${project.sharedState
+          .filter((s) => s.persisted)
+          .map((s) => `state.${kIdent(s.name)}`)
+          .join(', ')}) {`,
+        '        state.saveTo(context)',
+        '    }',
+        '    return state',
+        '}',
+      ]
+    : [
+        '@Composable',
+        'fun rememberAppState(): AppState = remember { AppState() }',
+      ];
 
   return [
     `package ${pkg}`,
@@ -461,8 +556,7 @@ function appStateSource(pkg: string, project: Project): string {
     '/** Generiert von ComposeForge – zentraler App-State über alle Screens. Nicht manuell bearbeiten. */',
     ...classBlock,
     '',
-    '@Composable',
-    'fun rememberAppState(): AppState = remember { AppState() }',
+    ...rememberFn,
     '',
   ].join('\n');
 }
@@ -833,12 +927,62 @@ export function exportKotlinCompose(
   };
 
   const start = infos.find((i) => i.screen.id === project.startScreen) ?? infos[0];
+  add('AppTheme.kt', generateAppThemeKotlin(pkg, project.theme));
+  if (projectHasAnimations(project)) {
+    add('MotionHelpers.kt', generateMotionHelpersKotlin(pkg));
+  }
   add('AppState.kt', appStateSource(pkg, project));
+
+  const usesTransitions = infos.some(
+    (i) => i.screen.transition && i.screen.transition.type !== 'none',
+  );
+  const transitionArgs = (tr?: ScreenTransition): string[] => {
+    if (!tr || tr.type === 'none') return [];
+    const ms = tr.durationMs || 280;
+    if (tr.type === 'fade') {
+      return [
+        `            enterTransition = { fadeIn(tween(${ms})) },`,
+        `            exitTransition = { fadeOut(tween(${ms})) },`,
+      ];
+    }
+    if (tr.type === 'slideUp') {
+      return [
+        `            enterTransition = { slideInVertically(tween(${ms})) { it / 2 } + fadeIn(tween(${ms})) },`,
+        `            exitTransition = { slideOutVertically(tween(${ms})) { it / 2 } + fadeOut(tween(${ms})) },`,
+      ];
+    }
+    if (tr.type === 'scale') {
+      return [
+        `            enterTransition = { scaleIn(tween(${ms}), initialScale = 0.92f) + fadeIn(tween(${ms})) },`,
+        `            exitTransition = { scaleOut(tween(${ms}), targetScale = 0.96f) + fadeOut(tween(${ms})) },`,
+      ];
+    }
+    return [
+      `            enterTransition = { slideInHorizontally(tween(${ms})) { it } + fadeIn(tween(${ms})) },`,
+      `            exitTransition = { slideOutHorizontally(tween(${ms})) { -it / 3 } + fadeOut(tween(${ms})) },`,
+      `            popEnterTransition = { slideInHorizontally(tween(${ms})) { -it / 3 } + fadeIn(tween(${ms})) },`,
+      `            popExitTransition = { slideOutHorizontally(tween(${ms})) { it } + fadeOut(tween(${ms})) },`,
+    ];
+  };
+
   add(
     'AppNavigation.kt',
     [
       `package ${pkg}`,
       '',
+      ...(usesTransitions
+        ? [
+            'import androidx.compose.animation.core.tween',
+            'import androidx.compose.animation.fadeIn',
+            'import androidx.compose.animation.fadeOut',
+            'import androidx.compose.animation.scaleIn',
+            'import androidx.compose.animation.scaleOut',
+            'import androidx.compose.animation.slideInHorizontally',
+            'import androidx.compose.animation.slideInVertically',
+            'import androidx.compose.animation.slideOutHorizontally',
+            'import androidx.compose.animation.slideOutVertically',
+          ]
+        : []),
       'import androidx.compose.runtime.Composable',
       'import androidx.navigation.compose.NavHost',
       'import androidx.navigation.compose.composable',
@@ -854,29 +998,41 @@ export function exportKotlinCompose(
       '    appState: AppState = rememberAppState()',
       ') {',
       '    val navController = rememberNavController()',
-      `    NavHost(navController = navController, startDestination = Routes.${start.constName}) {`,
-      ...infos.flatMap((i) => [
-        `        composable(Routes.${i.constName}) {`,
-        `            ${i.fn}(`,
-        '                actions = actions,',
-        '                appState = appState,',
-        '                onNavigate = { route ->',
-        '                    navController.navigate(route) {',
-        '                        launchSingleTop = true',
-        '                    }',
-        '                },',
-        '                onNavigateBack = {',
-        '                    navController.popBackStack()',
-        '                },',
-        '                onNavigateAndClear = { route ->',
-        '                    navController.navigate(route) {',
-        '                        popUpTo(navController.graph.id) { inclusive = true }',
-        '                        launchSingleTop = true',
-        '                    }',
-        '                }',
-        '            )',
-        '        }',
-      ]),
+      '    AppTheme {',
+      `        NavHost(navController = navController, startDestination = Routes.${start.constName}) {`,
+      ...infos.flatMap((i) => {
+        const tArgs = transitionArgs(i.screen.transition);
+        return [
+          ...(tArgs.length > 0
+            ? [
+                `            composable(`,
+                `                route = Routes.${i.constName},`,
+                ...tArgs.map((l) => `    ${l}`),
+                '            ) {',
+              ]
+            : [`            composable(Routes.${i.constName}) {`]),
+          `                ${i.fn}(`,
+          '                    actions = actions,',
+          '                    appState = appState,',
+          '                    onNavigate = { route ->',
+          '                        navController.navigate(route) {',
+          '                            launchSingleTop = true',
+          '                        }',
+          '                    },',
+          '                    onNavigateBack = {',
+          '                        navController.popBackStack()',
+          '                    },',
+          '                    onNavigateAndClear = { route ->',
+          '                        navController.navigate(route) {',
+          '                            popUpTo(navController.graph.id) { inclusive = true }',
+          '                            launchSingleTop = true',
+          '                        }',
+          '                    }',
+          '                )',
+          '            }',
+        ];
+      }),
+      '        }',
       '    }',
       '}',
       '',

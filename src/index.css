@@ -5,6 +5,17 @@
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 }
 
+:root {
+  --bg-canvas: #090b10;
+  --bg-chrome: #0f1219;
+  --bg-panel: #121621;
+  --bg-elevated: #1a2030;
+  --border-subtle: #202636;
+  --border-strong: #2d354b;
+  --accent-primary: #7c5cff;
+  --accent-primary-hover: #8e73ff;
+}
+
 @layer base {
   html,
   body,
@@ -14,8 +25,9 @@
     margin: 0;
     padding: 0;
     font-family: var(--font-sans);
-    background-color: #0d0f14;
-    color: #d7dae3;
+    background-color: var(--bg-canvas);
+    color: #dfe3ee;
+    letter-spacing: 0.005em;
   }
 
   * {
@@ -23,9 +35,57 @@
   }
 }
 
+.studio-canvas-bg {
+  background-color: #090b10;
+  background-image: radial-gradient(rgba(148, 163, 184, 0.14) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+@keyframes cf-preview-pulse {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(var(--cf-loop-scale, 1.05));
+    opacity: 0.88;
+  }
+}
+
+@keyframes cf-preview-float {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(calc(var(--cf-loop-amp, 6px) * -1));
+  }
+}
+
+@keyframes cf-preview-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes cf-preview-shake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-5px); }
+  50% { transform: translateX(5px); }
+  75% { transform: translateX(-3px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .studio-ui-transition {
+    transition-duration: 0.01ms !important;
+  }
+}
+
 ::-webkit-scrollbar {
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
 }
 
 ::-webkit-scrollbar-track {
@@ -33,10 +93,10 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #2a3042;
-  border-radius: 4px;
+  background: #252c3f;
+  border-radius: 999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #3b445e;
+  background: #36405c;
 }

@@ -28,6 +28,28 @@ function parseItemList(raw: string | undefined, fallback: string[]): string[] {
   return list.length > 0 ? list : fallback;
 }
 
+function buildFillStyle(bg: string, bgEnd?: string, angle = 135): React.CSSProperties {
+  if (bgEnd && /^#[0-9a-fA-F]{6}$/.test(bgEnd.trim())) {
+    return { background: `linear-gradient(${angle}deg, ${bg}, ${bgEnd.trim()})` };
+  }
+  return { backgroundColor: bg };
+}
+
+function buildElevationShadow(elevation?: number, fallback?: string): string | undefined {
+  const e = Number(elevation ?? 0);
+  if (e <= 0) return fallback;
+  const blur = Math.round(e * 2.4);
+  const y = Math.max(1, Math.round(e * 0.75));
+  const alpha = Math.min(0.32, 0.08 + e * 0.014).toFixed(2);
+  return `0 ${y}px ${blur}px rgba(15, 23, 42, ${alpha})`;
+}
+
+function buildBorderCss(width?: number, color?: string): string | undefined {
+  const w = Number(width ?? 0);
+  if (w <= 0) return undefined;
+  return `${w}px solid ${color && color.trim() ? color : '#CBD5E1'}`;
+}
+
 export const WidgetRenderer: React.FC<WidgetRendererProps> = ({
   element,
   interactiveText,
@@ -50,6 +72,26 @@ export const WidgetRenderer: React.FC<WidgetRendererProps> = ({
   const checked = interactiveChecked !== undefined ? interactiveChecked : props.checked;
   const value = interactiveValue !== undefined ? interactiveValue : props.value;
   const rad = clampRadius(props.radius, w, h);
+  const fillStyle = buildFillStyle(props.bg, props.bgEnd, Number(props.gradientAngle ?? 135));
+  const customShadow = buildElevationShadow(props.elevation);
+  const customBorder = buildBorderCss(props.borderWidth, props.borderColor);
+  const baseOpacity = props.opacity !== undefined ? Math.max(0, Math.min(1, Number(props.opacity) / 100)) : 1;
+  const baseRotation = Number(props.rotation ?? 0);
+
+  const wrapVisual = (node: React.ReactNode) => {
+    if (baseOpacity === 1 && baseRotation === 0) return node;
+    return (
+      <div
+        className="w-full h-full"
+        style={{
+          opacity: baseOpacity,
+          transform: baseRotation !== 0 ? `rotate(${baseRotation}deg)` : undefined,
+        }}
+      >
+        {node}
+      </div>
+    );
+  };
 
   const resolvedMediaSrc = type === 'image' ? getCachedMediaDataUrl(props.src) : null;
   const [imgError, setImgError] = useState(false);
@@ -61,7 +103,7 @@ export const WidgetRenderer: React.FC<WidgetRendererProps> = ({
   if (type === 'text') {
     const justify =
       props.align === 'center' ? 'center' : props.align === 'right' ? 'flex-end' : 'flex-start';
-    return (
+    return wrapVisual(
       <div
         className="w-full h-full flex items-center select-none overflow-hidden"
         style={{
@@ -74,52 +116,56 @@ export const WidgetRenderer: React.FC<WidgetRendererProps> = ({
         }}
       >
         <span className="w-full break-words">{text}</span>
-      </div>
+      </div>,
     );
   }
 
   if (type === 'button') {
-    return (
+    return wrapVisual(
       <div
         className="w-full h-full flex items-center justify-center select-none overflow-hidden px-2 py-1"
         style={{
-          backgroundColor: props.bg,
+          ...fillStyle,
           color: props.fg,
           borderRadius: `${rad}px`,
           fontSize: `${props.fontSize}px`,
           fontWeight: props.bold ? 700 : 500,
+          boxShadow: customShadow,
+          border: customBorder,
         }}
       >
         <span className="truncate">{text}</span>
-      </div>
+      </div>,
     );
   }
 
   if (type === 'outlined') {
-    return (
+    return wrapVisual(
       <div
         className="w-full h-full flex items-center justify-center select-none overflow-hidden px-2 py-1"
         style={{
-          border: `1.5px solid ${props.fg}`,
+          border: customBorder ?? `1.5px solid ${props.fg}`,
           color: props.fg,
           borderRadius: `${rad}px`,
           fontSize: `${props.fontSize}px`,
           fontWeight: props.bold ? 700 : 500,
+          boxShadow: customShadow,
         }}
       >
         <span className="truncate">{text}</span>
-      </div>
+      </div>,
     );
   }
 
   if (type === 'fab') {
-    return (
+    return wrapVisual(
       <div
-        className="w-full h-full flex items-center justify-center select-none shadow-md"
+        className="w-full h-full flex items-center justify-center select-none"
         style={{
-          backgroundColor: props.bg,
+          ...fillStyle,
           color: props.fg,
           borderRadius: '16px',
+          boxShadow: buildElevationShadow(props.elevation || 5),
         }}
       >
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
@@ -130,36 +176,38 @@ export const WidgetRenderer: React.FC<WidgetRendererProps> = ({
             strokeLinecap="round"
           />
         </svg>
-      </div>
+      </div>,
     );
   }
 
   if (type === 'iconbutton') {
     const glyph = props.icon || '★';
-    return (
+    return wrapVisual(
       <div
         className="w-full h-full flex items-center justify-center select-none"
         style={{
-          backgroundColor: props.bg,
+          ...fillStyle,
           color: props.fg,
           borderRadius: `${rad}px`,
           fontSize: `${props.fontSize || 20}px`,
           fontWeight: 600,
+          boxShadow: customShadow,
+          border: customBorder,
         }}
       >
         <span className="leading-none">{glyph}</span>
-      </div>
+      </div>,
     );
   }
 
   if (type === 'chip') {
-    return (
+    return wrapVisual(
       <div
         className="w-full h-full flex items-center justify-center gap-1.5 px-2.5 select-none overflow-hidden transition-colors"
         style={{
           backgroundColor: checked ? props.bg : 'transparent',
           color: props.fg,
-          border: checked ? '1px solid transparent' : `1px solid ${props.fg}66`,
+          border: checked ? customBorder ?? '1px solid transparent' : `1px solid ${props.fg}66`,
           borderRadius: `${rad}px`,
           fontSize: `${props.fontSize || 13}px`,
           fontWeight: 500,
@@ -177,35 +225,37 @@ export const WidgetRenderer: React.FC<WidgetRendererProps> = ({
           </svg>
         )}
         <span className="truncate">{text}</span>
-      </div>
+      </div>,
     );
   }
 
   if (type === 'badge') {
-    return (
+    return wrapVisual(
       <div
         className="w-full h-full flex items-center justify-center px-2 select-none overflow-hidden"
         style={{
-          backgroundColor: props.bg,
+          ...fillStyle,
           color: props.fg,
           borderRadius: `${rad}px`,
           fontSize: `${props.fontSize || 11}px`,
           fontWeight: props.bold ? 700 : 600,
+          border: customBorder,
         }}
       >
         <span className="truncate">{text}</span>
-      </div>
+      </div>,
     );
   }
 
   if (type === 'topbar') {
     const leading = (props.icon ?? '').trim();
-    return (
+    return wrapVisual(
       <div
         className="w-full h-full flex items-center justify-between gap-2.5 px-3.5 select-none overflow-hidden"
         style={{
-          backgroundColor: props.bg,
+          ...fillStyle,
           color: props.fg,
+          boxShadow: buildElevationShadow(props.elevation || 2),
         }}
       >
         <div className="flex items-center gap-2.5 min-w-0 flex-1">
@@ -228,22 +278,23 @@ export const WidgetRenderer: React.FC<WidgetRendererProps> = ({
           </div>
         </div>
         {trailing && (
-          <span className="text-[16px] leading-none shrink-0 opacity-85">{trailing}</span>
+          <span className="text-[13px] leading-none shrink-0 opacity-90 font-medium">{trailing}</span>
         )}
-      </div>
+      </div>,
     );
   }
 
   if (type === 'bottombar') {
     const items = parseItemList(props.items, ['Start', 'Suche', 'Profil']);
     const activeIdx = Math.max(0, Math.min(items.length - 1, Math.round(value)));
-    return (
+    return wrapVisual(
       <div
         className="w-full h-full flex items-center justify-around px-1 select-none"
         style={{
-          backgroundColor: props.bg,
+          ...fillStyle,
           color: props.fg,
-          borderTop: '1px solid rgba(0,0,0,0.08)',
+          borderTop: customBorder ?? '1px solid rgba(0,0,0,0.08)',
+          boxShadow: customShadow,
         }}
       >
         {items.map((label, idx) => {
@@ -289,14 +340,14 @@ export const WidgetRenderer: React.FC<WidgetRendererProps> = ({
             </div>
           );
         })}
-      </div>
+      </div>,
     );
   }
 
   if (type === 'radiogroup') {
     const items = parseItemList(props.items, ['Option A', 'Option B', 'Option C']);
     const activeIdx = Math.max(0, Math.min(items.length - 1, Math.round(value)));
-    return (
+    return wrapVisual(
       <div
         className="w-full h-full flex flex-col justify-center gap-2 px-1 select-none overflow-hidden"
         style={{ color: props.fg, fontSize: `${props.fontSize || 14}px` }}
@@ -335,19 +386,21 @@ export const WidgetRenderer: React.FC<WidgetRendererProps> = ({
             </div>
           );
         })}
-      </div>
+      </div>,
     );
   }
 
   if (type === 'listitem') {
     const leading = (props.icon ?? '').trim();
-    return (
+    return wrapVisual(
       <div
         className="w-full h-full flex items-center gap-3 px-3.5 select-none overflow-hidden"
         style={{
-          backgroundColor: props.bg,
+          ...fillStyle,
           color: props.fg,
           borderRadius: `${rad}px`,
+          border: customBorder,
+          boxShadow: customShadow,
         }}
       >
         {leading && (
@@ -378,39 +431,41 @@ export const WidgetRenderer: React.FC<WidgetRendererProps> = ({
         {trailing && (
           <span className="text-sm opacity-70 shrink-0 font-medium">{trailing}</span>
         )}
-      </div>
+      </div>,
     );
   }
 
   if (type === 'column' || type === 'row') {
     const isRow = type === 'row';
     const gap = Math.max(0, Number(props.spacing ?? 8));
-    return (
+    return wrapVisual(
       <div
         className="w-full h-full relative select-none"
         style={{
-          backgroundColor: props.bg,
+          ...fillStyle,
           borderRadius: `${rad}px`,
+          boxShadow: customShadow,
           border: previewMode
-            ? 'none'
-            : `1.5px dashed ${isRow ? 'rgba(56,189,248,0.55)' : 'rgba(139,92,246,0.55)'}`,
+            ? customBorder ?? 'none'
+            : customBorder ??
+              `1.5px dashed ${isRow ? 'rgba(56,189,248,0.55)' : 'rgba(124,92,255,0.55)'}`,
         }}
       >
         {!previewMode && (
           <span
-            className="absolute top-1 left-1.5 font-mono text-[9px] leading-none px-1.5 py-0.5 rounded bg-[#0f1219]/80 pointer-events-none"
+            className="absolute top-1 left-1.5 font-mono text-[9px] leading-none px-1.5 py-0.5 rounded bg-[#0f1219]/85 pointer-events-none"
             style={{ color: isRow ? '#7dd3fc' : '#c4b5fd' }}
           >
             {isRow ? 'Row' : 'Column'} · {gap}dp
           </span>
         )}
-      </div>
+      </div>,
     );
   }
 
   if (type === 'textfield') {
     if (previewMode && onTextChange) {
-      return (
+      return wrapVisual(
         <input
           type="text"
           value={rawText}
@@ -419,38 +474,39 @@ export const WidgetRenderer: React.FC<WidgetRendererProps> = ({
           onClick={(e) => e.stopPropagation()}
           className="w-full h-full bg-transparent outline-none px-4 text-[14px]"
           style={{
-            border: `1px solid ${props.fg}99`,
+            border: customBorder ?? `1px solid ${props.fg}99`,
             borderRadius: `${rad}px`,
             color: '#1C1B1F',
           }}
-        />
+        />,
       );
     }
-    return (
+    return wrapVisual(
       <div
         className="w-full h-full flex items-center px-4 select-none overflow-hidden"
         style={{
-          border: `1px solid ${props.fg}99`,
+          border: customBorder ?? `1px solid ${props.fg}99`,
           borderRadius: `${rad}px`,
           color: `${props.fg}B3`,
           fontSize: '14px',
         }}
       >
         <span className="truncate">{props.placeholder}</span>
-      </div>
+      </div>,
     );
   }
 
   if (type === 'card') {
-    return (
+    return wrapVisual(
       <div
         className="w-full h-full select-none"
         style={{
-          backgroundColor: props.bg,
+          ...fillStyle,
           borderRadius: `${rad}px`,
-          boxShadow: '0 1px 3px rgba(0,0,0,0.08)',
+          border: customBorder,
+          boxShadow: customShadow ?? '0 1px 3px rgba(0,0,0,0.08)',
         }}
-      />
+      />,
     );
   }
 
@@ -462,7 +518,7 @@ export const WidgetRenderer: React.FC<WidgetRendererProps> = ({
       !imgError;
 
     if (canRenderImg && resolvedMediaSrc) {
-      return (
+      return wrapVisual(
         <img
           src={resolvedMediaSrc}
           alt={element.name}
@@ -473,17 +529,21 @@ export const WidgetRenderer: React.FC<WidgetRendererProps> = ({
           style={{
             borderRadius: `${rad}px`,
             backgroundColor: props.bg,
+            border: customBorder,
+            boxShadow: customShadow,
           }}
-        />
+        />,
       );
     }
-    return (
+    return wrapVisual(
       <div
         className="w-full h-full flex flex-col items-center justify-center gap-1 select-none px-2 text-center"
         style={{
-          backgroundColor: props.bg,
+          ...fillStyle,
           borderRadius: `${rad}px`,
           color: props.fg,
+          border: customBorder,
+          boxShadow: customShadow,
         }}
       >
         <svg width="28" height="24" viewBox="0 0 28 24" fill="none">
@@ -500,14 +560,14 @@ export const WidgetRenderer: React.FC<WidgetRendererProps> = ({
         {imgError && (
           <span className="text-[10px] opacity-75 leading-tight">Bild nicht ladbar</span>
         )}
-      </div>
+      </div>,
     );
   }
 
   if (type === 'switch') {
     const knobSize = h * (checked ? 0.75 : 0.5);
     const left = checked ? w - knobSize - h * 0.125 : h * 0.2;
-    return (
+    return wrapVisual(
       <div
         className="w-full h-full relative select-none transition-colors"
         style={{
@@ -525,12 +585,12 @@ export const WidgetRenderer: React.FC<WidgetRendererProps> = ({
             backgroundColor: checked ? '#FFFFFF' : '#79747E',
           }}
         />
-      </div>
+      </div>,
     );
   }
 
   if (type === 'checkbox') {
-    return (
+    return wrapVisual(
       <div
         className="w-full h-full flex items-center justify-center select-none"
         style={{
@@ -550,14 +610,14 @@ export const WidgetRenderer: React.FC<WidgetRendererProps> = ({
             />
           </svg>
         )}
-      </div>
+      </div>,
     );
   }
 
   if (type === 'slider') {
     const pct = Math.max(0, Math.min(100, value));
     if (previewMode && onSliderChange) {
-      return (
+      return wrapVisual(
         <div className="w-full h-full flex items-center" onClick={(e) => e.stopPropagation()}>
           <input
             type="range"
@@ -568,10 +628,10 @@ export const WidgetRenderer: React.FC<WidgetRendererProps> = ({
             className="w-full cursor-pointer"
             style={{ accentColor: props.fg }}
           />
-        </div>
+        </div>,
       );
     }
-    return (
+    return wrapVisual(
       <div className="w-full h-full relative flex items-center select-none">
         <div className="w-full h-1 rounded-full" style={{ backgroundColor: `${props.fg}3D` }} />
         <div
@@ -587,30 +647,31 @@ export const WidgetRenderer: React.FC<WidgetRendererProps> = ({
             backgroundColor: props.fg,
           }}
         />
-      </div>
+      </div>,
     );
   }
 
   if (type === 'divider') {
-    return (
+    return wrapVisual(
       <div
         className="w-full h-full select-none"
         style={{
-          backgroundColor: props.bg,
+          ...fillStyle,
           borderRadius: `${rad}px`,
         }}
-      />
+      />,
     );
   }
 
   if (type === 'progress') {
     const pct = Math.max(0, Math.min(100, value));
-    return (
+    return wrapVisual(
       <div
         className="w-full h-full relative overflow-hidden select-none"
         style={{
-          backgroundColor: props.bg,
+          ...fillStyle,
           borderRadius: `${rad}px`,
+          border: customBorder,
         }}
       >
         <div
@@ -621,23 +682,24 @@ export const WidgetRenderer: React.FC<WidgetRendererProps> = ({
             borderRadius: `${rad}px`,
           }}
         />
-      </div>
+      </div>,
     );
   }
 
   // Plugin-contributed or custom widget fallback
-  return (
+  return wrapVisual(
     <div
       className="w-full h-full flex flex-col items-center justify-center px-2 text-center select-none overflow-hidden"
       style={{
-        backgroundColor: props.bg || '#EADDFF',
+        ...fillStyle,
         color: props.fg || '#1C1B1F',
         borderRadius: `${rad}px`,
-        border: '1px solid rgba(103,80,164,0.35)',
+        border: customBorder ?? '1px solid rgba(103,80,164,0.35)',
+        boxShadow: customShadow,
       }}
     >
       <span className="text-xs font-semibold truncate max-w-full">{text || type}</span>
       <span className="text-[9px] font-mono opacity-65 truncate max-w-full">Plugin · {type}</span>
-    </div>
+    </div>,
   );
 };

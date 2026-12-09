@@ -30,14 +30,16 @@ import {
   TextCursorInput,
 } from 'lucide-react';
 import { buildContainerMembership } from '../core/model';
+import { hasAnyAnimation } from '../core/motion';
 import { getEnabledPluginWidgets } from '../core/plugins';
 import { WIDGET_DEFS } from '../core/registry';
+import { SCREEN_SNIPPETS } from '../core/templates';
 import type { DocumentController } from '../hooks/useDocument';
 
 interface LeftPanelProps {
   doc: DocumentController;
-  page: 'palette' | 'layers';
-  onPageChange: (page: 'palette' | 'layers') => void;
+  page: 'palette' | 'snippets' | 'layers';
+  onPageChange: (page: 'palette' | 'snippets' | 'layers') => void;
 }
 
 const WIDGET_ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
@@ -178,44 +180,43 @@ export const LeftPanel: React.FC<LeftPanelProps> = ({ doc, page, onPageChange })
   };
 
   return (
-    <aside className="w-[264px] shrink-0 bg-[#12151c] border-r border-[#1d212c] flex flex-col h-full select-none">
-      {/* Tabs */}
-      <div className="flex border-b border-[#1d212c] bg-[#0f1219] p-1 gap-1">
-        <button
-          type="button"
-          onClick={() => onPageChange('palette')}
-          className={`flex-1 py-1.5 px-2 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
-            page === 'palette'
-              ? 'bg-[#8b5cf6]/20 text-white'
-              : 'text-[#8b92a6] hover:text-white hover:bg-[#1c2030]'
-          }`}
-        >
-          Elemente
-        </button>
-        <button
-          type="button"
-          onClick={() => onPageChange('layers')}
-          className={`flex-1 py-1.5 px-2 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
-            page === 'layers'
-              ? 'bg-[#8b5cf6]/20 text-white'
-              : 'text-[#8b92a6] hover:text-white hover:bg-[#1c2030]'
-          }`}
-        >
-          Ebenen ({doc.activeScreen.elements.length})
-        </button>
+    <aside className="w-[268px] shrink-0 bg-[#111520] border-r border-[#202636] flex flex-col h-full select-none">
+      {/* Segmented Tabs */}
+      <div className="flex border-b border-[#202636] bg-[#0e1118] p-1.5 gap-1">
+        {(
+          [
+            { id: 'palette', label: 'Elemente' },
+            { id: 'snippets', label: 'Blöcke' },
+            { id: 'layers', label: `Ebenen (${doc.activeScreen.elements.length})` },
+          ] as const
+        ).map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            onClick={() => onPageChange(tab.id)}
+            className={`flex-1 py-1.5 px-1.5 text-[11px] font-medium rounded-md transition-colors whitespace-nowrap ${
+              page === tab.id
+                ? 'bg-[#1c2336] text-white border border-[#2f3954]'
+                : 'text-[#8b94ab] hover:text-white hover:bg-[#171c29] border border-transparent'
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
       </div>
 
       {page === 'palette' ? (
         <div className="flex flex-col flex-1 min-h-0">
-          <div className="p-2.5 border-b border-[#1d212c] space-y-2">
+          <div className="p-2.5 border-b border-[#202636] space-y-2">
             <div className="relative">
-              <Search className="w-3.5 h-3.5 text-[#717990] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Search className="w-3.5 h-3.5 text-[#6f7891] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Element suchen …"
-                className="w-full bg-[#0b0d12] border border-[#262b39] focus:border-[#8b5cf6] rounded-md pl-8 pr-2.5 py-1.5 text-xs text-[#d7dae3] placeholder-[#717990] outline-none"
+                aria-label="Element suchen"
+                className="w-full bg-[#0a0d14] border border-[#232a3d] focus:border-[#7c5cff] rounded-md pl-8 pr-2.5 py-1.5 text-xs text-[#e2e6f2] placeholder-[#687189] outline-none transition-colors"
               />
             </div>
 
@@ -229,8 +230,8 @@ export const LeftPanel: React.FC<LeftPanelProps> = ({ doc, page, onPageChange })
                   onClick={() => setActiveCategory(cat)}
                   className={`px-2 py-0.5 rounded text-[11px] transition-colors ${
                     activeCategory === cat
-                      ? 'bg-[#8b5cf6]/25 text-white border border-[#8b5cf6]/50'
-                      : 'text-[#8b92a6] hover:text-white hover:bg-[#1c2030] border border-transparent'
+                      ? 'bg-[#7c5cff]/20 text-white border border-[#7c5cff]/55'
+                      : 'text-[#8b94ab] hover:text-white hover:bg-[#191f2e] border border-transparent'
                   }`}
                 >
                   {CATEGORY_SHORT_LABELS[cat] ?? cat}
@@ -247,7 +248,7 @@ export const LeftPanel: React.FC<LeftPanelProps> = ({ doc, page, onPageChange })
             ) : (
               grouped.map((group) => (
                 <div key={group.category} className="space-y-2">
-                  <div className="text-[11px] font-semibold text-[#717990] tracking-wide">
+                  <div className="text-[11px] font-semibold text-[#7b849c]">
                     {group.category}
                   </div>
                   <div className="grid grid-cols-2 gap-1.5">
@@ -264,13 +265,13 @@ export const LeftPanel: React.FC<LeftPanelProps> = ({ doc, page, onPageChange })
                           }}
                           onClick={() => doc.addElementAtCenter(wd.type)}
                           title={`${wd.label} auf den Canvas ziehen oder klicken`}
-                          className="min-h-[50px] bg-[#171c28] border border-[#272e40] hover:border-[#8b5cf6] hover:bg-[#211d35] hover:text-white rounded-lg px-2 py-1.5 text-left text-xs font-medium text-[#d7dae3] transition-colors cursor-grab active:cursor-grabbing flex flex-col justify-between gap-1"
+                          className="min-h-[48px] bg-[#161b29] border border-[#242c40] hover:border-[#7c5cff] hover:bg-[#1d2236] hover:text-white rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-[#dde2ee] transition-colors cursor-grab active:cursor-grabbing flex flex-col justify-between gap-1"
                         >
                           <div className="flex items-center gap-1.5 min-w-0">
-                            <Icon className="w-3.5 h-3.5 text-[#c4b5fd] shrink-0" />
+                            <Icon className="w-3.5 h-3.5 text-[#a78bfa] shrink-0" />
                             <span className="truncate">{wd.label}</span>
                           </div>
-                          <span className="text-[10px] text-[#717990] font-mono tabular-nums">
+                          <span className="text-[10px] text-[#6d768e] font-mono tabular-nums">
                             {wd.w}×{wd.h}
                           </span>
                         </button>
@@ -280,16 +281,32 @@ export const LeftPanel: React.FC<LeftPanelProps> = ({ doc, page, onPageChange })
                 </div>
               ))
             )}
-
-            <div className="bg-[#151a25] border border-dashed border-[#30374a] rounded-lg p-2.5 text-[11px] text-[#8b92a6] leading-relaxed">
-              Tipp: Klicken fügt ein Element mittig ein. Elemente in einen <span className="text-[#c4b5fd]">Column</span>- oder <span className="text-[#7dd3fc]">Row</span>-Container ziehen, um Compose-Stacks zu bilden.
-            </div>
           </div>
+        </div>
+      ) : page === 'snippets' ? (
+        <div className="flex flex-col flex-1 min-h-0 p-3 space-y-2.5 overflow-y-auto">
+          <div className="text-[11px] text-[#8b94ab] leading-relaxed">
+            Fertige Abschnitte übernehmen automatisch dein aktives App-Theme.
+          </div>
+          {SCREEN_SNIPPETS.map((snippet) => (
+            <button
+              key={snippet.id}
+              type="button"
+              onClick={() => doc.insertSnippet(snippet.id)}
+              className="w-full text-left p-2.5 rounded-lg bg-[#161b29] border border-[#242c40] hover:border-[#7c5cff] hover:bg-[#1c2135] transition-colors space-y-1"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-white truncate">{snippet.name}</span>
+                <span className="text-[10px] text-[#8b94ab] shrink-0">{snippet.category}</span>
+              </div>
+              <p className="text-[11px] text-[#8b94ab] leading-snug">{snippet.description}</p>
+            </button>
+          ))}
         </div>
       ) : (
         <div className="flex flex-col flex-1 min-h-0 p-2.5 gap-2.5">
-          <div className="text-[11px] text-[#8b92a6] leading-snug">
-            <span className="text-[#d7dae3] font-medium">{doc.activeScreen.name}</span> · oben = Vordergrund. Strg/Shift für Mehrfachauswahl.
+          <div className="text-[11px] text-[#8b94ab] leading-snug">
+            <span className="text-[#e2e6f2] font-medium">{doc.activeScreen.name}</span> · oben = Vordergrund.
           </div>
 
           <div className="flex-1 overflow-y-auto space-y-1 pr-0.5">
@@ -301,6 +318,7 @@ export const LeftPanel: React.FC<LeftPanelProps> = ({ doc, page, onPageChange })
               reversedLayers.map((el) => {
                 const selected = doc.selection.includes(el.id);
                 const hidden = Boolean(el.props.hidden);
+                const animated = hasAnyAnimation(el);
                 const parentContainer = childToContainerName.get(el.id);
                 return (
                   <button
@@ -309,17 +327,18 @@ export const LeftPanel: React.FC<LeftPanelProps> = ({ doc, page, onPageChange })
                     onClick={(e) => handleLayerClick(e, el.id)}
                     className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md text-left text-xs transition-colors ${
                       selected
-                        ? 'bg-[#8b5cf6]/25 text-white border border-[#8b5cf6]/50'
-                        : 'text-[#d7dae3] hover:bg-[#1c2030] border border-transparent'
+                        ? 'bg-[#7c5cff]/20 text-white border border-[#7c5cff]/50'
+                        : 'text-[#dde2ee] hover:bg-[#191f2e] border border-transparent'
                     }`}
                   >
                     <div className="min-w-0 flex-1">
                       <div className={`truncate font-medium ${hidden ? 'opacity-50 line-through' : ''}`}>
                         {el.name}
                       </div>
-                      <div className="text-[10px] text-[#8b92a6] truncate">
+                      <div className="text-[10px] text-[#858fa6] truncate">
                         {el.type}
                         {parentContainer ? ` · in ${parentContainer}` : ''}
+                        {animated ? ' · Motion' : ''}
                         {el.visibleWhen ? ` · if ${el.visibleWhen}` : ''}
                         {hidden ? ' · versteckt' : ''}
                       </div>
@@ -332,14 +351,15 @@ export const LeftPanel: React.FC<LeftPanelProps> = ({ doc, page, onPageChange })
           </div>
 
           {/* Layer reorder controls */}
-          <div className="space-y-1.5 pt-2 border-t border-[#1d212c]">
+          <div className="space-y-1.5 pt-2 border-t border-[#202636]">
             <div className="grid grid-cols-4 gap-1">
               <button
                 type="button"
                 disabled={doc.selection.length === 0}
                 onClick={() => reorderSelected('back')}
+                aria-label="Ganz nach hinten"
                 title="Ganz hinten"
-                className="flex items-center justify-center py-1.5 bg-[#1c2030] border border-[#2a3042] hover:border-[#8b5cf6] disabled:opacity-40 rounded-md text-[#d7dae3]"
+                className="flex items-center justify-center py-1.5 bg-[#171c2b] border border-[#262e42] hover:border-[#7c5cff] disabled:opacity-40 rounded-md text-[#dde2ee]"
               >
                 <ArrowDownToLine className="w-3.5 h-3.5" />
               </button>
@@ -347,8 +367,9 @@ export const LeftPanel: React.FC<LeftPanelProps> = ({ doc, page, onPageChange })
                 type="button"
                 disabled={doc.selection.length === 0}
                 onClick={() => reorderSelected('backward')}
+                aria-label="Nach hinten"
                 title="Nach hinten"
-                className="flex items-center justify-center py-1.5 bg-[#1c2030] border border-[#2a3042] hover:border-[#8b5cf6] disabled:opacity-40 rounded-md text-[#d7dae3]"
+                className="flex items-center justify-center py-1.5 bg-[#171c2b] border border-[#262e42] hover:border-[#7c5cff] disabled:opacity-40 rounded-md text-[#dde2ee]"
               >
                 <ArrowDown className="w-3.5 h-3.5" />
               </button>
@@ -356,8 +377,9 @@ export const LeftPanel: React.FC<LeftPanelProps> = ({ doc, page, onPageChange })
                 type="button"
                 disabled={doc.selection.length === 0}
                 onClick={() => reorderSelected('forward')}
+                aria-label="Nach vorne"
                 title="Nach vorne"
-                className="flex items-center justify-center py-1.5 bg-[#1c2030] border border-[#2a3042] hover:border-[#8b5cf6] disabled:opacity-40 rounded-md text-[#d7dae3]"
+                className="flex items-center justify-center py-1.5 bg-[#171c2b] border border-[#262e42] hover:border-[#7c5cff] disabled:opacity-40 rounded-md text-[#dde2ee]"
               >
                 <ArrowUp className="w-3.5 h-3.5" />
               </button>
@@ -365,8 +387,9 @@ export const LeftPanel: React.FC<LeftPanelProps> = ({ doc, page, onPageChange })
                 type="button"
                 disabled={doc.selection.length === 0}
                 onClick={() => reorderSelected('front')}
+                aria-label="Ganz nach vorne"
                 title="Ganz vorne"
-                className="flex items-center justify-center py-1.5 bg-[#1c2030] border border-[#2a3042] hover:border-[#8b5cf6] disabled:opacity-40 rounded-md text-[#d7dae3]"
+                className="flex items-center justify-center py-1.5 bg-[#171c2b] border border-[#262e42] hover:border-[#7c5cff] disabled:opacity-40 rounded-md text-[#dde2ee]"
               >
                 <ArrowUpToLine className="w-3.5 h-3.5" />
               </button>
@@ -376,7 +399,7 @@ export const LeftPanel: React.FC<LeftPanelProps> = ({ doc, page, onPageChange })
                 type="button"
                 disabled={doc.selection.length === 0}
                 onClick={toggleHiddenSelected}
-                className="flex items-center justify-center gap-1.5 py-1.5 px-2 bg-[#1c2030] border border-[#2a3042] hover:border-[#8b5cf6] disabled:opacity-40 rounded-md text-[11px] text-[#d7dae3] whitespace-nowrap"
+                className="flex items-center justify-center gap-1.5 py-1.5 px-2 bg-[#171c2b] border border-[#262e42] hover:border-[#7c5cff] disabled:opacity-40 rounded-md text-[11px] text-[#dde2ee] whitespace-nowrap"
               >
                 <Eye className="w-3.5 h-3.5" />
                 Sichtbar
@@ -385,7 +408,7 @@ export const LeftPanel: React.FC<LeftPanelProps> = ({ doc, page, onPageChange })
                 type="button"
                 disabled={doc.selection.length === 0}
                 onClick={doc.deleteSelected}
-                className="flex items-center justify-center gap-1.5 py-1.5 px-2 bg-[#1c2030] border border-[#2a3042] hover:border-rose-500/70 hover:text-rose-300 disabled:opacity-40 rounded-md text-[11px] text-[#d7dae3] whitespace-nowrap"
+                className="flex items-center justify-center gap-1.5 py-1.5 px-2 bg-[#171c2b] border border-[#262e42] hover:border-rose-500/70 hover:text-rose-300 disabled:opacity-40 rounded-md text-[11px] text-[#dde2ee] whitespace-nowrap"
               >
                 <Trash2 className="w-3.5 h-3.5" />
                 Löschen
