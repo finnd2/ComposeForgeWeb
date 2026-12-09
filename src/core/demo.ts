@@ -9,6 +9,7 @@ import { createDefaultMotion, createDefaultScreenTransition } from './motion';
 import { createEmptyPluginConfig } from './plugins';
 import { getWidgetDef } from './registry';
 import { createDefaultTheme } from './theme';
+import { CURRENT_SCHEMA_VERSION } from './migrations';
 
 function el(
   type: string,
@@ -273,6 +274,7 @@ export function createDemoProject(): Project {
   ];
 
   const project: Project = {
+    schemaVersion: CURRENT_SCHEMA_VERSION,
     name: 'Demo-App',
     packageName: 'com.example.composeforge',
     scaleMode: 'proportional',

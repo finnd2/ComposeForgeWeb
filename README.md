@@ -10,6 +10,23 @@ Real-Time Visual UI Designer and Logic Builder for Android apps outputting **Kot
 - **Interactive Preview**: Test screen navigation, interactive widgets, connections, and `ActionRegistry` dispatches live inside the browser.
 - **Kotlin & Android Project Export**: Preview generated Kotlin Compose files live (`Strg+K`) and download either Kotlin sources or a ready-to-open Android Gradle project archive (`.zip`) including `ANLEITUNG.md` and drawable media resources.
 
+## Build & Export — what this does and does not do
+
+ComposeForge generates **Kotlin sources, Gradle configuration and resources**. It does **not** build an
+APK in the browser. Compiling happens in Android Studio or via Gradle on your machine
+(`./gradlew assembleDebug` / `./setup-gradle-wrapper.sh`).
+
+## Project files, autosave and recovery
+
+- The working document is autosaved to browser storage every 400 ms (debounced) and flushed when the
+  tab is hidden. **If storage is full, the studio says so** and offers an immediate file export —
+  autosave never fails silently.
+- `Strg+S` writes to a real file via the File System Access API where available, and falls back to a
+  download otherwise.
+- The last 5 snapshots are kept in a recovery journal, so a damaged document can be stepped back.
+- Projects carry a `schemaVersion`; older files are migrated forward on load, and a file from a newer
+  build is never silently downgraded.
+
 ## Development
 
 ```bash

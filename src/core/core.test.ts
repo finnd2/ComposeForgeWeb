@@ -1,5 +1,5 @@
-import { describe, it } from 'node:test';
-import assert from 'node:assert/strict';
+import { describe, it, expect } from 'vitest';
+
 
 import { createDemoProject } from './demo';
 import {
@@ -44,11 +44,11 @@ function makeEl(partial: Partial<Element> & Pick<Element, 'id' | 'type' | 'name'
 
 describe('previewRuntime pure logic', () => {
   it('parses Kotlin state literals accurately', () => {
-    assert.equal(parseStateLiteral('String', '"Hallo Welt"'), 'Hallo Welt');
-    assert.equal(parseStateLiteral('Boolean', 'true'), true);
-    assert.equal(parseStateLiteral('Boolean', 'false'), false);
-    assert.equal(parseStateLiteral('Int', '42'), 42);
-    assert.equal(parseStateLiteral('Float', '3.5f'), 3.5);
+    expect(parseStateLiteral('String', '"Hallo Welt"')).toBe('Hallo Welt');
+    expect(parseStateLiteral('Boolean', 'true')).toBe(true);
+    expect(parseStateLiteral('Boolean', 'false')).toBe(false);
+    expect(parseStateLiteral('Int', '42')).toBe(42);
+    expect(parseStateLiteral('Float', '3.5f')).toBe(3.5);
   });
 
   it('evaluates conditional visibility expressions and compiles to Kotlin', () => {
@@ -58,34 +58,28 @@ describe('previewRuntime pure logic', () => {
       { id: 's3', name: 'isHidden', type: 'Boolean', initial: 'false' },
     ]);
 
-    assert.equal(evaluateVisibilityCondition('status == "aktiv"', state), true);
-    assert.equal(evaluateVisibilityCondition('status == "bereit"', state), false);
-    assert.equal(evaluateVisibilityCondition('!isHidden && count >= 5', state), true);
-    assert.equal(evaluateVisibilityCondition('isHidden || count < 2', state), false);
+    expect(evaluateVisibilityCondition('status == "aktiv"', state)).toBe(true);
+    expect(evaluateVisibilityCondition('status == "bereit"', state)).toBe(false);
+    expect(evaluateVisibilityCondition('!isHidden && count >= 5', state)).toBe(true);
+    expect(evaluateVisibilityCondition('isHidden || count < 2', state)).toBe(false);
 
-    assert.equal(
-      compileConditionToKotlin('status == "status" && !isHidden', ['status', 'isHidden']),
-      'appState.status == "status" && !appState.isHidden',
-    );
+    expect(compileConditionToKotlin('status == "status" && !isHidden', ['status', 'isHidden'])).toBe('appState.status == "status" && !appState.isHidden');
   });
 
   it('interpolates ${appState.<name>} and evaluates set_state assignments', () => {
     const state = { status: 'bereit', count: 2, active: false };
-    assert.equal(
-      interpolateAppStateText('Status: ${appState.status} (#${count})', state),
-      'Status: bereit (#2)',
-    );
-    assert.equal(evaluateStateAssignment('Int', 'count + 3', state), 5);
-    assert.equal(evaluateStateAssignment('Boolean', '!active', state), true);
-    assert.equal(evaluateStateAssignment('String', '"fertig"', state), 'fertig');
+    expect(interpolateAppStateText('Status: ${appState.status} (#${count})', state)).toBe('Status: bereit (#2)');
+    expect(evaluateStateAssignment('Int', 'count + 3', state)).toBe(5);
+    expect(evaluateStateAssignment('Boolean', '!active', state)).toBe(true);
+    expect(evaluateStateAssignment('String', '"fertig"', state)).toBe('fertig');
   });
 });
 
 describe('exportDiff & user-owned file protection', () => {
   it('computes line diffs and excludes AppLogic.kt / MainActivity.kt from Update-Only Re-Export', () => {
     const diffLines = computeLineDiff('a\nb\nc', 'a\nb2\nc\nd');
-    assert.equal(diffLines.filter((l) => l.kind === 'add').length, 2);
-    assert.equal(diffLines.filter((l) => l.kind === 'remove').length, 1);
+    expect(diffLines.filter((l) => l.kind === 'add').length).toBe(2);
+    expect(diffLines.filter((l) => l.kind === 'remove').length).toBe(1);
 
     const project = createDemoProject();
     const initialFiles = androidProjectFiles(project);
@@ -93,23 +87,19 @@ describe('exportDiff & user-owned file protection', () => {
 
     // Mutate a screen text element so only that Screen.kt and metadata change
     const textEl = project.screens[0].elements.find((e) => e.type === 'text');
-    if (!textEl) assert.fail('expected a text element on demo start screen');
+    if (!textEl) expect.fail('expected a text element on demo start screen');
     textEl.props.text = 'Geänderter Titel';
     const nextFiles = androidProjectFiles(project);
     const diffs = computeFileDiffs(nextFiles, baseline);
 
     const appLogic = diffs.find((d) => d.path.endsWith('AppLogic.kt'));
     const mainActivity = diffs.find((d) => d.path.endsWith('MainActivity.kt'));
-    assert.equal(appLogic?.status, 'protected');
-    assert.equal(mainActivity?.status, 'protected');
+    expect(appLogic?.status).toBe('protected');
+    expect(mainActivity?.status).toBe('protected');
 
     const updateFiles = selectUpdateExportFiles(diffs);
-    assert.ok(updateFiles.length > 0, 'expected modified screen files in update export');
-    assert.equal(
-      updateFiles.some((f) => f.path.endsWith('AppLogic.kt') || f.path.endsWith('MainActivity.kt')),
-      false,
-      'user-owned files must never be included in selective update export',
-    );
+    expect(updateFiles.length > 0).toBeTruthy();
+    expect(updateFiles.some((f) => f.path.endsWith('AppLogic.kt') || f.path.endsWith('MainActivity.kt'))).toBe(false);
   });
 });
 
@@ -117,16 +107,12 @@ describe('plugins, binary-free Android template, and Kotlin Compose exporter', (
   it('keeps base Android template binary-free and injects enabled plugin Gradle deps + permissions', () => {
     const project = createDemoProject();
     const baseFiles = androidProjectFiles(project);
-    assert.equal(
-      baseFiles.some((f) => f.path.endsWith('.jar') || f.path.endsWith('.apk')),
-      false,
-      'base template must not bundle binary JAR/APK files',
-    );
-    assert.ok(baseFiles.some((f) => f.path === 'setup-gradle-wrapper.sh'));
-    assert.ok(baseFiles.some((f) => f.path === 'setup-gradle-wrapper.bat'));
+    expect(baseFiles.some((f) => f.path.endsWith('.jar') || f.path.endsWith('.apk'))).toBe(false);
+    expect(baseFiles.some((f) => f.path === 'setup-gradle-wrapper.sh')).toBeTruthy();
+    expect(baseFiles.some((f) => f.path === 'setup-gradle-wrapper.bat')).toBeTruthy();
 
     const baseGradle = baseFiles.find((f) => f.path === 'app/build.gradle.kts')!.code;
-    assert.equal(baseGradle.includes('coil-compose'), false);
+    expect(baseGradle.includes('coil-compose')).toBe(false);
 
     // Enable Coil + custom plugin
     const customManifest = normalizePluginManifest({
@@ -136,7 +122,7 @@ describe('plugins, binary-free Android template, and Kotlin Compose exporter', (
       gradleDependencies: ['implementation("com.jakewharton.timber:timber:5.0.1")'],
       permissions: ['android.permission.VIBRATE'],
     });
-    if (!customManifest) assert.fail('expected valid customManifest');
+    if (!customManifest) expect.fail('expected valid customManifest');
     project.plugins.custom.push(customManifest);
     project.plugins.enabled.push('coil', 'timber');
 
@@ -144,10 +130,10 @@ describe('plugins, binary-free Android template, and Kotlin Compose exporter', (
     const nextGradle = withPlugins.find((f) => f.path === 'app/build.gradle.kts')!.code;
     const nextManifest = withPlugins.find((f) => f.path.endsWith('AndroidManifest.xml'))!.code;
 
-    assert.ok(nextGradle.includes('io.coil-kt:coil-compose:2.7.0'));
-    assert.ok(nextGradle.includes('com.jakewharton.timber:timber:5.0.1'));
-    assert.ok(nextManifest.includes('android.permission.INTERNET'));
-    assert.ok(nextManifest.includes('android.permission.VIBRATE'));
+    expect(nextGradle.includes('io.coil-kt:coil-compose:2.7.0')).toBeTruthy();
+    expect(nextGradle.includes('com.jakewharton.timber:timber:5.0.1')).toBeTruthy();
+    expect(nextManifest.includes('android.permission.INTERNET')).toBeTruthy();
+    expect(nextManifest.includes('android.permission.VIBRATE')).toBeTruthy();
   });
 
   it('emits Stack containers (Column/Row), scrollable screens, visibleWhen, templates, Coil AsyncImage, and all new M3 widgets', () => {
@@ -289,10 +275,7 @@ describe('plugins, binary-free Android template, and Kotlin Compose exporter', (
     ensureProjectBlocks(project);
 
     const membership = buildContainerMembership(project.screens[0]);
-    assert.deepEqual(
-      (membership.get('col1') ?? []).map((e) => e.id),
-      ['txt1', 'li1'],
-    );
+    expect((membership.get('col1') ?? []).map((e) => e.id)).toEqual(['txt1', 'li1']);
 
     const tinyPngDataUrl =
       'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
@@ -301,24 +284,22 @@ describe('plugins, binary-free Android template, and Kotlin Compose exporter', (
     const screenKt = files.find((f) => f.path.endsWith('Screen.kt'))!.code;
     const appStateKt = files.find((f) => f.path.endsWith('AppState.kt'))!.code;
 
-    assert.ok(appStateKt.includes('var user: String by mutableStateOf("Finn")'));
-    assert.ok(screenKt.includes('verticalScroll(rememberScrollState())'));
-    assert.ok(screenKt.includes('Column('));
-    assert.ok(screenKt.includes('Arrangement.spacedBy((10f * s).dp)'));
-    assert.ok(screenKt.includes('if (appState.showBanner)'));
-    assert.ok(screenKt.includes('"Hallo ${appState.user}"'));
-    assert.ok(screenKt.includes('FilterChip('));
-    assert.ok(screenKt.includes('RadioButton('));
-    assert.ok(screenKt.includes('NavigationBar('));
-    assert.ok(screenKt.includes('FilledTonalIconButton('));
-    assert.ok(screenKt.includes('AsyncImage('));
-    assert.ok(screenKt.includes('https://example.com/banner.png'));
-    assert.ok(screenKt.includes('painterResource(R.drawable.'));
-    assert.ok(
-      files.some(
+    expect(appStateKt.includes('var user: String by mutableStateOf("Finn")')).toBeTruthy();
+    expect(screenKt.includes('verticalScroll(rememberScrollState())')).toBeTruthy();
+    expect(screenKt.includes('Column(')).toBeTruthy();
+    expect(screenKt.includes('Arrangement.spacedBy((10f * s).dp)')).toBeTruthy();
+    expect(screenKt.includes('if (appState.showBanner)')).toBeTruthy();
+    expect(screenKt.includes('"Hallo ${appState.user}"')).toBeTruthy();
+    expect(screenKt.includes('FilterChip(')).toBeTruthy();
+    expect(screenKt.includes('RadioButton(')).toBeTruthy();
+    expect(screenKt.includes('NavigationBar(')).toBeTruthy();
+    expect(screenKt.includes('FilledTonalIconButton(')).toBeTruthy();
+    expect(screenKt.includes('AsyncImage(')).toBeTruthy();
+    expect(screenKt.includes('https://example.com/banner.png')).toBeTruthy();
+    expect(screenKt.includes('painterResource(R.drawable.')).toBeTruthy();
+    expect(files.some(
         (f) => f.path.includes('drawable-nodpi/') && f.path.endsWith('.png') && Boolean(f.binaryBase64),
-      ),
-    );
+      )).toBeTruthy();
   });
 });
 
@@ -336,9 +317,9 @@ describe('ComposeForge 2.0: Theme Studio, Motion Engine, Templates & Logic Block
   const { applyStateMutation, evaluateInputValidation } = await import('./previewRuntime');
 
   it('evaluates easings, motion timelines, stagger ordering, and emits MotionHelpers.kt', () => {
-    assert.equal(evaluateEasing('easeOut', 0), 0);
-    assert.equal(evaluateEasing('easeOut', 1), 1);
-    assert.ok(evaluateEasing('easeOut', 0.5) > 0.5);
+    expect(evaluateEasing('easeOut', 0)).toBe(0);
+    expect(evaluateEasing('easeOut', 1)).toBe(1);
+    expect(evaluateEasing('easeOut', 0.5) > 0.5).toBeTruthy();
 
     const motion = createDefaultMotion();
     motion.enter = {
@@ -350,31 +331,31 @@ describe('ComposeForge 2.0: Theme Studio, Motion Engine, Templates & Logic Block
     };
 
     const before = evaluateElementMotionAtTime(motion, 50);
-    assert.equal(before.opacity, 0);
-    assert.equal(before.translateY, 32);
+    expect(before.opacity).toBe(0);
+    expect(before.translateY).toBe(32);
 
     const mid = evaluateElementMotionAtTime(motion, 300);
-    assert.ok(mid.opacity > 0.5 && mid.translateY < 16);
+    expect(mid.opacity > 0.5 && mid.translateY < 16).toBeTruthy();
 
     const done = evaluateElementMotionAtTime(motion, 600);
-    assert.equal(done.opacity, 1);
-    assert.equal(done.translateY, 0);
+    expect(done.opacity).toBe(1);
+    expect(done.translateY).toBe(0);
 
     const els = [
       makeEl({ id: 'b', type: 'card', name: 'Unten', x: 16, y: 200, animations: motion }),
       makeEl({ id: 'a', type: 'text', name: 'Oben', x: 16, y: 40, animations: motion }),
     ];
     const staggered = computeStaggeredDelays(els, 80, 0);
-    assert.deepEqual(staggered, [
+    expect(staggered).toEqual([
       { id: 'a', delayMs: 0 },
       { id: 'b', delayMs: 80 },
     ]);
-    assert.ok(getScreenTimelineDuration(els) >= 500);
+    expect(getScreenTimelineDuration(els) >= 500).toBeTruthy();
 
     const helpersKt = generateMotionHelpersKotlin('com.example.demo');
-    assert.ok(helpersKt.includes('fun Modifier.cfEnterMotion'));
-    assert.ok(helpersKt.includes('fun Modifier.cfTapMotion'));
-    assert.ok(helpersKt.includes('fun Modifier.cfLoopMotion'));
+    expect(helpersKt.includes('fun Modifier.cfEnterMotion')).toBeTruthy();
+    expect(helpersKt.includes('fun Modifier.cfTapMotion')).toBeTruthy();
+    expect(helpersKt.includes('fun Modifier.cfLoopMotion')).toBeTruthy();
   });
 
   it('applies Material 3 themes across all screens and generates AppTheme.kt', () => {
@@ -382,66 +363,57 @@ describe('ComposeForge 2.0: Theme Studio, Motion Engine, Templates & Logic Block
     const darkTheme = THEME_PRESETS.find((t) => t.id === 'midnight_slate')!.theme;
     applyThemeToProject(project, darkTheme, true);
 
-    assert.equal(project.theme.presetId, 'midnight_slate');
-    assert.equal(project.screens[0].bg, darkTheme.background);
+    expect(project.theme.presetId).toBe('midnight_slate');
+    expect(project.screens[0].bg).toBe(darkTheme.background);
 
     const themeKt = generateAppThemeKotlin('com.example.demo', darkTheme);
-    assert.ok(themeKt.includes('darkColorScheme('));
-    assert.ok(themeKt.includes('fun AppTheme('));
+    expect(themeKt.includes('darkColorScheme(')).toBeTruthy();
+    expect(themeKt.includes('fun AppTheme(')).toBeTruthy();
   });
 
   it('evaluates state mutations and input validation accurately', () => {
-    assert.equal(applyStateMutation(3, 'Int', 'increment', '2'), 5);
-    assert.equal(applyStateMutation(3, 'Int', 'decrement', '1'), 2);
-    assert.equal(applyStateMutation(false, 'Boolean', 'toggle'), true);
-    assert.equal(applyStateMutation('abc', 'String', 'clear'), '');
+    expect(applyStateMutation(3, 'Int', 'increment', '2')).toBe(5);
+    expect(applyStateMutation(3, 'Int', 'decrement', '1')).toBe(2);
+    expect(applyStateMutation(false, 'Boolean', 'toggle')).toBe(true);
+    expect(applyStateMutation('abc', 'String', 'clear')).toBe('');
 
-    assert.equal(evaluateInputValidation('', 'required').valid, false);
-    assert.equal(evaluateInputValidation('hello', 'required').valid, true);
-    assert.equal(evaluateInputValidation('invalid', 'email').valid, false);
-    assert.equal(evaluateInputValidation('user@example.com', 'email').valid, true);
-    assert.equal(evaluateInputValidation('12345', 'min6').valid, false);
-    assert.equal(evaluateInputValidation('123456', 'min6').valid, true);
-    assert.equal(evaluateInputValidation('42.5', 'number').valid, true);
-    assert.equal(evaluateInputValidation('abc', 'number').valid, false);
+    expect(evaluateInputValidation('', 'required').valid).toBe(false);
+    expect(evaluateInputValidation('hello', 'required').valid).toBe(true);
+    expect(evaluateInputValidation('invalid', 'email').valid).toBe(false);
+    expect(evaluateInputValidation('user@example.com', 'email').valid).toBe(true);
+    expect(evaluateInputValidation('12345', 'min6').valid).toBe(false);
+    expect(evaluateInputValidation('123456', 'min6').valid).toBe(true);
+    expect(evaluateInputValidation('42.5', 'number').valid).toBe(true);
+    expect(evaluateInputValidation('abc', 'number').valid).toBe(false);
   });
 
   it('exports all 4 App Templates with AppTheme.kt, MotionHelpers.kt, persisted AppState, and NavHost transitions', () => {
-    assert.equal(APP_TEMPLATES.length, 4);
-    assert.equal(SCREEN_SNIPPETS.length, 5);
+    expect(APP_TEMPLATES.length).toBe(4);
+    expect(SCREEN_SNIPPETS.length).toBe(5);
 
     for (const tpl of APP_TEMPLATES) {
       const proj = tpl.create();
       const files = exportKotlinCompose(proj);
-      assert.ok(
-        files.some((f) => f.path.endsWith('AppTheme.kt')),
-        `${tpl.id} should emit AppTheme.kt`,
-      );
-      assert.ok(
-        files.some((f) => f.path.endsWith('MotionHelpers.kt')),
-        `${tpl.id} should emit MotionHelpers.kt`,
-      );
+      expect(files.some((f) => f.path.endsWith('AppTheme.kt'))).toBeTruthy();
+      expect(files.some((f) => f.path.endsWith('MotionHelpers.kt'))).toBeTruthy();
       const genApp = files.find((f) => f.code.includes('fun GeneratedApp('))!.code;
-      assert.ok(genApp.includes('AppTheme {'), `${tpl.id} should wrap NavHost in AppTheme`);
-      assert.ok(genApp.includes('enterTransition ='), `${tpl.id} should emit NavHost transitions`);
+      expect(genApp.includes('AppTheme {')).toBeTruthy();
+      expect(genApp.includes('enterTransition =')).toBeTruthy();
     }
 
     // PulseFit specifically uses persisted sharedState + AlertDialog + Snackbar + Gradient Card
     const pulseFit = APP_TEMPLATES.find((t) => t.id === 'pulsefit')!.create();
     const pfFiles = exportKotlinCompose(pulseFit);
     const appStateKt = pfFiles.find((f) => f.path.endsWith('AppState.kt'))!.code;
-    assert.ok(
-      appStateKt.includes('SharedPreferences'),
-      'PulseFit persisted states should generate SharedPreferences persistence in AppState.kt',
-    );
+    expect(appStateKt.includes('SharedPreferences')).toBeTruthy();
     const screenCode = pfFiles
       .filter((f) => f.path.endsWith('Screen.kt'))
       .map((f) => f.code)
       .join('\n');
-    assert.ok(screenCode.includes('Brush.linearGradient'), 'PulseFit hero should export gradient');
-    assert.ok(screenCode.includes('AlertDialog('), 'PulseFit reset button should export AlertDialog');
-    assert.ok(screenCode.includes('Snackbar('), 'PulseFit should export Material 3 Snackbar');
-    assert.ok(screenCode.includes('.cfEnterMotion('), 'PulseFit should export enter motion modifiers');
+    expect(screenCode.includes('Brush.linearGradient')).toBeTruthy();
+    expect(screenCode.includes('AlertDialog(')).toBeTruthy();
+    expect(screenCode.includes('Snackbar(')).toBeTruthy();
+    expect(screenCode.includes('.cfEnterMotion(')).toBeTruthy();
   });
 });
 
