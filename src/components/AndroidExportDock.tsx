@@ -20,6 +20,11 @@ import {
   type BaselineSnapshot,
   type FileDiffStatus,
 } from '../core/exportDiff';
+import { formatLintIssues, lintEmittedFiles, type LintIssue } from '../core/emitterLint';
+import { allElements } from '../core/model';
+import { exportKotlinCompose } from '../core/kotlinExporter';
+import { recordError } from '../core/diagnostics';
+import { t } from '../i18n';
 import { getEnabledPlugins } from '../core/plugins';
 import type { DocumentController } from '../hooks/useDocument';
 
@@ -125,7 +130,51 @@ export const AndroidExportDock: React.FC<AndroidExportDockProps> = ({
 
   const enabledPlugins = getEnabledPlugins(doc.project.plugins);
 
+  /**
+   * Structural lint of the exact bytes that would be written. Blocking issues stop the export;
+   * advisories (empty handlers) are shown but do not block.
+   */
+  const lint = useMemo(() => {
+    const generate = () => {
+      const files = [...exportKotlinCompose(doc.project), ...androidProjectFiles(doc.project)];
+      const elementIds = allElements(doc.project).map((e) => e.id);
+      const issues = lintEmittedFiles(files, { elementIds, includeWarnings: true });
+      return {
+        blocking: issues.filter((i) => i.severity === 'error'),
+        advisory: issues.filter((i) => i.severity === 'warning'),
+      };
+    };
+    try {
+      return generate();
+    } catch (error) {
+      recordError({
+        kind: 'export',
+        message: 'Export-Prüfung fehlgeschlagen.',
+        stack: error instanceof Error ? error.stack : undefined,
+      });
+      return {
+        blocking: [
+          {
+            file: '—',
+            line: 0,
+            rule: 'unknown-symbol' as const,
+            severity: 'error' as const,
+            message:
+              error instanceof Error
+                ? `Projekt konnte nicht geprüft werden: ${error.message}`
+                : 'Projekt konnte nicht geprüft werden.',
+          },
+        ] as LintIssue[],
+        advisory: [] as LintIssue[],
+      };
+    }
+  }, [doc.project]);
+
   const handleDownloadAndroidZip = async () => {
+    if (lint.blocking.length > 0) {
+      doc.notify(t('export.blockedToast', { count: lint.blocking.length }));
+      return;
+    }
     setExporting(true);
     try {
       const files = await prepareAndroidProjectFiles(doc.project);
@@ -140,6 +189,10 @@ export const AndroidExportDock: React.FC<AndroidExportDockProps> = ({
   };
 
   const handleDownloadSelectiveUpdateZip = async () => {
+    if (lint.blocking.length > 0) {
+      doc.notify(t('export.blockedToast', { count: lint.blocking.length }));
+      return;
+    }
     setExporting(true);
     try {
       const freshFiles = await prepareAndroidProjectFiles(doc.project);
@@ -177,7 +230,7 @@ export const AndroidExportDock: React.FC<AndroidExportDockProps> = ({
       <div className="h-10 px-3 bg-[#0f1219] border-b border-[#1d212c] flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2 min-w-0">
           <span className="text-xs font-semibold text-white whitespace-nowrap hidden 2xl:inline">
-            Android / APK
+            Android-Projekt
           </span>
           <div className="flex items-center gap-0.5 bg-[#12151c] p-0.5 rounded-md border border-[#1d212c]">
             <button
@@ -215,8 +268,27 @@ export const AndroidExportDock: React.FC<AndroidExportDockProps> = ({
               Anleitung
             </button>
           </div>
-          <span className="text-[11px] text-[#8b92a6] font-mono tabular-nums hidden 2xl:inline">
-            {sizeLabel}
+          <span className="flex items-center gap-2 text-[11px] font-mono tabular-nums">
+            {lint.blocking.length > 0 ? (
+              <span
+                className="rounded bg-[#3a1520] px-1.5 py-0.5 text-[#ff9db0]"
+                title={formatLintIssues(lint.blocking, 8)}
+              >
+                ✗ {t('export.gateErrors', { count: lint.blocking.length })}
+              </span>
+            ) : lint.advisory.length > 0 ? (
+              <span
+                className="rounded bg-[#3a2f15] px-1.5 py-0.5 text-[#ffd79d]"
+                title={formatLintIssues(lint.advisory, 8)}
+              >
+                ! {t('export.gateWarnings', { count: lint.advisory.length })}
+              </span>
+            ) : (
+              <span className="rounded bg-[#15321f] px-1.5 py-0.5 text-emerald-300">
+                ✓ {t('export.gatePassed')}
+              </span>
+            )}
+            <span className="text-[#8b92a6] hidden 2xl:inline">{sizeLabel}</span>
           </span>
         </div>
 
@@ -232,7 +304,7 @@ export const AndroidExportDock: React.FC<AndroidExportDockProps> = ({
           </button>
           <button
             type="button"
-            disabled={exporting || selectedUpdateCount === 0}
+            disabled={exporting || selectedUpdateCount === 0 || lint.blocking.length > 0}
             onClick={handleDownloadSelectiveUpdateZip}
             title="Exportiert nur geänderte Dateien – AppLogic.kt und MainActivity.kt bleiben garantiert unberührt"
             className="flex items-center gap-1.5 px-2.5 py-1.5 bg-[#1c2030] border border-[#2a3042] hover:border-emerald-500/70 disabled:opacity-40 rounded-md text-xs font-medium text-emerald-300 whitespace-nowrap"
@@ -242,8 +314,13 @@ export const AndroidExportDock: React.FC<AndroidExportDockProps> = ({
           </button>
           <button
             type="button"
-            disabled={exporting}
+            disabled={exporting || lint.blocking.length > 0}
             onClick={handleDownloadAndroidZip}
+            title={
+              lint.blocking.length > 0
+                ? 'Export blockiert: der generierte Kotlin-Code enthält strukturelle Fehler'
+                : 'Vollständiges Android-Projekt als ZIP'
+            }
             className="flex items-center gap-1.5 px-2.5 py-1.5 bg-[#7c3aed] hover:bg-[#8b5cf6] disabled:opacity-50 rounded-md text-xs font-semibold text-white whitespace-nowrap"
           >
             <Download className="w-3.5 h-3.5" />
@@ -437,8 +514,13 @@ export const AndroidExportDock: React.FC<AndroidExportDockProps> = ({
           </div>
           <div className="space-y-2">
             <h3 className="text-sm font-semibold text-[#c4b5fd]">
-              Gradle-Wrapper & APK bauen
+              {t('export.externalBuildTitle')}
             </h3>
+            {/* Honesty note: the studio generates sources, it does not compile them. Saying so
+                prevents the single most common support question. */}
+            <p className="rounded border border-[#2a3146] bg-[#0f1219] px-2 py-1.5 text-[11px] leading-relaxed text-[#9aa3b8]">
+              {t('export.noApkNote')}
+            </p>
             <ol className="list-decimal list-inside space-y-1.5 text-[#aeb5c6]">
               <li>
                 ZIP entpacken und den Ordner in Android Studio öffnen (lädt Gradle {GRADLE_VERSION} automatisch ohne eingechecktes <code className="font-mono text-[#c4b5fd]">gradle-wrapper.jar</code>).

@@ -40,10 +40,17 @@ import { PreviewModal } from './components/PreviewModal';
 import { TemplatesModal } from './components/TemplatesModal';
 import { ThemeStudioModal } from './components/ThemeStudioModal';
 import { useDocument } from './hooks/useDocument';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { PersistenceBanner } from './components/PersistenceBanner';
+import { CrashRecoveryActions } from './components/CrashRecoveryActions';
+import { installGlobalErrorCapture } from './core/diagnostics';
 
 export const App: React.FC = () => {
   const doc = useDocument();
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // Async throws outside React's tree would otherwise vanish. Mounted once.
+  useEffect(() => installGlobalErrorCapture(), []);
 
   const [leftPage, setLeftPage] = useState<'palette' | 'snippets' | 'layers'>('palette');
   const [inspectorPage, setInspectorPage] = useState<'props' | 'motion' | 'logic' | 'project'>(
@@ -90,7 +97,7 @@ export const App: React.FC = () => {
 
       if (mod && e.key.toLowerCase() === 's') {
         e.preventDefault();
-        doc.saveProjectJson();
+        void doc.saveProjectJson();
         return;
       }
       if (mod && e.key.toLowerCase() === 'k') {
@@ -190,6 +197,9 @@ export const App: React.FC = () => {
         onChange={handleOpenFile}
       />
 
+      {/* Storage failure = blocking, honest, actionable */}
+      <PersistenceBanner doc={doc} />
+
       {/* Modern Studio Dark 3-Zone Top Toolbar */}
       <header className="h-11 bg-[#0f1219] border-b border-[#202636] px-2.5 flex items-center gap-1 shrink-0 select-none">
         {/* Zone 1: Brand + Project File Controls */}
@@ -230,9 +240,9 @@ export const App: React.FC = () => {
         </button>
         <button
           type="button"
-          onClick={doc.saveProjectJson}
-          className={toolBtnCls()}
-          title="Projekt als JSON speichern (Strg+S)"
+          onClick={() => void doc.saveProjectJson()}
+          className={toolBtnCls(Boolean(doc.persistProblem))}
+          title="Projekt speichern (Strg+S) – schreibt direkt in die gewählte Datei"
         >
           <Save className="w-3.5 h-3.5" />
         </button>
@@ -367,7 +377,7 @@ export const App: React.FC = () => {
             type="button"
             onClick={() => setBottomDock((d) => (d === 'android' ? 'none' : 'android'))}
             className={toolBtnCls(bottomDock === 'android')}
-            title="Android-Projekt, Diff & APK vorbereiten"
+            title="Android-Projekt exportieren, Diff ansehen, Build vorbereiten"
           >
             <Package className="w-3.5 h-3.5" />
             <span>Android</span>
@@ -448,7 +458,7 @@ export const App: React.FC = () => {
                 onClick: () => setInspectorPage('project'),
               },
               {
-                label: 'APK',
+                label: 'Android',
                 icon: Smartphone,
                 active: bottomDock === 'android',
                 onClick: () => setBottomDock((d) => (d === 'android' ? 'none' : 'android')),
@@ -475,10 +485,17 @@ export const App: React.FC = () => {
         </nav>
 
         {/* Left Panel (Palette / Snippets / Layers) */}
-        <LeftPanel doc={doc} page={leftPage} onPageChange={setLeftPage} />
+        <ErrorBoundary label="Elementleiste" resetKeys={[leftPage]}>
+          <LeftPanel doc={doc} page={leftPage} onPageChange={setLeftPage} />
+        </ErrorBoundary>
 
         {/* Center Stack (Canvas + Optional Bottom Dock) */}
         <div className="flex-1 min-w-0 flex flex-col h-full">
+          <ErrorBoundary
+            label="Zeichenfläche"
+            resetKeys={[doc.activeScreenId, zoom]}
+            variant="panel"
+          >
           <DesignCanvas
             doc={doc}
             tool={tool}
@@ -494,36 +511,49 @@ export const App: React.FC = () => {
               setBottomDock('motion');
             }}
           />
+          </ErrorBoundary>
           {bottomDock === 'motion' && (
-            <AnimationTimelineDock
-              doc={doc}
-              motionTimeMs={motionTimeMs}
-              onMotionTimeChange={setMotionTimeMs}
-              onSelectElementMotion={() => setInspectorPage('motion')}
-              onClose={() => setBottomDock('none')}
-            />
+            <ErrorBoundary label="Animations-Timeline" resetKeys={[bottomDock]}>
+              <AnimationTimelineDock
+                doc={doc}
+                motionTimeMs={motionTimeMs}
+                onMotionTimeChange={setMotionTimeMs}
+                onSelectElementMotion={() => setInspectorPage('motion')}
+                onClose={() => setBottomDock('none')}
+              />
+            </ErrorBoundary>
           )}
           {bottomDock === 'code' && (
-            <CodePreviewDock doc={doc} onClose={() => setBottomDock('none')} />
+            <ErrorBoundary label="Code-Vorschau" resetKeys={[bottomDock]}>
+              <CodePreviewDock doc={doc} onClose={() => setBottomDock('none')} />
+            </ErrorBoundary>
           )}
           {bottomDock === 'android' && (
-            <AndroidExportDock
-              doc={doc}
-              onOpenPlugins={() => setShowPlugins(true)}
-              onClose={() => setBottomDock('none')}
-            />
+            <ErrorBoundary label="Android-Export" resetKeys={[bottomDock]}>
+              <AndroidExportDock
+                doc={doc}
+                onOpenPlugins={() => setShowPlugins(true)}
+                onClose={() => setBottomDock('none')}
+              />
+            </ErrorBoundary>
           )}
         </div>
 
-        {/* Right Inspector */}
-        <InspectorPanel
-          doc={doc}
-          page={inspectorPage}
-          onPageChange={setInspectorPage}
-          onOpenPlugins={() => setShowPlugins(true)}
-          onOpenTheme={() => setShowThemeStudio(true)}
-          onOpenTimeline={() => setBottomDock('motion')}
-        />
+        {/* Right Inspector — resets when the selection changes, so a broken element does not
+            lock the panel for the rest of the session. */}
+        <ErrorBoundary
+          label="Inspektor"
+          resetKeys={[inspectorPage, doc.selection.join(','), doc.activeScreenId]}
+        >
+          <InspectorPanel
+            doc={doc}
+            page={inspectorPage}
+            onPageChange={setInspectorPage}
+            onOpenPlugins={() => setShowPlugins(true)}
+            onOpenTheme={() => setShowThemeStudio(true)}
+            onOpenTimeline={() => setBottomDock('motion')}
+          />
+        </ErrorBoundary>
       </div>
 
       {/* Quiet Footer Summary Bar */}
@@ -558,21 +588,35 @@ export const App: React.FC = () => {
 
       {/* Interactive Preview Simulator */}
       {showPreview && (
-        <PreviewModal
-          project={doc.project}
-          mediaVersion={doc.mediaVersion}
-          onClose={() => setShowPreview(false)}
-        />
+        <ErrorBoundary label="Vorschau" variant="modal" resetKeys={[showPreview]}>
+          <PreviewModal
+            project={doc.project}
+            mediaVersion={doc.mediaVersion}
+            onClose={() => setShowPreview(false)}
+          />
+        </ErrorBoundary>
       )}
 
       {/* Templates & Snippets Modal */}
-      {showTemplates && <TemplatesModal doc={doc} onClose={() => setShowTemplates(false)} />}
+      {showTemplates && (
+        <ErrorBoundary label="Vorlagen" variant="modal" resetKeys={[showTemplates]}>
+          <TemplatesModal doc={doc} onClose={() => setShowTemplates(false)} />
+        </ErrorBoundary>
+      )}
 
       {/* Material 3 Theme Studio Modal */}
-      {showThemeStudio && <ThemeStudioModal doc={doc} onClose={() => setShowThemeStudio(false)} />}
+      {showThemeStudio && (
+        <ErrorBoundary label="Theme-Studio" variant="modal" resetKeys={[showThemeStudio]}>
+          <ThemeStudioModal doc={doc} onClose={() => setShowThemeStudio(false)} />
+        </ErrorBoundary>
+      )}
 
       {/* Plugins & Dependencies Modal */}
-      {showPlugins && <PluginsModal doc={doc} onClose={() => setShowPlugins(false)} />}
+      {showPlugins && (
+        <ErrorBoundary label="Plugins" variant="modal" resetKeys={[showPlugins]}>
+          <PluginsModal doc={doc} onClose={() => setShowPlugins(false)} />
+        </ErrorBoundary>
+      )}
     </div>
   );
 };
