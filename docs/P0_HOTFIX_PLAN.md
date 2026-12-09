@@ -290,6 +290,56 @@ items regardless) and record a measurement in the PR: palette open time + canvas
 
 **Exit criteria:** `registry.ts` < 150 LOC, all snapshots byte-identical, palette searchable.
 
+### 7.4 Completion record (landed)
+
+| Exit criterion | Result |
+| --- | --- |
+| `registry.ts` < 150 LOC | **33 LOC** — pure re-export barrel |
+| Snapshots byte-identical | ✅ `emitter.golden.test.ts.snap` md5 `a77c271f9f1b8da2ed3613cc9ed81132`, unchanged across the split |
+| Palette searchable | ✅ search box (label / type / category) + category chips were already present in `LeftPanel`; verified, no change needed |
+
+New layout:
+
+```
+src/core/widgets/shared.ts    BlockFragment, WidgetDef, BlockDef, EmitContextLike,
+                              k-helpers (kstr, kColor, kIdent, …), routeOf, safePackage
+src/core/widgets/emitters.ts  19 export function emit* — one per widget
+src/core/widgets/catalog.ts   WIDGET_DEFS / WIDGET_MAP / getWidgetDef
+src/core/blocks/catalog.ts    resolveConnection, BLOCK_DEFS / BLOCK_MAP
+src/core/registry.ts          re-exports only (public surface unchanged)
+```
+
+The public surface is identical: every name the old file exported is still exported from
+`registry.ts`, and the `emit*` helpers stay module-private exactly as before. Lazy-loading the
+per-group modules is deliberately deferred (§7.1), but the seams now exist.
+
+### 7.5 Measurement (50 screens / 5 000 elements)
+
+Fixture: `src/core/__fixtures__/scale.ts` (`buildScaleProject()`), measured by
+`src/core/scale.measure.test.ts`, which also **asserts the fixture project validates clean** and lints
+with zero errors — so the numbers below are for a *valid* project, not a pathological one.
+
+| Step | Time | Notes |
+| --- | --- | --- |
+| Fixture build | 15 ms | 50 screens, 5 000 elements, every widget type + one logic block each |
+| Palette filter | < 0.01 ms / keystroke | full catalog, 50 iterations in 0.4 ms — no virtualization needed, as predicted |
+| `validateProject` | 9 ms | 0 issues |
+| Kotlin export | 409 ms | 57 files, 4 291 kB |
+| Emitter lint | 1 580 ms | 0 errors |
+| Canvas fps | **not measured** | needs a real browser; no headless browser in the build environment. Recorded as unmeasured rather than guessed — see the P1 note below |
+
+Two findings worth carrying into P1:
+
+1. **Palette scale is a non-issue** (confirms §7.3): 0.01 ms per keystroke means 300 blocks is still
+   free. No virtualization.
+2. **Emitter lint is the slowest step** and it is O(files × lines) with several regex passes per line.
+   At 57 files it is 1.6 s — acceptable for an export-time gate, but it must **not** be put on a
+   per-keystroke path in the code preview dock. If the code preview ever lints live, cache by
+   `(file.path, code.length)`.
+3. Canvas fps stays an open measurement: run the studio with `buildScaleProject()` loaded, scroll the
+   canvas and pan for 10 s while recording a performance profile. Do that once a browser harness exists
+   (Playwright is the natural choice) — until then the roadmap stays honest that it is unmeasured.
+
 ---
 
 ## 8. Ordering, size, and what "done" means
@@ -328,6 +378,12 @@ subsequent breakage is survivable), then `3.2 → 3.1 → 3.4 → 3.3` (data saf
 5. `schemaVersion` in every project file, with a proven migration path.
 6. No UI string promises an APK.
 7. `registry.ts` < 150 LOC, snapshots byte-identical.
+
+**Status: P0-A … P0-G landed on branch `arena/9c42097d-composeforgeweb` (PR #1).** 253 tests green,
+`npm run verify` + `npm run build` clean, golden snapshots byte-identical to the pre-hotfix baseline
+where they were meant to be and deliberately changed where §2 fixed a bug. Remaining P0-adjacent work
+that this packet deliberately left out is listed under "Deliberately not in P0" above; the two items to
+carry forward are the canvas-fps measurement (§7.5) and the 129-literal i18n sweep.
 
 **Deliberately not in P0** (they change the model and need the rails first): two-way state binding,
 components/instances, `LazyList` + list state types, patch-based undo, i18n sweep, `stringResource`
