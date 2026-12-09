@@ -44,6 +44,8 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { PersistenceBanner } from './components/PersistenceBanner';
 import { CrashRecoveryActions } from './components/CrashRecoveryActions';
 import { installGlobalErrorCapture } from './core/diagnostics';
+import { useUnsavedGuard } from './hooks/useUnsavedGuard';
+import { SaveStatus } from './components/SaveStatus';
 
 export const App: React.FC = () => {
   const doc = useDocument();
@@ -51,6 +53,13 @@ export const App: React.FC = () => {
 
   // Async throws outside React's tree would otherwise vanish. Mounted once.
   useEffect(() => installGlobalErrorCapture(), []);
+
+  const { guard, dialog: unsavedDialog } = useUnsavedGuard(doc);
+
+  /** Replaces the document only after the unsaved-work guard has been satisfied. */
+  const guardedAction = async (description: string, run: () => void) => {
+    if (await guard(description)) run();
+  };
 
   const [leftPage, setLeftPage] = useState<'palette' | 'snippets' | 'layers'>('palette');
   const [inspectorPage, setInspectorPage] = useState<'props' | 'motion' | 'logic' | 'project'>(
@@ -159,14 +168,17 @@ export const App: React.FC = () => {
   const handleOpenFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        doc.importProjectJson(reader.result);
-      }
-    };
-    reader.readAsText(file);
-    e.target.value = '';
+    const input = e.currentTarget;
+    void guardedAction(`Öffnen: ${file.name}`, () => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === 'string') {
+          doc.importProjectJson(reader.result);
+        }
+      };
+      reader.readAsText(file);
+    });
+    input.value = '';
   };
 
   const handleQuickKotlinExport = async () => {
@@ -188,6 +200,9 @@ export const App: React.FC = () => {
 
   return (
     <div className="h-screen w-screen flex flex-col bg-[#090b10] text-[#e6e9f2] overflow-hidden">
+      {/* Unsaved-work confirmation for destructive document actions */}
+      {unsavedDialog}
+
       {/* Hidden file picker for opening .composeforge.json */}
       <input
         ref={fileInputRef}
@@ -209,7 +224,12 @@ export const App: React.FC = () => {
           </span>
         </div>
 
-        <button type="button" onClick={doc.newProject} className={toolBtnCls()} title="Neues leeres Projekt">
+        <button
+          type="button"
+          onClick={() => void guardedAction('Neues Projekt', doc.newProject)}
+          className={toolBtnCls()}
+          title="Neues leeres Projekt"
+        >
           <FilePlus2 className="w-3.5 h-3.5" />
         </button>
         <button
@@ -558,8 +578,25 @@ export const App: React.FC = () => {
 
       {/* Quiet Footer Summary Bar */}
       <footer className="h-7 px-3 bg-[#0f1219] border-t border-[#202636] flex items-center justify-between text-[11px] text-[#8e96aa] shrink-0 select-none">
-        <div className="truncate text-[#9aa3b8]">
-          {doc.statusMessage || `${doc.project.name}${doc.dirty ? ' · ungespeichert' : ''}`}
+        <div className="flex min-w-0 items-center gap-2 truncate text-[#9aa3b8]">
+          <span
+            className={
+              doc.statusMessage
+                ? doc.statusLevel === 'error'
+                  ? 'truncate text-[#ff8f8f]'
+                  : 'truncate text-[#c8b6ff]'
+                : 'truncate'
+            }
+            title={doc.statusMessage || undefined}
+          >
+            {doc.statusMessage || doc.project.name}
+          </span>
+          {!doc.statusMessage && (
+            <>
+              <span className="text-[#4a5165]">·</span>
+              <SaveStatus doc={doc} />
+            </>
+          )}
         </div>
         <div className="flex items-center gap-2 font-mono tabular-nums whitespace-nowrap shrink-0">
           <span>{doc.project.screens.length} Screens</span>

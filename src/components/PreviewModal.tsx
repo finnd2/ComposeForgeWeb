@@ -25,6 +25,7 @@ import {
 } from '../core/previewRuntime';
 import { kIdent } from '../core/registry';
 import { WidgetRenderer } from './WidgetRenderer';
+import { recordError } from '../core/diagnostics';
 
 interface PreviewModalProps {
   project: Project;
@@ -448,13 +449,33 @@ export const PreviewModal: React.FC<PreviewModalProps> = ({
     appendLog(messages);
   };
 
+  /**
+   * Runs an element's logic.
+   *
+   * User-configured logic (and `http_get` fetches) execute here, so a malformed block or a failed
+   * request must never take the studio down with it. Failures are surfaced inside the preview, not
+   * as a crash of the whole editor.
+   */
   const fire = (el: Element) => {
     const tapPreset = el.animations?.tap.preset ?? 'none';
-    if (tapPreset !== 'none') {
-      triggerTapFx(el.id, tapPreset, el.animations?.tap.durationMs ?? 180);
+    try {
+      if (tapPreset !== 'none') {
+        triggerTapFx(el.id, tapPreset, el.animations?.tap.durationMs ?? 180);
+      }
+      const enabledBlocks = el.blocks.filter((b) => b.enabled && !b.auto);
+      executeBlocksAndNav(el, enabledBlocks, true, runtime, sharedState);
+    } catch (error) {
+      recordError({
+        kind: 'error',
+        message: `Vorschau: Logik von „${el.name}“ fehlgeschlagen.`,
+        stack: error instanceof Error ? error.stack : undefined,
+        context: { elementId: el.id, elementType: el.type },
+      });
+      showSnackbarMsg(
+        `Logik-Fehler in „${el.name}“ – siehe Diagnose-Export.`,
+        true,
+      );
     }
-    const enabledBlocks = el.blocks.filter((b) => b.enabled && !b.auto);
-    executeBlocksAndNav(el, enabledBlocks, true, runtime, sharedState);
   };
 
   const handleReset = () => {

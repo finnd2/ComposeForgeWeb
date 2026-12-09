@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createDemoProject } from '../core/demo';
+import { runMutation } from '../core/tx';
 import {
   BASE_PROPS,
   allElements,
@@ -150,6 +151,7 @@ export function useDocument() {
   const [selection, setSelection] = useState<string[]>([]);
   const [dirty, setDirty] = useState(false);
   const [statusMessage, setStatusMessage] = useState('');
+  const [statusLevel, setStatusLevel] = useState<'info' | 'error'>('info');
   /** Blocking persistence problem (quota, unavailable storage). Cleared by a successful save. */
   const [persistProblem, setPersistProblem] = useState<PersistFailure | null>(initialLoad.problem);
   /** Last autosave that actually reached storage, for the honest "saved" indicator. */
@@ -293,9 +295,34 @@ export function useDocument() {
   const activeScreen: Screen =
     findScreen(project, activeScreenId) ?? project.screens[0];
 
-  const notify = useCallback((msg: string) => {
+  const statusTimerRef = useRef<number | null>(null);
+
+  /**
+   * Transient status message.
+   *
+   * Auto-expires (5 s) so the footer returns to the project/saved indicator — a message that stays
+   * forever reads as state, not as an event. Pass `level='error'` for failures: those persist until
+   * the next successful action, because an expiring error hides that the last action did not happen.
+   */
+  const notify = useCallback((msg: string, level: 'info' | 'error' = 'info') => {
     setStatusMessage(msg);
+    setStatusLevel(level);
     recordAction(msg);
+    if (statusTimerRef.current !== null) window.clearTimeout(statusTimerRef.current);
+    statusTimerRef.current = null;
+    // Errors are state until the user does something that succeeds: expiring them would hide the
+    // fact that the last action failed. Info messages are events and must get out of the way.
+    if (level === 'error') return;
+    statusTimerRef.current = window.setTimeout(() => {
+      statusTimerRef.current = null;
+      setStatusMessage('');
+    }, 5000);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (statusTimerRef.current !== null) window.clearTimeout(statusTimerRef.current);
+    };
   }, []);
 
   const pushUndo = useCallback((snapshot: Project) => {
@@ -325,19 +352,36 @@ export function useDocument() {
     (fn: (draft: Project) => void, recordUndo = true, coalesceKey = '') => {
       const current = projectRef.current;
       const now = Date.now();
+      const coalesce =
+        recordUndo
+        && shouldCoalesceUndo(lastUndoRef.current, coalesceKey, now, UNDO_COALESCE_MS);
+
+      // Apply to a draft first: a throwing mutation must leave the document, the history and the
+      // dirty flag exactly as they were. `runMutation` is pure, so the guarantee is unit-tested.
+      const outcome = runMutation(current, cloneProject, fn);
+      if (!outcome.ok) {
+        recordError({
+          kind: 'error',
+          message: 'Änderung konnte nicht angewendet werden; das Projekt bleibt unverändert.',
+          stack: outcome.error instanceof Error ? outcome.error.stack : undefined,
+          context: { coalesceKey },
+        });
+        notify('Änderung fehlgeschlagen – das Projekt bleibt unverändert.', 'error');
+        return;
+      }
+      const next = outcome.value;
+
       if (recordUndo) {
-        if (!shouldCoalesceUndo(lastUndoRef.current, coalesceKey, now, UNDO_COALESCE_MS)) {
-          pushUndo(current);
-        }
+        // Only now is there a change worth an undo step. `current` is still the pre-edit state.
+        if (!coalesce) pushUndo(current);
         lastUndoRef.current = nextUndoMarker(coalesceKey, now);
       } else {
         lastUndoRef.current = null;
       }
-      const next = cloneProject(current);
-      fn(next);
+
       setProjectState(next);
     },
-    [pushUndo],
+    [pushUndo, notify],
   );
 
   const beginGesture = useCallback(() => {
@@ -1337,6 +1381,7 @@ export function useDocument() {
     selection,
     dirty,
     statusMessage,
+    statusLevel,
     mediaVersion,
     canUndo: undoStackRef.current.length > 0 && historyVersion >= 0,
     canRedo: redoStackRef.current.length > 0 && historyVersion >= 0,

@@ -11,6 +11,17 @@
  * the *generated* app are a separate mechanism (`strings.xml` + `stringResource`, scheduled later).
  */
 export const en = {
+  // ── Common ────────────────────────────────────────────────────────────────
+  'common.confirm': 'Continue',
+  'common.cancel': 'Cancel',
+
+  // ── Unsaved work ─────────────────────────────────────────────────────────
+  'unsaved.title': 'Discard unsaved changes?',
+  'unsaved.message':
+    'The current project has changes that are not saved to a file. Loading something else replaces it.',
+  'unsaved.saveFirst': 'Save first',
+  'unsaved.discard': 'Discard and continue',
+
   // ── Persistence ────────────────────────────────────────────────────────────
   'persist.recoveringTitle': 'Project is no longer autosaving',
   'persist.unavailableTitle': 'Automatic saving is not possible',
