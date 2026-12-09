@@ -120,6 +120,39 @@ export function evaluateVisibilityCondition(
 }
 
 /**
+ * Structural check for a user-entered visibility expression.
+ *
+ * The evaluator is deliberately forgiving (it falls back to truthiness), which is right for the
+ * preview but useless as a gate: `status ==` would silently evaluate. This checks the *grammar* so
+ * validation can refuse an expression the exporter cannot translate to Kotlin.
+ */
+export function isValidVisibleWhen(expr: string | undefined | null): boolean {
+  const trimmed = (expr ?? '').trim();
+  if (!trimmed) return true;
+  // Empty or doubled operands anywhere mean the author stopped typing or mis-typed.
+  if (/(\|\||&&|==|!=|>=|<=|>|<)\s*$/.test(trimmed)) return false;
+  if (/^\s*(\|\||&&|==|!=|>=|<=|>|<)/.test(trimmed)) return false;
+  // Two operators in a row, ignoring a leading negation: `a && &&b`, `count > > 3`.
+  if (/(\|\||&&|==|!=|>=|<=|>|<)\s*(\|\||&&|==|!=|>=|<=|>|<)/.test(trimmed)) return false;
+  // A quoted string must be closed.
+  const quotes = (trimmed.match(/"/g) ?? []).length;
+  if (quotes % 2 !== 0) return false;
+  // Parens must balance.
+  let depth = 0;
+  for (const ch of trimmed) {
+    if (ch === '(') depth += 1;
+    if (ch === ')') { depth -= 1; if (depth < 0) return false; }
+  }
+  if (depth !== 0) return false;
+  // Any identifier-like token must be a plain identifier (optionally negated).
+  const tokens = trimmed.replace(/"[^"]*"/g, '""').match(/[A-Za-z_][A-Za-z0-9_]*/g) ?? [];
+  return tokens.every((token) => IDENT_TOKEN_RE.test(token) && !RESERVED.has(token));
+}
+
+const IDENT_TOKEN_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
+const RESERVED = new Set(['true', 'false', 'null', 'let', 'fun']);
+
+/**
  * Rewrites a user-entered visibility expression into valid Kotlin referencing `appState.<ident>`.
  * Example: `status == "aktiv" && !isHidden` -> `appState.status == "aktiv" && !appState.isHidden`
  */
