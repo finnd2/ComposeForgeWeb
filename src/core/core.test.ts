@@ -313,7 +313,7 @@ describe('ComposeForge 2.0: Theme Studio, Motion Engine, Templates & Logic Block
     generateMotionHelpersKotlin,
     getScreenTimelineDuration,
   } = await import('./motion');
-  const { APP_TEMPLATES, SCREEN_SNIPPETS } = await import('./templates');
+  const { APP_TEMPLATES, SCREEN_SNIPPET_META } = await import('./templates');
   const { applyStateMutation, evaluateInputValidation } = await import('./previewRuntime');
 
   it('evaluates easings, motion timelines, stagger ordering, and emits MotionHelpers.kt', () => {
@@ -389,7 +389,7 @@ describe('ComposeForge 2.0: Theme Studio, Motion Engine, Templates & Logic Block
 
   it('exports all 4 App Templates with AppTheme.kt, MotionHelpers.kt, persisted AppState, and NavHost transitions', () => {
     expect(APP_TEMPLATES.length).toBe(4);
-    expect(SCREEN_SNIPPETS.length).toBe(5);
+    expect(SCREEN_SNIPPET_META.length).toBe(5);
 
     for (const tpl of APP_TEMPLATES) {
       const proj = tpl.create();

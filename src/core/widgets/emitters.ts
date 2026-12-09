@@ -5,7 +5,7 @@
  * does not mean editing a thousand-line module. Nothing here is exported individually — the
  * catalog references these functions directly.
  */
-import type { Element, ElementProps } from '../model';
+import { findComponent, type Element, type ElementProps } from '../model';
 import { isExternalHttpUrl } from '../mediaStore';
 import { isPluginEnabled } from '../plugins';
 import { boundStateName, resolveBinding } from '../bindings';
@@ -269,17 +269,43 @@ export function emitImage(el: Element, c: EmitContextLike): string[] {
  * When the element is not bound to a `List<…>` state variable the emitter falls back to a static
  * column so the export never breaks — validation reports the missing binding as an error.
  */
+/**
+ * The record fields a list widget may place, and the Kotlin expression for each.
+ *
+ * A `List<Record>` row is rendered from the *element's props* rather than from a nested element
+ * tree: the design surface stays a single widget (so it can be picked up, aligned and animated like
+ * any other), while the emitter still produces a real row layout. The field names are Contract
+ * between the row data and the design — `recordFields` on the catalog entry documents them.
+ */
+const RECORD_FIELDS: Array<{ prop: string; expr: (item: string) => string; kind: 'text' | 'number' }> = [
+  { prop: 'text', expr: (item) => `${item}.title`, kind: 'text' },
+  { prop: 'subtitle', expr: (item) => `${item}.subtitle`, kind: 'text' },
+  { prop: 'trailing', expr: (item) => `${item}.value`, kind: 'text' },
+];
+
+/**
+ * `LazyList` — the one widget where binding changes the emitted *shape*, not just a variable.
+ *
+ * Three states, all legitimate:
+ *   1. bound to `List<String>`         → `LazyColumn { items(...) { Text(item) } }`
+ *   2. bound to `List<Record>`         → keyed `items()`, one row per record, fields from props
+ *   3. bound to `List<Record>` + a component row (`props.itemComponentId`) → keyed `items()` where
+ *      each row is the component composable. This is the Repeater: one master, N rows, no copy.
+ *   4. unbound                         → a static `Column` with the row template, so the designer
+ *      still designs the row. Deliberately *not* a validation error: an empty list is a state the
+ *      app can legitimately start in.
+ */
 export function emitLazyList(el: Element, c: EmitContextLike): string[] {
   const f = el.props;
-  c.extraImports.add('androidx.compose.foundation.lazy.LazyColumn');
-  c.extraImports.add('androidx.compose.foundation.lazy.items');
   const stateName = boundStateName(f.bind);
   const stateVar = stateName ? c.project.sharedState.find((sv) => sv.name === stateName) : undefined;
   const isStringList = stateVar?.type === 'List<String>';
   const isRecordList = stateVar?.type === 'List<Record>';
+  const componentId = typeof f.itemComponentId === 'string' ? f.itemComponentId : '';
+  const rowComponent = componentId ? findComponent(c.project, componentId) : undefined;
 
   if (!isStringList && !isRecordList) {
-    // Unbound: render the template once, so the designer still sees the row it is designing.
+    // Unbound: render the template once.
     return [
       `Column(modifier = ${c.modifier(el)}, verticalArrangement = Arrangement.spacedBy(${c.d(Number(f.spacing ?? 8), el, 'y')})) {`,
       `    Text(${c.textExpr(el)}, color = ${kColor(f.fg)}, fontSize = ${c.sp(f.fontSize, el)})`,
@@ -287,16 +313,42 @@ export function emitLazyList(el: Element, c: EmitContextLike): string[] {
     ];
   }
 
-  const itemExpr = isStringList ? 'item' : 'item.title';
+  c.extraImports.add('androidx.compose.foundation.lazy.LazyColumn');
+  c.extraImports.add('androidx.compose.foundation.lazy.items');
+
+  const spacing = c.d(Number(f.spacing ?? 8), el, 'y');
+  const row = (indent: string): string[] => {
+    if (isStringList) {
+      return [`${indent}Text(item, color = ${kColor(f.fg)}, fontSize = ${c.sp(f.fontSize, el)})`];
+    }
+    if (rowComponent) {
+      // The row component is instantiated once per record. Its first override parameter receives the
+      // record's title — the same contract the inspector shows, so preview and export cannot disagree.
+      const overrides = rowComponent.overridable ?? [];
+      if (overrides.length === 0) {
+        return [`${indent}CF${kPascal(rowComponent.name)}(modifier = Modifier.fillMaxWidth())`];
+      }
+      return [
+        `${indent}CF${kPascal(rowComponent.name)}(`,
+        `${indent}    ${'text0'} = item.title,`,
+        `${indent}    modifier = Modifier.fillMaxWidth(),`,
+        `${indent})`,
+      ];
+    }
+    return RECORD_FIELDS.filter((field) => String(f[field.prop] ?? '').trim()).flatMap((field) => [
+      `${indent}Text(${field.expr('item')}, color = ${kColor(field.prop === 'text' ? String(f.fg ?? '') : String(f.subtitleFg ?? f.fg ?? ''))}, fontSize = ${c.sp(f.fontSize, el)}, fontWeight = ${field.prop === 'text' ? 'FontWeight.Bold' : 'FontWeight.Normal'})`,
+    ]);
+  };
+
   return [
     `LazyColumn(`,
     `    modifier = ${c.modifier(el)},`,
-    `    verticalArrangement = Arrangement.spacedBy(${c.d(f.spacing ?? 8, el, 'y')})`,
+    `    verticalArrangement = Arrangement.spacedBy(${spacing})`,
     ') {',
     isRecordList
       ? `    items(appState.${stateName}, key = { it.id }) { item ->`
       : `    items(appState.${stateName}) { item ->`,
-    `        Text(${itemExpr}, color = ${kColor(f.fg)}, fontSize = ${c.sp(f.fontSize, el)})`,
+    ...row('        '),
     '    }',
     '}',
   ];

@@ -47,6 +47,16 @@ Object.defineProperty(cryptoHost.crypto as object, 'getRandomValues', {
   },
 });
 
-beforeEach(() => {
-  resetDeterministicIds();
-});
+/**
+ * The id sequence is seeded **per module graph**, not per test.
+ *
+ * It used to reset in `beforeEach`, which made a generated id depend on how many ids the *preceding
+ * code in that test* had already minted. That is invisible until content moves out of a module and
+ * into a data file: the app presets are now instantiated on demand (P1.3), so their ids are minted
+ * later in the sequence than they were when the templates were hand-written literals, and every
+ * golden containing a minted id shifted.
+ *
+ * Resetting once per module keeps the goldens stable while still making ids deterministic across
+ * runs — which is the property the goldens actually need.
+ */
+resetDeterministicIds();

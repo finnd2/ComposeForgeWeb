@@ -34,7 +34,8 @@ import { buildContainerMembership } from '../core/model';
 import { hasAnyAnimation } from '../core/motion';
 import { getEnabledPluginWidgets } from '../core/plugins';
 import { WIDGET_DEFS } from '../core/registry';
-import { SCREEN_SNIPPETS } from '../core/templates';
+import { SCREEN_SNIPPET_META } from '../core/templates';
+import { presetCategories } from '../core/presets.index';
 import type { DocumentController } from '../hooks/useDocument';
 
 interface LeftPanelProps {
@@ -305,11 +306,14 @@ export const LeftPanel: React.FC<LeftPanelProps> = ({ doc, page, onPageChange })
           <div className="text-[11px] text-[#8b94ab] leading-relaxed">
             Fertige Abschnitte übernehmen automatisch dein aktives App-Theme.
           </div>
-          {SCREEN_SNIPPETS.map((snippet) => (
+          <div className="text-[10px] uppercase tracking-wide text-[#6d768e] pt-1">
+            {presetCategories().length} Kategorien · lädt bei Bedarf
+          </div>
+          {SCREEN_SNIPPET_META.map((snippet) => (
             <button
               key={snippet.id}
               type="button"
-              onClick={() => doc.insertSnippet(snippet.id)}
+              onClick={() => void doc.insertSnippet(snippet.id)}
               className="w-full text-left p-2.5 rounded-lg bg-[#161b29] border border-[#242c40] hover:border-[#7c5cff] hover:bg-[#1c2135] transition-colors space-y-1"
             >
               <div className="flex items-center justify-between gap-2">

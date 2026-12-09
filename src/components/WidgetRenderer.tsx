@@ -83,12 +83,22 @@ export const WidgetRenderer: React.FC<WidgetRendererProps> = ({
    * the project (that keeps faces pure and testable). The instance is the one case that needs the
    * document, so the interception lives at the boundary.
    */
-  if (type === 'component') {
-    const def = components?.find((c) => c.id === String(props.componentId ?? ''));
-    if (def) {
-      return wrapVisual(
-        <div className="relative w-full h-full" style={{ border: '1px dashed rgba(124,92,255,0.45)' }}>
-          {def.elements.map((child) => (
+  const renderComponentById = (componentId: string, overrides: Record<string, string>): React.ReactNode => {
+    const def = components?.find((c) => c.id === componentId);
+    if (!def) return null;
+    return (
+      <div className="relative w-full h-full" style={{ border: '1px dashed rgba(124,92,255,0.4)' }}>
+        {def.elements.map((child) => {
+          // Overrides win over the master's baked value — this is exactly what the generated app does
+          // with `prop_<elementId>`, so preview and export agree. `overrides` carries the list row's
+          // value for the first overridable element.
+          const overrideValue =
+            overrides[child.id] ??
+            overrides[`text${def.overridable.indexOf(child.id)}`] ??
+            (typeof props[`prop_${child.id}`] === 'string' && props[`prop_${child.id}`]
+              ? String(props[`prop_${child.id}`])
+              : undefined);
+          return (
             <div
               key={child.id}
               style={{
@@ -102,14 +112,7 @@ export const WidgetRenderer: React.FC<WidgetRendererProps> = ({
               <WidgetRenderer
                 element={{
                   ...child,
-                  // Instance overrides win over the master's baked value — this is exactly what the
-                  // generated app does with `prop_<elementId>`, so preview and export agree.
-                  props: {
-                    ...child.props,
-                    ...(typeof props[`prop_${child.id}`] === 'string' && props[`prop_${child.id}`]
-                      ? { text: String(props[`prop_${child.id}`]) }
-                      : {}),
-                  },
+                  props: { ...child.props, ...(overrideValue ? { text: overrideValue } : {}) },
                 }}
                 previewMode={previewMode}
                 mediaVersion={mediaVersion}
@@ -117,12 +120,18 @@ export const WidgetRenderer: React.FC<WidgetRendererProps> = ({
                 onTextChange={onTextChange}
                 onSliderChange={onSliderChange}
                 onSelectIndex={onSelectIndex}
+                components={components}
               />
             </div>
-          ))}
-        </div>,
-      );
-    }
+          );
+        })}
+      </div>
+    );
+  };
+
+  if (type === 'component') {
+    const def = components?.find((c) => c.id === String(props.componentId ?? ''));
+    if (def) return wrapVisual(renderComponentById(def.id, {}));
   }
 
   // Widget faces live in ./renderers — one file per widget, registered in an explicit map so the
@@ -156,6 +165,7 @@ export const WidgetRenderer: React.FC<WidgetRendererProps> = ({
       baseOpacity,
       baseRotation,
       wrapVisual,
+      renderComponentById,
       resolveText,
       resolvedMediaSrc,
       imgError,

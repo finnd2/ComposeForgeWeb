@@ -314,13 +314,15 @@ export const WIDGET_DEFS: WidgetDef[] = [
     category: 'Container & Medien',
     w: 320,
     h: 240,
-    props: { text: 'Eintrag', fg: '#1C1B1F', fontSize: 14, spacing: 8 },
-    fields: ['text', 'fontSize', 'spacing', 'fg'],
+    props: { text: 'Eintrag', fg: '#1C1B1F', subtitle: '', fontSize: 14, spacing: 8 },
+    fields: ['text', 'subtitle', 'fontSize', 'spacing', 'fg'],
     event: '',
     acceptsText: true,
     emit: emitLazyList,
     // No `binding` slot on purpose: a lazy list has no scalar local state. It reads the list state
     // variable it is bound to, and renders its template once when unbound.
+    // Optional `itemComponentId` (not a field, set from the inspector) turns the list into a
+    // Repeater: every record renders the component master instead of the plain text row.
   },
 ];
 

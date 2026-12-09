@@ -40,6 +40,11 @@ export interface WidgetFaceContext {
   baseRotation: number;
   wrapVisual: (node: React.ReactNode) => React.ReactNode;
   resolveText: (value: string) => string;
+  /**
+   * Renders a component master with per-instance overrides — the same subtree the canvas draws, so a
+   * list row and a placed instance cannot look different. Optional because most faces never nest.
+   */
+  renderComponentById?: (componentId: string, overrides: Record<string, string>) => React.ReactNode;
   resolvedMediaSrc: string | null;
   imgError: boolean;
   setImgError: React.Dispatch<React.SetStateAction<boolean>>;

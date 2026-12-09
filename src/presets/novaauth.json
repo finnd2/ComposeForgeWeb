@@ -1,0 +1,808 @@
+{
+  "id": "novaauth",
+  "kind": "app",
+  "name": "NovaAuth – Onboarding & Login",
+  "category": "Auth & Flows",
+  "description": "Dunkles Midnight-Theme mit schwebendem Logo, E-Mail-Validierung und sauberem navigateAndClear-Flow.",
+  "accent": "#7C5CFF",
+  "highlights": [
+    "3 Screens",
+    "Float-Animation",
+    "Form-Validierung",
+    "Back-Stack Clear"
+  ],
+  "screens": [
+    {
+      "id": "scr_welcome",
+      "name": "Willkommen",
+      "bg": "#0C0F17",
+      "statusBarsPadding": null,
+      "scrollable": false,
+      "transition": {
+        "type": "fade",
+        "durationMs": 320
+      },
+      "elements": [
+        {
+          "id": "ob_orb",
+          "type": "card",
+          "name": "Hero-Glow",
+          "x": 124,
+          "y": 104,
+          "w": 112,
+          "h": 112,
+          "actionId": "",
+          "props": {
+            "bg": "#7C5CFF",
+            "bgEnd": "#38BDF8",
+            "radius": 32,
+            "elevation": 10
+          },
+          "scaleMode": "inherit",
+          "blocks": [
+            {
+              "id": "auto_widget",
+              "kind": "prefab",
+              "type": "widget",
+              "comment": "",
+              "enabled": true,
+              "auto": true,
+              "params": {},
+              "code": "",
+              "imports": [],
+              "locals": [],
+              "state": [],
+              "slot": "event"
+            }
+          ],
+          "animations": {
+            "enter": {
+              "preset": "bounce",
+              "delayMs": 40,
+              "durationMs": 620,
+              "easing": "springBouncy"
+            },
+            "loop": {
+              "preset": "float",
+              "durationMs": 2800
+            }
+          }
+        },
+        {
+          "id": "ob_logo",
+          "type": "text",
+          "name": "Symbol",
+          "x": 124,
+          "y": 132,
+          "w": 112,
+          "h": 56,
+          "actionId": "",
+          "props": {
+            "text": "◆",
+            "fontSize": 40,
+            "bold": true,
+            "align": "center"
+          },
+          "scaleMode": "inherit",
+          "blocks": [
+            {
+              "id": "auto_widget",
+              "kind": "prefab",
+              "type": "widget",
+              "comment": "",
+              "enabled": true,
+              "auto": true,
+              "params": {},
+              "code": "",
+              "imports": [],
+              "locals": [],
+              "state": [],
+              "slot": "event"
+            }
+          ],
+          "animations": {
+            "enter": {
+              "preset": "scale",
+              "delayMs": 120
+            },
+            "loop": {
+              "preset": "float",
+              "durationMs": 2800
+            }
+          }
+        },
+        {
+          "id": "ob_h1",
+          "type": "text",
+          "name": "Titel",
+          "x": 24,
+          "y": 252,
+          "w": 312,
+          "h": 72,
+          "actionId": "",
+          "props": {
+            "text": "Schneller starten mit deiner App",
+            "fg": "#F8FAFC",
+            "fontSize": 28,
+            "bold": true,
+            "align": "center"
+          },
+          "scaleMode": "inherit",
+          "blocks": [
+            {
+              "id": "auto_widget",
+              "kind": "prefab",
+              "type": "widget",
+              "comment": "",
+              "enabled": true,
+              "auto": true,
+              "params": {},
+              "code": "",
+              "imports": [],
+              "locals": [],
+              "state": [],
+              "slot": "event"
+            }
+          ],
+          "animations": {
+            "enter": {
+              "preset": "slideUp",
+              "delayMs": 200,
+              "durationMs": 460
+            }
+          }
+        },
+        {
+          "id": "ob_sub",
+          "type": "text",
+          "name": "Untertitel",
+          "x": 32,
+          "y": 336,
+          "w": 296,
+          "h": 52,
+          "actionId": "",
+          "props": {
+            "text": "Animierte Übergänge, Validierung und geschützter Back-Stack direkt einsatzbereit.",
+            "fg": "#94A3B8",
+            "fontSize": 14,
+            "align": "center"
+          },
+          "scaleMode": "inherit",
+          "blocks": [
+            {
+              "id": "auto_widget",
+              "kind": "prefab",
+              "type": "widget",
+              "comment": "",
+              "enabled": true,
+              "auto": true,
+              "params": {},
+              "code": "",
+              "imports": [],
+              "locals": [],
+              "state": [],
+              "slot": "event"
+            }
+          ],
+          "animations": {
+            "enter": {
+              "preset": "fade",
+              "delayMs": 320,
+              "durationMs": 460
+            }
+          }
+        },
+        {
+          "id": "ob_cta",
+          "type": "button",
+          "name": "Loslegen",
+          "x": 24,
+          "y": 584,
+          "w": 312,
+          "h": 52,
+          "actionId": "",
+          "props": {
+            "text": "Konto anmelden",
+            "bg": "#7C5CFF",
+            "bgEnd": "#6366F1",
+            "gradientAngle": 90,
+            "radius": 16,
+            "elevation": 6,
+            "fontSize": 15,
+            "bold": true
+          },
+          "scaleMode": "inherit",
+          "blocks": [
+            {
+              "id": "auto_widget",
+              "kind": "prefab",
+              "type": "widget",
+              "comment": "",
+              "enabled": true,
+              "auto": true,
+              "params": {},
+              "code": "",
+              "imports": [],
+              "locals": [],
+              "state": [],
+              "slot": "event"
+            },
+            {
+              "id": "blk_780e",
+              "kind": "prefab",
+              "type": "navigate",
+              "comment": "",
+              "enabled": true,
+              "auto": true,
+              "params": {
+                "connectionId": "c_ob_1"
+              },
+              "code": "",
+              "imports": [],
+              "locals": [],
+              "state": [],
+              "slot": "event"
+            }
+          ],
+          "animations": {
+            "enter": {
+              "preset": "slideUp",
+              "delayMs": 400,
+              "durationMs": 460
+            },
+            "tap": {
+              "preset": "pressScale",
+              "scale": 0.95,
+              "durationMs": 130
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "scr_login",
+      "name": "Anmelden",
+      "bg": "#0C0F17",
+      "statusBarsPadding": null,
+      "scrollable": false,
+      "transition": {
+        "type": "slideHorizontal",
+        "durationMs": 280
+      },
+      "elements": [
+        {
+          "id": "lg_top",
+          "type": "topbar",
+          "name": "Login-Leiste",
+          "x": 0,
+          "y": 24,
+          "w": 360,
+          "h": 56,
+          "actionId": "",
+          "props": {
+            "text": "Anmelden",
+            "bg": "#151A27",
+            "fg": "#F1F5F9",
+            "fontSize": 18,
+            "bold": true,
+            "icon": "←"
+          },
+          "scaleMode": "inherit",
+          "blocks": [
+            {
+              "id": "auto_widget",
+              "kind": "prefab",
+              "type": "widget",
+              "comment": "",
+              "enabled": true,
+              "auto": true,
+              "params": {},
+              "code": "",
+              "imports": [],
+              "locals": [],
+              "state": [],
+              "slot": "event"
+            },
+            {
+              "id": "blk_ebec",
+              "kind": "prefab",
+              "type": "popBackStack",
+              "comment": "",
+              "enabled": true,
+              "auto": true,
+              "params": {
+                "connectionId": "c_ob_2"
+              },
+              "code": "",
+              "imports": [],
+              "locals": [],
+              "state": [],
+              "slot": "event"
+            }
+          ]
+        },
+        {
+          "id": "lg_card",
+          "type": "card",
+          "name": "Formular-Karte",
+          "x": 16,
+          "y": 116,
+          "w": 328,
+          "h": 280,
+          "actionId": "",
+          "props": {
+            "bg": "#151A27",
+            "radius": 20,
+            "elevation": 4,
+            "borderWidth": 1,
+            "borderColor": "#2E3750"
+          },
+          "scaleMode": "inherit",
+          "blocks": [
+            {
+              "id": "auto_widget",
+              "kind": "prefab",
+              "type": "widget",
+              "comment": "",
+              "enabled": true,
+              "auto": true,
+              "params": {},
+              "code": "",
+              "imports": [],
+              "locals": [],
+              "state": [],
+              "slot": "event"
+            }
+          ],
+          "animations": {
+            "enter": {
+              "preset": "slideUp",
+              "delayMs": 60,
+              "durationMs": 400
+            }
+          }
+        },
+        {
+          "id": "lg_email",
+          "type": "textfield",
+          "name": "E-Mail",
+          "x": 32,
+          "y": 148,
+          "w": 296,
+          "h": 54,
+          "actionId": "",
+          "props": {
+            "fg": "#94A3B8",
+            "placeholder": "name@beispiel.de"
+          },
+          "scaleMode": "inherit",
+          "blocks": [
+            {
+              "id": "auto_widget",
+              "kind": "prefab",
+              "type": "widget",
+              "comment": "",
+              "enabled": true,
+              "auto": true,
+              "params": {},
+              "code": "",
+              "imports": [],
+              "locals": [],
+              "state": [],
+              "slot": "event"
+            }
+          ]
+        },
+        {
+          "id": "lg_pass",
+          "type": "textfield",
+          "name": "Passwort",
+          "x": 32,
+          "y": 218,
+          "w": 296,
+          "h": 54,
+          "actionId": "",
+          "props": {
+            "fg": "#94A3B8",
+            "placeholder": "Passwort (mind. 6 Zeichen)"
+          },
+          "scaleMode": "inherit",
+          "blocks": [
+            {
+              "id": "auto_widget",
+              "kind": "prefab",
+              "type": "widget",
+              "comment": "",
+              "enabled": true,
+              "auto": true,
+              "params": {},
+              "code": "",
+              "imports": [],
+              "locals": [],
+              "state": [],
+              "slot": "event"
+            }
+          ]
+        },
+        {
+          "id": "lg_submit",
+          "type": "button",
+          "name": "Einloggen",
+          "x": 32,
+          "y": 304,
+          "w": 296,
+          "h": 50,
+          "actionId": "login_submit_click",
+          "props": {
+            "text": "Weiter zum Dashboard",
+            "bg": "#7C5CFF",
+            "radius": 14,
+            "bold": true
+          },
+          "scaleMode": "inherit",
+          "blocks": [
+            {
+              "id": "auto_widget",
+              "kind": "prefab",
+              "type": "widget",
+              "comment": "",
+              "enabled": true,
+              "auto": true,
+              "params": {},
+              "code": "",
+              "imports": [],
+              "locals": [],
+              "state": [],
+              "slot": "event"
+            },
+            {
+              "id": "blk_cb29",
+              "kind": "prefab",
+              "type": "validate_input",
+              "comment": "",
+              "enabled": true,
+              "auto": false,
+              "params": {
+                "targetEl": "lg_email",
+                "rule": "email",
+                "errorMessage": "Bitte gib eine gültige E-Mail-Adresse ein."
+              },
+              "code": "",
+              "imports": [],
+              "locals": [],
+              "state": [],
+              "slot": "event"
+            },
+            {
+              "id": "blk_f8de",
+              "kind": "prefab",
+              "type": "set_state",
+              "comment": "",
+              "enabled": true,
+              "auto": false,
+              "params": {
+                "name": "isSignedIn",
+                "value": "true"
+              },
+              "code": "",
+              "imports": [],
+              "locals": [],
+              "state": [],
+              "slot": "event"
+            },
+            {
+              "id": "blk_9749",
+              "kind": "prefab",
+              "type": "show_snackbar",
+              "comment": "",
+              "enabled": true,
+              "auto": false,
+              "params": {
+                "message": "Erfolgreich angemeldet"
+              },
+              "code": "",
+              "imports": [],
+              "locals": [],
+              "state": [],
+              "slot": "event"
+            },
+            {
+              "id": "blk_7130",
+              "kind": "prefab",
+              "type": "dispatch",
+              "comment": "",
+              "enabled": true,
+              "auto": true,
+              "params": {
+                "autoKind": "actionId"
+              },
+              "code": "",
+              "imports": [],
+              "locals": [],
+              "state": [],
+              "slot": "event"
+            },
+            {
+              "id": "blk_6274",
+              "kind": "prefab",
+              "type": "navigateAndClear",
+              "comment": "",
+              "enabled": true,
+              "auto": true,
+              "params": {
+                "connectionId": "c_ob_3"
+              },
+              "code": "",
+              "imports": [],
+              "locals": [],
+              "state": [],
+              "slot": "event"
+            }
+          ],
+          "animations": {
+            "tap": {
+              "preset": "pressScale",
+              "scale": 0.95,
+              "durationMs": 120
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "scr_home",
+      "name": "Dashboard",
+      "bg": "#0C0F17",
+      "statusBarsPadding": null,
+      "scrollable": false,
+      "transition": {
+        "type": "scale",
+        "durationMs": 300
+      },
+      "elements": [
+        {
+          "id": "hm_card",
+          "type": "card",
+          "name": "Status-Karte",
+          "x": 16,
+          "y": 64,
+          "w": 328,
+          "h": 156,
+          "actionId": "",
+          "props": {
+            "bg": "#7C5CFF",
+            "bgEnd": "#38BDF8",
+            "radius": 22,
+            "elevation": 8
+          },
+          "scaleMode": "inherit",
+          "blocks": [
+            {
+              "id": "auto_widget",
+              "kind": "prefab",
+              "type": "widget",
+              "comment": "",
+              "enabled": true,
+              "auto": true,
+              "params": {},
+              "code": "",
+              "imports": [],
+              "locals": [],
+              "state": [],
+              "slot": "event"
+            }
+          ],
+          "animations": {
+            "enter": {
+              "preset": "scale",
+              "delayMs": 60
+            }
+          }
+        },
+        {
+          "id": "hm_t",
+          "type": "text",
+          "name": "Willkommen-Text",
+          "x": 32,
+          "y": 92,
+          "w": 296,
+          "h": 36,
+          "actionId": "",
+          "props": {
+            "text": "Du bist eingeloggt",
+            "fontSize": 24,
+            "bold": true
+          },
+          "scaleMode": "inherit",
+          "blocks": [
+            {
+              "id": "auto_widget",
+              "kind": "prefab",
+              "type": "widget",
+              "comment": "",
+              "enabled": true,
+              "auto": true,
+              "params": {},
+              "code": "",
+              "imports": [],
+              "locals": [],
+              "state": [],
+              "slot": "event"
+            }
+          ]
+        },
+        {
+          "id": "hm_s",
+          "type": "text",
+          "name": "Status-Sub",
+          "x": 32,
+          "y": 136,
+          "w": 296,
+          "h": 48,
+          "actionId": "",
+          "props": {
+            "text": "Der Login-Screen wurde über navigateAndClear sauber aus dem Back-Stack entfernt.",
+            "fg": "#E0E7FF",
+            "fontSize": 13
+          },
+          "scaleMode": "inherit",
+          "blocks": [
+            {
+              "id": "auto_widget",
+              "kind": "prefab",
+              "type": "widget",
+              "comment": "",
+              "enabled": true,
+              "auto": true,
+              "params": {},
+              "code": "",
+              "imports": [],
+              "locals": [],
+              "state": [],
+              "slot": "event"
+            }
+          ]
+        },
+        {
+          "id": "hm_logout",
+          "type": "outlined",
+          "name": "Abmelden",
+          "x": 16,
+          "y": 252,
+          "w": 328,
+          "h": 48,
+          "actionId": "",
+          "props": {
+            "text": "Abmelden",
+            "fg": "#A78BFA",
+            "radius": 14,
+            "bold": true
+          },
+          "scaleMode": "inherit",
+          "blocks": [
+            {
+              "id": "auto_widget",
+              "kind": "prefab",
+              "type": "widget",
+              "comment": "",
+              "enabled": true,
+              "auto": true,
+              "params": {},
+              "code": "",
+              "imports": [],
+              "locals": [],
+              "state": [],
+              "slot": "event"
+            },
+            {
+              "id": "blk_dec8",
+              "kind": "prefab",
+              "type": "set_state",
+              "comment": "",
+              "enabled": true,
+              "auto": false,
+              "params": {
+                "name": "isSignedIn",
+                "value": "false"
+              },
+              "code": "",
+              "imports": [],
+              "locals": [],
+              "state": [],
+              "slot": "event"
+            },
+            {
+              "id": "blk_2590",
+              "kind": "prefab",
+              "type": "navigateAndClear",
+              "comment": "",
+              "enabled": true,
+              "auto": true,
+              "params": {
+                "connectionId": "c_ob_4"
+              },
+              "code": "",
+              "imports": [],
+              "locals": [],
+              "state": [],
+              "slot": "event"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "document": {
+    "schemaVersion": 4,
+    "name": "NovaAuth",
+    "packageName": "com.example.novaauth",
+    "scaleMode": "proportional",
+    "device": {
+      "w": 360,
+      "h": 720
+    },
+    "grid": 8,
+    "startScreen": "scr_welcome",
+    "statusBarsPadding": true,
+    "plugins": {
+      "enabled": [],
+      "custom": []
+    },
+    "theme": {
+      "presetId": "midnight_slate",
+      "darkMode": true,
+      "primary": "#7C5CFF",
+      "onPrimary": "#FFFFFF",
+      "secondary": "#38BDF8",
+      "background": "#0C0F17",
+      "surface": "#151A27",
+      "surfaceVariant": "#1E2538",
+      "onSurface": "#F1F5F9",
+      "outline": "#2E3750",
+      "defaultRadius": 16
+    },
+    "sharedState": [
+      {
+        "id": "st_email",
+        "name": "userEmail",
+        "type": "String",
+        "initial": "\"\"",
+        "persisted": true
+      },
+      {
+        "id": "st_logged",
+        "name": "isSignedIn",
+        "type": "Boolean",
+        "initial": "false",
+        "persisted": true
+      }
+    ],
+    "components": [],
+    "connections": [
+      {
+        "id": "c_ob_1",
+        "from": "ob_cta",
+        "action": "navigate",
+        "targetScreen": "scr_login"
+      },
+      {
+        "id": "c_ob_2",
+        "from": "lg_top",
+        "action": "popBackStack"
+      },
+      {
+        "id": "c_ob_3",
+        "from": "lg_submit",
+        "action": "navigateAndClear",
+        "targetScreen": "scr_home"
+      },
+      {
+        "id": "c_ob_4",
+        "from": "hm_logout",
+        "action": "navigateAndClear",
+        "targetScreen": "scr_welcome"
+      }
+    ],
+    "extensions": {}
+  }
+}

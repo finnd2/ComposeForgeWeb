@@ -1,0 +1,73 @@
+{
+  "id": "hero_gradient",
+  "kind": "snippet",
+  "name": "Gradient Hero-Banner",
+  "category": "Header",
+  "description": "Farbverlaufs-Karte mit Titel, Untertitel und Einblend-Animation.",
+  "elements": [
+    {
+      "type": "card",
+      "id": "$uid:hero-banner",
+      "name": "Hero-Banner",
+      "x": 16,
+      "y": "$y",
+      "w": 328,
+      "h": 136,
+      "props": {
+        "bg": "$theme.primary",
+        "bgEnd": "$theme.secondary",
+        "radius": "$theme.defaultRadius+4",
+        "elevation": 6
+      },
+      "animations": {
+        "enter": {
+          "preset": "slideDown"
+        }
+      }
+    },
+    {
+      "type": "text",
+      "id": "$uid:hero-titel",
+      "name": "Hero-Titel",
+      "x": 32,
+      "y": "$y+24",
+      "w": 296,
+      "h": 34,
+      "props": {
+        "text": "Willkommen zurück",
+        "fg": "$theme.onPrimary",
+        "fontSize": 22,
+        "bold": true
+      },
+      "animations": {
+        "enter": {
+          "preset": "slideUp",
+          "delayMs": 100,
+          "durationMs": 380
+        }
+      }
+    },
+    {
+      "type": "text",
+      "id": "$uid:hero-untertitel",
+      "name": "Hero-Untertitel",
+      "x": 32,
+      "y": "$y+62",
+      "w": 296,
+      "h": 44,
+      "props": {
+        "text": "Alles auf einen Blick bereit für deinen Tag.",
+        "fg": "$theme.onPrimary",
+        "opacity": 88,
+        "fontSize": 13
+      },
+      "animations": {
+        "enter": {
+          "preset": "fade",
+          "delayMs": 180,
+          "durationMs": 380
+        }
+      }
+    }
+  ]
+}

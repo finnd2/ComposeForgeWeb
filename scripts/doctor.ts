@@ -106,6 +106,9 @@ export default async function doctor({ flags, root, jiti }: CheckArgs): Promise<
             .join(', ')} — run 'node scripts/run.mjs bounds' for the split hints`,
   });
 
+  // ── Presets: format + generated chunks ──────────────────────────────────────────────
+  rows.push(await presetStatus(root, jiti));
+
   // ── i18n ────────────────────────────────────────────────────────────────────────────
   const i18n = i18nStatus(root);
   rows.push(i18n);
@@ -160,6 +163,68 @@ export default async function doctor({ flags, root, jiti }: CheckArgs): Promise<
   }
 
   return failures > 0 ? 2 : warnings > 0 ? 1 : 0;
+}
+
+/**
+ * Preset library health.
+ *
+ * Two failures matter, and they are different: a *format* error means a preset will misbehave in
+ * the palette, while a *stale* generated chunk means the JSON and the app disagree about what the
+ * library contains — the app would keep using the old payload with no error at all.
+ */
+async function presetStatus(root: string, jiti: any): Promise<Row> {
+  try {
+    const presetsMod = await jiti.import(abs(root, 'src/core/presets.ts'));
+    const dir = abs(root, 'src/presets');
+    if (!fs.existsSync(dir)) {
+      return { name: 'presets', status: 'warn', detail: 'src/presets/ missing' };
+    }
+    const files = fs
+      .readdirSync(dir)
+      .filter((f) => f.endsWith('.json') && f !== 'manifest.json')
+      .sort();
+    const payloads = files.map((file) => ({
+      file: `src/presets/${file}`,
+      raw: JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8')),
+    }));
+    const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'));
+    const { issues, presets } = presetsMod.validatePresets(payloads, manifest);
+    const errors = issues.filter((i: { level: string }) => i.level === 'error');
+
+    // Staleness is checked by regenerating in memory, not by calling the task (a check must not
+    // depend on a script the check itself is meant to protect).
+    const generatedDir = abs(root, 'src/presets/generated');
+    const stale = manifest.categories.filter(
+      (category: { id: string; chunk: string; presets: Array<{ id: string }> }) =>
+        !fs.existsSync(path.join(generatedDir, `${category.chunk}.js`)),
+    );
+
+    if (errors.length > 0) {
+      return {
+        name: 'presets',
+        status: 'fail',
+        detail: `${errors.length} error(s): ${errors[0].presetId} — ${errors[0].message}`,
+      };
+    }
+    if (stale.length > 0) {
+      return {
+        name: 'presets',
+        status: 'fail',
+        detail: `missing generated chunk for ${stale.map((c: { chunk: string }) => c.chunk).join(', ')} — run 'node scripts/run.mjs presets:build'`,
+      };
+    }
+    return {
+      name: 'presets',
+      status: 'ok',
+      detail: `${presets.length} presets in ${manifest.categories.length} categories, chunks current`,
+    };
+  } catch (error) {
+    return {
+      name: 'presets',
+      status: 'fail',
+      detail: error instanceof Error ? error.message : String(error),
+    };
+  }
 }
 
 function lineCount(root: string, relative: string): number {

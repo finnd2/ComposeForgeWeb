@@ -7783,7 +7783,7 @@ fun AufgabenScreen(
     onNavigateAndClear: (String) -> Unit = {}
 ) {
     // [Snackbar anzeigen]
-    var snackbar_fl_fab_blk_60da by remember { mutableStateOf<String?>(null) }
+    var snackbar_fl_fab_blk_90a6 by remember { mutableStateOf<String?>(null) }
     // [State] Suchfeld
     var input_fl_search by rememberSaveable { mutableStateOf("") }
     // [State] Filter Alle
@@ -7918,7 +7918,7 @@ fun AufgabenScreen(
                         // [State ändern (+1 / Toggle)]
                         appState.openCount += 1
                         // [Snackbar anzeigen]
-                        snackbar_fl_fab_blk_60da = "Neue Aufgabe hinzugefügt"
+                        snackbar_fl_fab_blk_90a6 = "Neue Aufgabe hinzugefügt"
                         // [Action] add_task_click
                         actions.dispatch(UiActions.ADD_TASK_CLICK)
                     },
@@ -7930,10 +7930,10 @@ fun AufgabenScreen(
                     Text("+", color = Color(0xFFFFFFFF), fontSize = 28.sp, fontWeight = FontWeight.Bold)
                 }
                 // [Snackbar anzeigen]
-                snackbar_fl_fab_blk_60da?.let { msg ->
+                snackbar_fl_fab_blk_90a6?.let { msg ->
                     Snackbar(
                         modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp),
-                        action = { TextButton(onClick = { snackbar_fl_fab_blk_60da = null }) { Text("OK") } }
+                        action = { TextButton(onClick = { snackbar_fl_fab_blk_90a6 = null }) { Text("OK") } }
                     ) { Text(msg) }
                 }
             }
@@ -8404,7 +8404,7 @@ fun EntdeckenScreen(
     onNavigateAndClear: (String) -> Unit = {}
 ) {
     // [Snackbar anzeigen]
-    var snackbar_sh_add_btn_blk_178b by remember { mutableStateOf<String?>(null) }
+    var snackbar_sh_add_btn_blk_0b39 by remember { mutableStateOf<String?>(null) }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize().background(Color(0xFFFFFBF7)).statusBarsPadding()) {
         val s = maxWidth.value / 360f
@@ -8498,7 +8498,7 @@ fun EntdeckenScreen(
                         // [State ändern (+1 / Toggle)]
                         appState.cartTotal += 89
                         // [Snackbar anzeigen]
-                        snackbar_sh_add_btn_blk_178b = "Keramik-Lampe zum Warenkorb hinzugefügt"
+                        snackbar_sh_add_btn_blk_0b39 = "Keramik-Lampe zum Warenkorb hinzugefügt"
                         // [Action] add_cart_click
                         actions.dispatch(UiActions.ADD_CART_CLICK)
                     },
@@ -8510,10 +8510,10 @@ fun EntdeckenScreen(
                     Text(text = "In den Warenkorb", fontSize = (13f * s).sp, fontWeight = FontWeight.Bold)
                 }
                 // [Snackbar anzeigen]
-                snackbar_sh_add_btn_blk_178b?.let { msg ->
+                snackbar_sh_add_btn_blk_0b39?.let { msg ->
                     Snackbar(
                         modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp),
-                        action = { TextButton(onClick = { snackbar_sh_add_btn_blk_178b = null }) { Text("OK") } }
+                        action = { TextButton(onClick = { snackbar_sh_add_btn_blk_0b39 = null }) { Text("OK") } }
                     ) { Text(msg) }
                 }
 
@@ -8608,7 +8608,7 @@ fun KasseScreen(
     onNavigateAndClear: (String) -> Unit = {}
 ) {
     // [Dialog anzeigen]
-    var showDialog_ch_order_blk_60da by remember { mutableStateOf(false) }
+    var showDialog_ch_order_blk_e55b by remember { mutableStateOf(false) }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize().background(Color(0xFFFFFBF7)).statusBarsPadding()) {
         val s = maxWidth.value / 360f
@@ -8676,7 +8676,7 @@ fun KasseScreen(
         Button(
             onClick = {
                 // [Dialog anzeigen]
-                showDialog_ch_order_blk_60da = true
+                showDialog_ch_order_blk_e55b = true
                 // [Gemeinsamen State setzen]
                 appState.cartCount = 0
                 // [Gemeinsamen State setzen]
@@ -8693,13 +8693,13 @@ fun KasseScreen(
             Text(text = "Jetzt bestellen", fontSize = (16f * s).sp, fontWeight = FontWeight.Bold)
         }
         // [Dialog anzeigen]
-        if (showDialog_ch_order_blk_60da) {
+        if (showDialog_ch_order_blk_e55b) {
             AlertDialog(
-                onDismissRequest = { showDialog_ch_order_blk_60da = false },
+                onDismissRequest = { showDialog_ch_order_blk_e55b = false },
                 title = { Text("Bestellung bestätigt") },
                 text = { Text("Vielen Dank! Deine Bestellung wird heute noch verpackt.") },
-                confirmButton = { TextButton(onClick = { showDialog_ch_order_blk_60da = false }) { Text("Fertig") } },
-                dismissButton = { TextButton(onClick = { showDialog_ch_order_blk_60da = false }) { Text("Schließen") } }
+                confirmButton = { TextButton(onClick = { showDialog_ch_order_blk_e55b = false }) { Text("Fertig") } },
+                dismissButton = { TextButton(onClick = { showDialog_ch_order_blk_e55b = false }) { Text("Schließen") } }
             )
         }
     }
@@ -8978,7 +8978,7 @@ fun AnmeldenScreen(
     onNavigateAndClear: (String) -> Unit = {}
 ) {
     // [Snackbar anzeigen]
-    var snackbar_lg_submit_blk_178b by remember { mutableStateOf<String?>(null) }
+    var snackbar_lg_submit_blk_9749 by remember { mutableStateOf<String?>(null) }
     // [State] E-Mail
     var input_lg_email by rememberSaveable { mutableStateOf("") }
     // [State] Passwort
@@ -8987,7 +8987,7 @@ fun AnmeldenScreen(
     BoxWithConstraints(modifier = Modifier.fillMaxSize().background(Color(0xFF0C0F17)).statusBarsPadding()) {
         val s = maxWidth.value / 360f
         // [Eingabe prüfen]
-        val valCtx_lg_submit_blk_87d6 = LocalContext.current
+        val valCtx_lg_submit_blk_cb29 = LocalContext.current
 
         // [Widget] Login-Leiste (topbar)
         Surface(
@@ -9057,13 +9057,13 @@ fun AnmeldenScreen(
                 run {
                     // [Eingabe prüfen]
                     if (!input_lg_email.contains("@") || !input_lg_email.contains(".")) {
-                        Toast.makeText(valCtx_lg_submit_blk_87d6, "Bitte gib eine gültige E-Mail-Adresse ein.", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(valCtx_lg_submit_blk_cb29, "Bitte gib eine gültige E-Mail-Adresse ein.", Toast.LENGTH_SHORT).show()
                         return@run
                     }
                     // [Gemeinsamen State setzen]
                     appState.isSignedIn = true
                     // [Snackbar anzeigen]
-                    snackbar_lg_submit_blk_178b = "Erfolgreich angemeldet"
+                    snackbar_lg_submit_blk_9749 = "Erfolgreich angemeldet"
                     // [Action] login_submit_click
                     actions.dispatch(UiActions.LOGIN_SUBMIT_CLICK)
                     // [Verbindung] Navigation & Stack leeren → Dashboard
@@ -9078,10 +9078,10 @@ fun AnmeldenScreen(
             Text(text = "Weiter zum Dashboard", fontSize = (16f * s).sp, fontWeight = FontWeight.Bold)
         }
         // [Snackbar anzeigen]
-        snackbar_lg_submit_blk_178b?.let { msg ->
+        snackbar_lg_submit_blk_9749?.let { msg ->
             Snackbar(
                 modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp),
-                action = { TextButton(onClick = { snackbar_lg_submit_blk_178b = null }) { Text("OK") } }
+                action = { TextButton(onClick = { snackbar_lg_submit_blk_9749 = null }) { Text("OK") } }
             ) { Text(msg) }
         }
     }
@@ -9759,7 +9759,7 @@ fun AktivitTScreen(
     onNavigateAndClear: (String) -> Unit = {}
 ) {
     // [Snackbar anzeigen]
-    var snackbar_el_d_done_blk_8289 by remember { mutableStateOf<String?>(null) }
+    var snackbar_el_d_done_blk_0675 by remember { mutableStateOf<String?>(null) }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize().background(Color(0xFFF4FBF8)).statusBarsPadding()) {
         val s = maxWidth.value / 360f
@@ -9832,7 +9832,7 @@ fun AktivitTScreen(
                 // [State ändern (+1 / Toggle)]
                 appState.streakDays += 1
                 // [Snackbar anzeigen]
-                snackbar_el_d_done_blk_8289 = "Serie erhöht! Weiter so."
+                snackbar_el_d_done_blk_0675 = "Serie erhöht! Weiter so."
                 // [Action] complete_run_click
                 actions.dispatch(UiActions.COMPLETE_RUN_CLICK)
             },
@@ -9845,10 +9845,10 @@ fun AktivitTScreen(
             Text(text = "Einheit abschließen (+1 Tag)", fontSize = (16f * s).sp, fontWeight = FontWeight.Bold)
         }
         // [Snackbar anzeigen]
-        snackbar_el_d_done_blk_8289?.let { msg ->
+        snackbar_el_d_done_blk_0675?.let { msg ->
             Snackbar(
                 modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp),
-                action = { TextButton(onClick = { snackbar_el_d_done_blk_8289 = null }) { Text("OK") } }
+                action = { TextButton(onClick = { snackbar_el_d_done_blk_0675 = null }) { Text("OK") } }
             ) { Text(msg) }
         }
     }
@@ -10174,11 +10174,11 @@ fun HeuteScreen(
     onNavigateAndClear: (String) -> Unit = {}
 ) {
     // [Snackbar anzeigen]
-    var snackbar_el_add_water_blk_d3f2 by remember { mutableStateOf<String?>(null) }
+    var snackbar_el_add_water_blk_5ab0 by remember { mutableStateOf<String?>(null) }
     // [Dialog anzeigen]
-    var showDialog_el_reset_btn_blk_178b by remember { mutableStateOf(false) }
+    var showDialog_el_reset_btn_blk_32e4 by remember { mutableStateOf(false) }
     // [Snackbar anzeigen]
-    var snackbar_el_item_3_blk_d78f by remember { mutableStateOf<String?>(null) }
+    var snackbar_el_item_3_blk_3474 by remember { mutableStateOf<String?>(null) }
     // [State] Navigation
     var input_el_bottom by rememberSaveable { mutableStateOf(0) }
 
@@ -10187,7 +10187,7 @@ fun HeuteScreen(
         Box(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             Box(modifier = Modifier.fillMaxWidth().height((744f * s).dp)) {
                 // [HTTP-Daten laden (GET)]
-                val httpScope_el_item_3_blk_2340 = rememberCoroutineScope()
+                val httpScope_el_item_3_blk_4456 = rememberCoroutineScope()
 
                 // [Widget] Hero-Karte (card)
                 Card(
@@ -10274,7 +10274,7 @@ fun HeuteScreen(
                         // [State ändern (+1 / Toggle)]
                         appState.waterGlasses += 1
                         // [Snackbar anzeigen]
-                        snackbar_el_add_water_blk_d3f2 = "Super! Ein weiteres Glas protokolliert."
+                        snackbar_el_add_water_blk_5ab0 = "Super! Ein weiteres Glas protokolliert."
                         // [Action] add_water_click
                         actions.dispatch(UiActions.ADD_WATER_CLICK)
                     },
@@ -10287,10 +10287,10 @@ fun HeuteScreen(
                     Text(text = "+ 1 Glas trinken", fontSize = (13f * s).sp, fontWeight = FontWeight.Bold)
                 }
                 // [Snackbar anzeigen]
-                snackbar_el_add_water_blk_d3f2?.let { msg ->
+                snackbar_el_add_water_blk_5ab0?.let { msg ->
                     Snackbar(
                         modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp),
-                        action = { TextButton(onClick = { snackbar_el_add_water_blk_d3f2 = null }) { Text("OK") } }
+                        action = { TextButton(onClick = { snackbar_el_add_water_blk_5ab0 = null }) { Text("OK") } }
                     ) { Text(msg) }
                 }
 
@@ -10298,7 +10298,7 @@ fun HeuteScreen(
                 OutlinedButton(
                     onClick = {
                         // [Dialog anzeigen]
-                        showDialog_el_reset_btn_blk_178b = true
+                        showDialog_el_reset_btn_blk_32e4 = true
                         // [Gemeinsamen State setzen]
                         appState.waterGlasses = 0
                         // [Action] reset_water_click
@@ -10313,13 +10313,13 @@ fun HeuteScreen(
                     Text(text = "Zurücksetzen", fontSize = (12f * s).sp, fontWeight = FontWeight.Bold)
                 }
                 // [Dialog anzeigen]
-                if (showDialog_el_reset_btn_blk_178b) {
+                if (showDialog_el_reset_btn_blk_32e4) {
                     AlertDialog(
-                        onDismissRequest = { showDialog_el_reset_btn_blk_178b = false },
+                        onDismissRequest = { showDialog_el_reset_btn_blk_32e4 = false },
                         title = { Text("Tageszähler leeren?") },
                         text = { Text("Möchtest du den Wasser-Zähler für heute wieder auf 0 setzen?") },
-                        confirmButton = { TextButton(onClick = { showDialog_el_reset_btn_blk_178b = false }) { Text("Zurücksetzen") } },
-                        dismissButton = { TextButton(onClick = { showDialog_el_reset_btn_blk_178b = false }) { Text("Abbrechen") } }
+                        confirmButton = { TextButton(onClick = { showDialog_el_reset_btn_blk_32e4 = false }) { Text("Zurücksetzen") } },
+                        dismissButton = { TextButton(onClick = { showDialog_el_reset_btn_blk_32e4 = false }) { Text("Abbrechen") } }
                     )
                 }
 
@@ -10366,11 +10366,11 @@ fun HeuteScreen(
                         .clip(RoundedCornerShape((16f * s).dp))
                         .clickable {
                             // [HTTP-Daten laden (GET)]
-                            httpScope_el_item_3_blk_2340.launch {
-                                val httpResult_el_item_3_blk_2340 = withContext(Dispatchers.IO) {
+                            httpScope_el_item_3_blk_4456.launch {
+                                val httpResult_el_item_3_blk_4456 = withContext(Dispatchers.IO) {
                                     runCatching { cfHttpGet("https://api.example.com/tips/today", 8) }
                                 }
-                                httpResult_el_item_3_blk_2340.fold(
+                                httpResult_el_item_3_blk_4456.fold(
                                     onSuccess = { body ->
                                         appState.coachTip = cfJsonField(cfHttpText(body), "tip") ?: "Kurze 10-Minuten-Pause hält dich fokussiert."
                                     },
@@ -10380,7 +10380,7 @@ fun HeuteScreen(
                                 )
                             }
                             // [Snackbar anzeigen]
-                            snackbar_el_item_3_blk_d78f = "Coach-Tipp aktualisiert"
+                            snackbar_el_item_3_blk_3474 = "Coach-Tipp aktualisiert"
                             // [Action] fetch_tip_click
                             actions.dispatch(UiActions.FETCH_TIP_CLICK)
                         },
@@ -10396,10 +10396,10 @@ fun HeuteScreen(
                     )
                 }
                 // [Snackbar anzeigen]
-                snackbar_el_item_3_blk_d78f?.let { msg ->
+                snackbar_el_item_3_blk_3474?.let { msg ->
                     Snackbar(
                         modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp),
-                        action = { TextButton(onClick = { snackbar_el_item_3_blk_d78f = null }) { Text("OK") } }
+                        action = { TextButton(onClick = { snackbar_el_item_3_blk_3474 = null }) { Text("OK") } }
                     ) { Text(msg) }
                 }
 
@@ -10946,8 +10946,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 
 /** Generiert von ComposeForge – Screen "Main". Nicht manuell bearbeiten. */
 @Composable

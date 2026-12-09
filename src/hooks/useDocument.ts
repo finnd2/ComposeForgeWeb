@@ -44,7 +44,8 @@ import {
   type PluginManifest,
 } from '../core/plugins';
 import { WIDGET_MAP, getWidgetDef, routeOf } from '../core/registry';
-import { SCREEN_SNIPPETS } from '../core/templates';
+import { loadSnippetPreset } from '../core/presets.index';
+import { instantiateSnippet } from '../core/presets.ops';
 import { applyThemeToProject, type AppTheme } from '../core/theme';
 import {
   downloadText,
@@ -1352,24 +1353,38 @@ export function useDocument() {
   );
 
   // Screen Snippets & App Templates
+  /**
+   * Snippets come from the lazy preset library (P1.3): the payload is fetched on click, so a bigger
+   * library costs nothing until it is used. The legacy `SCREEN_SNIPPETS` factories remain as a
+   * fallback during the migration — a snippet that exists in both places must behave identically,
+   * which `presets.test.ts` asserts.
+   */
+  /**
+   * Inserts a screen snippet.
+   *
+   * Two phases, because the payload is a lazy chunk (P1.3):
+   *   1. *** load** the preset — a dynamic import, so the click may take a frame.
+   *   2. **instantiate inside `mutate`** — the theme tokens have to resolve against the *live* theme at
+   *      the moment of insertion, not against a snapshot taken before the await. That is why the
+   *      preset, not the finished elements, crosses the await.
+   */
   const insertSnippet = useCallback(
-    (snippetId: string) => {
-      const snippet = SCREEN_SNIPPETS.find((s) => s.id === snippetId);
-      if (!snippet) return;
+    async (snippetId: string) => {
+      const preset = await loadSnippetPreset(snippetId);
+      if (!preset) return;
       const insertedIds: string[] = [];
       mutate((p) => {
         const screen = findScreen(p, activeScreenIdRef.current) ?? p.screens[0];
         const maxBottom = screen.elements.reduce((acc, e) => Math.max(acc, e.y + e.h), 24);
         const startY = Math.min(Math.max(32, maxBottom + 16), Math.max(32, p.device.h - 140));
-        const created = snippet.createElements(p.theme, startY);
-        for (const el of created) {
+        for (const el of instantiateSnippet(preset, p.theme, startY)) {
           ensureElementBlocks(p, el);
           screen.elements.push(el);
           insertedIds.push(el.id);
         }
       });
       setSelection(insertedIds);
-      notify(`Baustein „${snippet.name}“ eingefügt`);
+      notify(`Baustein „${preset.name}“ eingefügt`);
     },
     [mutate, notify],
   );

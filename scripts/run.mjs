@@ -57,6 +57,22 @@ export const TASKS = {
     file: 'i18nCheck.ts',
     help: 'Locale key parity + list of untranslated UI literals.',
   },
+  'presets:build': {
+    file: 'presetsBuild.ts',
+    help: 'src/presets/*.json → lazy per-category chunks; --check verifies they are current.',
+  },
+  'presets:validate': {
+    file: 'presetsValidate.ts',
+    help: 'Validate the preset library; --write-manifest rebuilds the index, --json for machines.',
+  },
+  'presets:new': {
+    file: 'presetsNew.ts',
+    help: 'Scaffold a preset JSON file + refresh the manifest; --dry-run, --json.',
+  },
+  'presets:bench': {
+    file: 'presetsBench.ts',
+    help: 'Measure index vs payload cost — the "startup stays flat" claim; --count=200.',
+  },
 };
 
 function parseArgs(argv) {

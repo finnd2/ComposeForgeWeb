@@ -1,0 +1,24 @@
+{
+  "id": "bottom_nav",
+  "kind": "snippet",
+  "name": "Bottom-Navigation",
+  "category": "Navigation",
+  "description": "Material-3-Navigationsleiste am unteren Bildschirmrand.",
+  "elements": [
+    {
+      "type": "bottombar",
+      "id": "$uid:bottombar",
+      "name": "BottomBar",
+      "x": 0,
+      "y": 652,
+      "w": 360,
+      "h": 68,
+      "props": {
+        "bg": "$theme.surface",
+        "fg": "$theme.primary",
+        "value": 0,
+        "items": "Start,Entdecken,Profil"
+      }
+    }
+  ]
+}

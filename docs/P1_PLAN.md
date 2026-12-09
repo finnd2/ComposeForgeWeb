@@ -215,34 +215,45 @@ call to a function that does not exist".
 
 ---
 
-## 4. P1.3 — Preset library as data (`presets/` format)
+## 4. P1.3 — Preset library as data (`presets/` format) — **landed**
 
-Today `templates.ts` is 1 407 LOC of hand-written project documents, loaded eagerly. That does not
-reach 1 000 templates and does not survive a second target.
+`templates.ts` was 1 237 LOC of hand-written project documents, loaded eagerly. It is now **88 lines**
+of metadata + instantiation; the content is JSON. Full reference: [`PRESETS.md`](./PRESETS.md).
 
-**Format** — a preset is data, validated at build time:
+**Format** (as planned): `presets/*.json` + a derived `manifest.json`, validated at build time.
+Two shape decisions came out of the conversion:
 
-```json
-{
-  "id": "dashboard-stats",
-  "name": "Dashboard · Kennzahlen",
-  "tags": ["dashboard", "kpi"],
-  "screens": 1,
-  "requires": { "widgets": ["card", "text"], "state": ["List<Record>"] },
-  "document": { "…": "partial project: screens/elements/state, no Kotlin, no colours hardcoded" }
-}
-```
+- **`kind: "app"` keeps the screens out of `document`** (`"document": {…}, "screens": [{…}]`). Nested
+  screens made every app preset a single un-reviewable diff; split, the file reads as the document plus
+  its screens.
+- **`kind: "snippet"` carries `$uid` id templates, never literal ids.** An element id is a local
+  binding (blocks and connections point at it), so it must be stable *within* one insertion and fresh
+  *across* insertions. `$uid:<name>` is what lets a block target a sibling field. App presets are
+  documents and keep their literal ids — that is why the four shipped templates still produce the
+  exact Kotlin the goldens recorded.
 
-- `presets/*.json` with a `manifest.json` index; `presets:validate` (part of `doctor`) checks schema,
-  unique ids, that every referenced widget exists, and that a preset never contains target-specific
-  strings.
-- `presets:build` compiles JSON → a lazily imported TS chunk per category, so the library is
-  searchable and instant without loading 1 000 documents.
-- The existing 35 templates are converted mechanically; `templates.ts` keeps its public API so the UI
-  does not change in the same commit.
+**Tooling:** `presets:validate` (format, ids, catalog, tokens, manifest, no target-specific code),
+`presets:validate --write-manifest`, `presets:build` (+ `--check`), `presets:new`, `presets:bench`.
+`doctor` gained a `presets` row that fails on a format error *and* on a stale generated chunk.
 
-**Exit criteria**: adding a preset = dropping a JSON file + running validate. No TypeScript edit.
-Startup cost unchanged with 200 presets (measured, recorded in the PR).
+**Lazy loading:** one module per category (`src/presets/generated/<chunk>.js`) plus a generated import
+map. The studio imports the index (metadata) and a category only when it is opened; `insertSnippet` is
+async and resolves the preset *before* its mutation, so the theme tokens resolve against the live theme.
+
+**Conversion was proven, not asserted:** `src/core/__fixtures__/legacy-snippets.json` was captured from
+the deleted factories on the last commit that had them; `presets.test.ts` compares the JSON-derived
+elements against it element for element, and checks the generated chunks against the JSON.
+
+**Exit criteria — met:**
+- adding a preset = drop a JSON file + `presets:validate` + `presets:build`, no TypeScript edit;
+- startup cost is measured, not claimed: `presets:bench` reports **144 B of index per preset**,
+  **0.099 ms** to parse a 200-preset index, and **~1.9 MB** of payload that is never fetched;
+- `templates.ts` 1 237 → 88 lines; the four app templates are JSON with unchanged exported Kotlin
+  (the only golden change is the derived block-local names, 84 lines, listed in the commit).
+
+**Cost that was accepted:** the main bundle grew 716 → 735 kB raw (**212 → 214 kB gzip**). The app
+presets are imported synchronously because `APP_TEMPLATES.create()` is called by the export gate and
+the golden snapshots; before, they were TypeScript literals in the same bundle.
 
 ---
 

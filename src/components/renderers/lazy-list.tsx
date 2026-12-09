@@ -8,8 +8,18 @@
 import React from 'react';
 import type { WidgetFace } from './types';
 
-export const LazyListFace: WidgetFace = ({ props, text, rad, fillStyle, customBorder, customShadow, wrapVisual }) => {
+export const LazyListFace: WidgetFace = ({
+  props,
+  text,
+  rad,
+  fillStyle,
+  customBorder,
+  customShadow,
+  wrapVisual,
+  renderComponentById,
+}) => {
   const rows = [0, 1, 2, 3];
+  const rowComponentId = String(props.itemComponentId ?? '');
   return wrapVisual(
     <div
       className="w-full h-full flex flex-col overflow-hidden select-none"
@@ -27,12 +37,21 @@ export const LazyListFace: WidgetFace = ({ props, text, rad, fillStyle, customBo
           className="flex-1 flex items-center px-2 border-b border-black/5 last:border-b-0"
           style={{ opacity: i === 0 ? 1 : 0.55 }}
         >
-          <span className="text-xs truncate" style={{ fontSize: `${props.fontSize}px` }}>
-            {text || 'Eintrag'}
-          </span>
+          {rowComponentId && renderComponentById ? (
+            <div className="w-full">
+              {renderComponentById(rowComponentId, { text0: text || 'Eintrag' })}
+            </div>
+          ) : (
+            <span className="text-xs truncate" style={{ fontSize: `${props.fontSize}px` }}>
+              {text || 'Eintrag'}
+            </span>
+          )}
         </div>
       ))}
-      <div className="px-2 py-0.5 text-[9px] font-mono opacity-60">LazyColumn · {props.bind || 'nicht gebunden'}</div>
+      <div className="px-2 py-0.5 text-[9px] font-mono opacity-60">
+        LazyColumn · {props.bind || 'nicht gebunden'}
+        {rowComponentId ? ' · Vorlage pro Zeile' : ''}
+      </div>
     </div>,
   );
 };

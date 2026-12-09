@@ -123,8 +123,13 @@ describe('toolkit commands', () => {
   it('every advertised task has a module file', () => {
     const runner = source('scripts/run.mjs');
     // Task names contain digits (`i18n-check`), so the character class must allow them.
-    const tasks = Array.from(runner.matchAll(/^\s{2}'?([a-z0-9-]+)'?:\s*\{\s*\n\s*file: '([^']+)'/gm));
-    expect(tasks.length).toBeGreaterThanOrEqual(7);
+    // Task names now carry a namespace separator (`presets:build`), so ':' must be allowed too.
+    const tasks = Array.from(runner.matchAll(/^\s{2}'?([a-z0-9:_-]+)'?:\s*\{\s*\n\s*file: '([^']+)'/gm));
+    expect(tasks.length).toBeGreaterThanOrEqual(10);
+    // The preset tooling is a P1.3 guardrail: its absence would be a silent regression, not a typo.
+    for (const required of ['presets:build', 'presets:validate', 'presets:new']) {
+      expect(tasks.some(([, name]) => name === required), `missing task ${required}`).toBe(true);
+    }
     for (const [, name, file] of tasks) {
       expect(fs.existsSync(path.join(ROOT, 'scripts', file)), `task ${name} points at missing ${file}`).toBe(
         true,

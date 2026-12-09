@@ -8,6 +8,10 @@
     "moduleResolution": "bundler",
     "allowImportingTsExtensions": true,
     "isolatedModules": true,
+    // `src/presets/generated/*.js` is generated data (see scripts/presetsBuild.ts). It is imported by
+    // the app, so the compiler must accept JavaScript modules; `checkJs` stays off because the shape
+    // is validated by `presets:validate`, not by the type system.
+    "allowJs": true,
     "moduleDetection": "force",
     "noEmit": true,
     "jsx": "react-jsx",

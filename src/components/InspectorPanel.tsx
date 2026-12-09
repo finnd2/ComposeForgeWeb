@@ -39,6 +39,7 @@ import {
   STATE_VAR_TYPES,
   findComponent,
   componentInstances,
+  isListType,
 } from '../core/model';
 import {
   createDefaultMotion,
@@ -718,6 +719,71 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
               <LayoutList className="w-3.5 h-3.5 text-[#c4b5fd]" />
               Elemente im Container anordnen
             </button>
+          </SectionBox>
+        )}
+
+        {element.type === 'lazy-list' && (
+          <SectionBox title="Liste · Wiederholung">
+            {(() => {
+              const stateName = String(element.props.bind ?? '').replace(/^appState\./, '');
+              const stateVar = doc.project.sharedState.find((sv) => sv.name === stateName);
+              const listVar = stateVar && isListType(stateVar.type) ? stateVar : undefined;
+              return (
+                <div className="space-y-2">
+                  <FormRow label="Datenquelle">
+                    <select
+                      value={listVar ? listVar.name : ''}
+                      onChange={(e) =>
+                        doc.setProp(element.id, 'bind', e.target.value ? `appState.${e.target.value}` : '')
+                      }
+                      className={inputCls}
+                    >
+                      <option value="">— keine (statische Vorschau) —</option>
+                      {doc.project.sharedState
+                        .filter((sv) => isListType(sv.type))
+                        .map((sv) => (
+                          <option key={sv.id} value={sv.name}>
+                            {sv.name} · {sv.type}
+                          </option>
+                        ))}
+                    </select>
+                  </FormRow>
+                  {!listVar && (
+                    <div className="text-[11px] text-[#8b92a6] leading-snug">
+                      Ohne Liste wird die Zeile einmal statisch gerendert — kein Fehler, aber deine
+                      Daten erscheinen nicht. Lege im State-Panel eine Liste an, um sie hier zu wählen.
+                    </div>
+                  )}
+                  {listVar?.type === 'List<Record>' && (
+                    <FormRow label="Zeilen-Vorlage">
+                      <select
+                        value={String(element.props.itemComponentId ?? '')}
+                        onChange={(e) => doc.setProp(element.id, 'itemComponentId', e.target.value)}
+                        className={inputCls}
+                      >
+                        <option value="">— einfache Text-Zeile —</option>
+                        {doc.project.components.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name}
+                          </option>
+                        ))}
+                      </select>
+                    </FormRow>
+                  )}
+                  {listVar?.type === 'List<Record>' && String(element.props.itemComponentId ?? '') && (
+                    <div className="text-[11px] text-[#8b92a6] leading-snug">
+                      Jede Zeile wird zu einer Instanz der Vorlage; das erste überschreibbare Feld
+                      erhält den Titel des Datensatzes.
+                    </div>
+                  )}
+                  {listVar?.type === 'List<Record>' && !String(element.props.itemComponentId ?? '') && (
+                    <div className="text-[11px] text-[#8b92a6] leading-snug">
+                      Zeilenfelder: Titel, Untertitel und Wert erscheinen, wenn sie oben gesetzt sind.
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
           </SectionBox>
         )}
 
