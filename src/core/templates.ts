@@ -15,6 +15,7 @@ import {
 } from './motion';
 import { createEmptyPluginConfig } from './plugins';
 import { THEME_PRESETS, type AppTheme } from './theme';
+import { CURRENT_SCHEMA_VERSION } from './migrations';
 
 export interface AppTemplateMeta {
   id: string;
@@ -85,6 +86,7 @@ function presetTheme(id: string): AppTheme {
 function createHabitTrackerProject(): Project {
   const theme = presetTheme('forest_emerald');
   const p: Project = {
+    schemaVersion: CURRENT_SCHEMA_VERSION,
     name: 'PulseFit',
     packageName: 'com.example.pulsefit',
     scaleMode: 'proportional',
@@ -488,6 +490,7 @@ function createHabitTrackerProject(): Project {
 function createFocusListProject(): Project {
   const theme = presetTheme('nordic_indigo');
   const p: Project = {
+    schemaVersion: CURRENT_SCHEMA_VERSION,
     name: 'FocusList',
     packageName: 'com.example.focuslist',
     scaleMode: 'proportional',
@@ -680,6 +683,7 @@ function createFocusListProject(): Project {
 function createNordicShopProject(): Project {
   const theme = presetTheme('sunset_coral');
   const p: Project = {
+    schemaVersion: CURRENT_SCHEMA_VERSION,
     name: 'NordicShop',
     packageName: 'com.example.nordicshop',
     scaleMode: 'proportional',
@@ -900,6 +904,7 @@ function createNordicShopProject(): Project {
 function createOnboardingLoginProject(): Project {
   const theme = presetTheme('midnight_slate');
   const p: Project = {
+    schemaVersion: CURRENT_SCHEMA_VERSION,
     name: 'NovaAuth',
     packageName: 'com.example.novaauth',
     scaleMode: 'proportional',

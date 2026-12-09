@@ -45,31 +45,116 @@ import {
 import { WIDGET_MAP, getWidgetDef, routeOf } from '../core/registry';
 import { SCREEN_SNIPPETS } from '../core/templates';
 import { applyThemeToProject, type AppTheme } from '../core/theme';
+import {
+  downloadText,
+  latestJournalEntry,
+  loadProjectCache,
+  loadProjectHandle,
+  persistProjectCache,
+  pushJournalEntry,
+  saveProjectToDisk,
+  storageAvailable,
+  supportsFileSystemAccess,
+  type PersistFailure,
+} from '../core/persistence';
+import { describeMigration, CURRENT_SCHEMA_VERSION } from '../core/migrations';
+import { t } from '../i18n';
+import { recordAction, recordError } from '../core/diagnostics';
+import {
+  UNDO_COALESCE_MS,
+  coalesceKey as undoCoalesceKey,
+  nextUndoMarker,
+  shouldCoalesceUndo,
+  type UndoMarker,
+} from '../core/undoCoalesce';
 
-const STORAGE_KEY = 'composeforge_web_project_v1';
 const MAX_HISTORY = 80;
+/** Autosave debounce: long enough to coalesce typing, short enough that a crash loses little. */
+const AUTOSAVE_DEBOUNCE_MS = 400;
 
-function loadInitialProject(): Project {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) {
-      return normalizeProject(JSON.parse(raw) as Record<string, unknown>);
+interface LoadResult {
+  project: Project;
+  /** Non-fatal facts about the load (migration, recovery) to surface in the status bar. */
+  notice: string;
+  /** Blocking problem the UI must show. */
+  problem: PersistFailure | null;
+}
+
+/**
+ * Loads the working document.
+ *
+ * Order: autosave cache → recovery journal → demo project. A corrupt cache is not fatal: the
+ * journal exists precisely so a damaged document can be stepped back.
+ */
+function loadInitialProject(): LoadResult {
+  const cached = loadProjectCache();
+  if (cached) {
+    try {
+      let notice = '';
+      const parsed = JSON.parse(cached.json) as Record<string, unknown>;
+      const project = normalizeProject(parsed, {
+        onMigration: (result) => {
+          notice = describeMigration(result);
+          if (result.futureVersion) {
+            recordError({
+              kind: 'persistence',
+              message: describeMigration(result),
+              context: { fromVersion: result.fromVersion },
+            });
+          }
+        },
+      });
+      return { project, notice, problem: null };
+    } catch (error) {
+      recordError({
+        kind: 'persistence',
+        message: 'Autosave konnte nicht gelesen werden.',
+        stack: error instanceof Error ? error.stack : undefined,
+      });
+      const journal = latestJournalEntry();
+      if (journal) {
+        try {
+          const project = normalizeProject(JSON.parse(journal.json) as Record<string, unknown>);
+          return {
+            project,
+            notice: t('persist.restoredFrom', {
+              date: new Date(journal.at).toLocaleString('de-DE'),
+            }),
+            problem: null,
+          };
+        } catch {
+          /* fall through to demo */
+        }
+      }
+      return {
+        project: createDemoProject(),
+        notice: '',
+        problem: {
+          reason: 'unknown',
+          message: t('persist.corrupted'),
+        },
+      };
     }
-  } catch {
-    // Fallback to demo project
   }
-  return createDemoProject();
+  return { project: createDemoProject(), notice: '', problem: null };
 }
 
 export function useDocument() {
-  const [project, setProjectState] = useState<Project>(() => loadInitialProject());
-  const [activeScreenId, setActiveScreenId] = useState<string>(() => {
-    const p = loadInitialProject();
-    return p.startScreen || p.screens[0].id;
-  });
+  // Load exactly once: a second load would advance the deterministic id sequence twice over and
+  // (more importantly) parse the project twice on every mount.
+  const [initialLoad] = useState<LoadResult>(() => loadInitialProject());
+  const [project, setProjectState] = useState<Project>(() => initialLoad.project);
+  const [activeScreenId, setActiveScreenId] = useState<string>(
+    () => initialLoad.project.startScreen || initialLoad.project.screens[0].id,
+  );
   const [selection, setSelection] = useState<string[]>([]);
   const [dirty, setDirty] = useState(false);
   const [statusMessage, setStatusMessage] = useState('');
+  /** Blocking persistence problem (quota, unavailable storage). Cleared by a successful save. */
+  const [persistProblem, setPersistProblem] = useState<PersistFailure | null>(initialLoad.problem);
+  /** Last autosave that actually reached storage, for the honest "saved" indicator. */
+  const [lastSavedAt, setLastSavedAt] = useState<number | null>(null);
+  const [savedToFile, setSavedToFile] = useState<string | null>(null);
 
   const projectRef = useRef(project);
   projectRef.current = project;
@@ -132,14 +217,77 @@ export function useDocument() {
     };
   }, [project]);
 
-  // Persist to localStorage automatically (strip any large inline data URLs if present)
-  useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(project));
-    } catch {
-      // Ignore quota exceeded errors
+  /**
+   * Autosave.
+   *
+   * Debounced (typing used to write the whole project on every keystroke) and, critically,
+   * **loud on failure**: a quota error now raises a blocking banner instead of being swallowed.
+   * Flushes on pagehide/visibilitychange so a closing tab does not lose the last edit.
+   */
+  const saveTimerRef = useRef<number | null>(null);
+  const pendingProjectRef = useRef<Project | null>(null);
+
+  const writeCache = useCallback((value: Project) => {
+    if (!storageAvailable()) {
+      setPersistProblem({
+        reason: 'unavailable',
+        message: t('persist.unavailableHint'),
+      });
+      return false;
     }
-  }, [project]);
+    const result = persistProjectCache(value);
+    if (!result.ok) {
+      const failure = result.failure ?? { reason: 'unknown', message: 'Autosave fehlgeschlagen.' };
+      setPersistProblem(failure);
+      recordError({ kind: 'persistence', message: failure.message, context: { reason: failure.reason } });
+      return false;
+    }
+    setPersistProblem(null);
+    setLastSavedAt(Date.now());
+    return true;
+  }, []);
+
+  const flushAutosave = useCallback(() => {
+    if (saveTimerRef.current !== null) {
+      window.clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+    const pending = pendingProjectRef.current;
+    if (pending) {
+      writeCache(pending);
+      pendingProjectRef.current = null;
+    }
+  }, [writeCache]);
+
+  useEffect(() => {
+    pendingProjectRef.current = project;
+    if (saveTimerRef.current !== null) window.clearTimeout(saveTimerRef.current);
+    saveTimerRef.current = window.setTimeout(() => {
+      saveTimerRef.current = null;
+      const pending = pendingProjectRef.current;
+      pendingProjectRef.current = null;
+      if (pending) writeCache(pending);
+    }, AUTOSAVE_DEBOUNCE_MS);
+  }, [project, writeCache]);
+
+  // A closing or backgrounded tab must not lose the pending edit.
+  useEffect(() => {
+    const onHide = () => flushAutosave();
+    window.addEventListener('pagehide', onHide);
+    document.addEventListener('visibilitychange', onHide);
+    return () => {
+      window.removeEventListener('pagehide', onHide);
+      document.removeEventListener('visibilitychange', onHide);
+      flushAutosave();
+    };
+  }, [flushAutosave]);
+
+  // Surface a load notice (migration / recovery) once, after mount.
+  useEffect(() => {
+    if (initialLoad.notice) setStatusMessage(initialLoad.notice);
+    // Intentionally mount-only: the notice describes the load, not subsequent edits.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Keep activeScreenId valid
   const activeScreen: Screen =
@@ -147,6 +295,7 @@ export function useDocument() {
 
   const notify = useCallback((msg: string) => {
     setStatusMessage(msg);
+    recordAction(msg);
   }, []);
 
   const pushUndo = useCallback((snapshot: Project) => {
@@ -159,11 +308,30 @@ export function useDocument() {
     setHistoryVersion((v) => v + 1);
   }, []);
 
+  /**
+   * Coalescing key for undo entries.
+   *
+   * Typing in a text field, dragging a slider or holding an arrow key produced one history entry
+   * *per keystroke* — 80 entries of a single sentence. Consecutive edits carrying the same
+   * `coalesceKey` inside `UNDO_COALESCE_MS` collapse into the first snapshot, so one gesture is one
+   * undo step. A different key (or a pause) starts a new step.
+   *
+   * The full patch-command model is planned separately; this removes the worst offender without
+   * changing the shape of history.
+   */
+  const lastUndoRef = useRef<UndoMarker | null>(null);
+
   const mutate = useCallback(
-    (fn: (draft: Project) => void, recordUndo = true) => {
+    (fn: (draft: Project) => void, recordUndo = true, coalesceKey = '') => {
       const current = projectRef.current;
+      const now = Date.now();
       if (recordUndo) {
-        pushUndo(current);
+        if (!shouldCoalesceUndo(lastUndoRef.current, coalesceKey, now, UNDO_COALESCE_MS)) {
+          pushUndo(current);
+        }
+        lastUndoRef.current = nextUndoMarker(coalesceKey, now);
+      } else {
+        lastUndoRef.current = null;
       }
       const next = cloneProject(current);
       fn(next);
@@ -188,6 +356,7 @@ export function useDocument() {
   }, [pushUndo]);
 
   const undo = useCallback(() => {
+    lastUndoRef.current = null;
     const prev = undoStackRef.current.pop();
     if (!prev) return;
     redoStackRef.current.push(cloneProject(projectRef.current));
@@ -204,6 +373,7 @@ export function useDocument() {
   }, []);
 
   const redo = useCallback(() => {
+    lastUndoRef.current = null;
     const next = redoStackRef.current.pop();
     if (!next) return;
     undoStackRef.current.push(cloneProject(projectRef.current));
@@ -475,15 +645,20 @@ export function useDocument() {
     (dx: number, dy: number) => {
       const sel = new Set(selectionRef.current);
       if (sel.size === 0) return;
-      mutate((p) => {
-        const screen = findScreen(p, activeScreenIdRef.current) ?? p.screens[0];
-        for (const e of screen.elements) {
-          if (sel.has(e.id)) {
-            e.x += dx;
-            e.y += dy;
+      mutate(
+        (p) => {
+          const screen = findScreen(p, activeScreenIdRef.current) ?? p.screens[0];
+          for (const e of screen.elements) {
+            if (sel.has(e.id)) {
+              e.x += dx;
+              e.y += dy;
+            }
           }
-        }
-      });
+        },
+        true,
+        // Holding an arrow key is one gesture, not one step per repeat.
+        undoCoalesceKey('nudge', [...sel].sort().join(',')),
+      );
     },
     [mutate],
   );
@@ -569,23 +744,32 @@ export function useDocument() {
 
   const setField = useCallback(
     <K extends keyof Element>(elementId: string, key: K, value: Element[K]) => {
-      mutate((p) => {
-        const el = findElement(p, elementId);
-        if (!el) return;
-        el[key] = value;
-        if (key === 'actionId') ensureElementBlocks(p, el);
-      });
+      mutate(
+        (p) => {
+          const el = findElement(p, elementId);
+          if (!el) return;
+          el[key] = value;
+          if (key === 'actionId') ensureElementBlocks(p, el);
+        },
+        true,
+        // Typing into the same field is one undo step, not one per keystroke.
+        undoCoalesceKey('field', elementId, String(key)),
+      );
     },
     [mutate],
   );
 
   const setProp = useCallback(
     (elementId: string, key: string, value: unknown) => {
-      mutate((p) => {
-        const el = findElement(p, elementId);
-        if (!el) return;
-        el.props[key] = value;
-      });
+      mutate(
+        (p) => {
+          const el = findElement(p, elementId);
+          if (!el) return;
+          el.props[key] = value;
+        },
+        true,
+        undoCoalesceKey('prop', elementId, key),
+      );
     },
     [mutate],
   );
@@ -1042,6 +1226,9 @@ export function useDocument() {
       setSelection([]);
       setDirty(false);
       setHistoryVersion((v) => v + 1);
+      // Opening/replacing a document is exactly when a snapshot is worth keeping: the current
+      // one is about to be replaced and the undo stack is cleared.
+      pushJournalEntry(projectRef.current, message ?? 'Projekt geladen', projectRef.current.name);
       if (message) notify(message);
     },
     [notify],
@@ -1049,6 +1236,7 @@ export function useDocument() {
 
   const loadTemplate = useCallback(
     (next: Project, templateName: string) => {
+      pushJournalEntry(projectRef.current, `Vor Beginn: ${templateName}`, projectRef.current.name);
       pushUndo(projectRef.current);
       ensureProjectBlocks(next);
       setProjectState(next);
@@ -1083,20 +1271,64 @@ export function useDocument() {
     [loadProject, notify],
   );
 
-  const saveProjectJson = useCallback(() => {
+  const serializeProject = useCallback((p: Project): string => JSON.stringify(p, null, 2), []);
+
+  /**
+   * Primary save path: the File System Access handle when available, otherwise a download.
+   * Marks the document clean only when the bytes actually reached the destination.
+   */
+  const saveProjectJson = useCallback(async () => {
     const p = projectRef.current;
-    const blob = new Blob([JSON.stringify(p, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${p.name || 'ComposeForge'}.composeforge.json`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    recordAction('Projekt speichern');
+    pushJournalEntry(p, 'Manuell gespeichert', p.name);
+
+    const result = await saveProjectToDisk(p, {
+      suggestedName: `${p.name || 'ComposeForge'}.composeforge.json`,
+    });
+
+    if (result.cancelled) {
+      notify(t('persist.saveCancelled'));
+      return false;
+    }
+    if (!result.ok) {
+      const failure = result.failure ?? { reason: 'unknown', message: 'Speichern fehlgeschlagen.' };
+      setPersistProblem(failure);
+      recordError({ kind: 'persistence', message: failure.message, context: { reason: failure.reason } });
+      notify(failure.message);
+      return false;
+    }
+
+    // A successful disk save also refreshes the cache, so the next load starts from the same state.
+    writeCache(p);
     setDirty(false);
-    notify(`Gespeichert: ${p.name}.composeforge.json`);
-  }, [notify]);
+    setSavedToFile(result.fileName ?? null);
+    setPersistProblem(null);
+    notify(t('persist.savedToFile', { file: result.fileName ?? `${p.name}.composeforge.json` }));
+    return true;
+  }, [notify, writeCache]);
+
+  /** Explicit download, independent of any file handle (also the fallback path). */
+  const exportProjectJson = useCallback(() => {
+    const p = projectRef.current;
+    downloadText(serializeProject(p), `${p.name || 'ComposeForge'}.composeforge.json`);
+    notify(`Exportiert: ${p.name || 'ComposeForge'}.composeforge.json`);
+    return true;
+  }, [notify, serializeProject]);
+
+  /** Called by the crash screen: never rely on React state being healthy here. */
+  const emergencyExport = useCallback(() => {
+    try {
+      const p = projectRef.current;
+      downloadText(serializeProject(p), `${p.name || 'ComposeForge'}-notfall.json`);
+      return true;
+    } catch {
+      return false;
+    }
+  }, [serializeProject]);
+
+  const dismissPersistProblem = useCallback(() => setPersistProblem(null), []);
+
+  const canSaveToFile = supportsFileSystemAccess();
 
   return {
     project,
@@ -1161,6 +1393,15 @@ export function useDocument() {
     loadDemo,
     importProjectJson,
     saveProjectJson,
+    exportProjectJson,
+    emergencyExport,
+    dismissPersistProblem,
+    canSaveToFile,
+    persistProblem,
+    lastSavedAt,
+    savedToFile,
+    schemaVersion: project.schemaVersion,
+    currentSchemaVersion: CURRENT_SCHEMA_VERSION,
   };
 }
 

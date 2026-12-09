@@ -16,6 +16,7 @@ import {
   normalizeProjectTheme,
   type AppTheme,
 } from './theme';
+import { CURRENT_SCHEMA_VERSION, migrateProject, type MigrationResult } from './migrations';
 
 export type ScaleMode = 'inherit' | 'fixed' | 'proportional' | 'percent';
 export type ProjectScaleMode = 'fixed' | 'proportional' | 'percent';
@@ -163,6 +164,11 @@ export interface Screen {
 }
 
 export interface Project {
+  /**
+   * Persisted document schema. Bumped by `core/migrations.ts`; a project without it is treated as
+   * legacy v0 and migrated on load.
+   */
+  schemaVersion: number;
   name: string;
   packageName: string;
   scaleMode: ProjectScaleMode;
@@ -215,7 +221,24 @@ function normalizeLines(value: unknown): string[] {
   return [];
 }
 
-export function normalizeProject(raw: Record<string, unknown>): Project {
+export interface NormalizeOptions {
+  /** Collects migration facts for the caller (status bar, diagnostics). */
+  onMigration?: (result: MigrationResult) => void;
+}
+
+/**
+ * The tolerant normaliser: it accepts *any* object and produces a valid `Project`.
+ *
+ * It runs **after** `migrateProject`, and after every load it re-stamps `schemaVersion` so a file
+ * can never be persisted claiming a version its contents do not match.
+ */
+export function normalizeProject(
+  input: Record<string, unknown>,
+  options: NormalizeOptions = {},
+): Project {
+  const migration = migrateProject(input);
+  if (options.onMigration) options.onMigration(migration);
+  const raw: Record<string, unknown> = migration.project;
   const rawScreens = Array.isArray(raw.screens) ? raw.screens : [];
   const screens: Screen[] = rawScreens.map((rs: Record<string, unknown>) => {
     const rawEls = Array.isArray(rs.elements) ? rs.elements : [];
@@ -311,6 +334,7 @@ export function normalizeProject(raw: Record<string, unknown>): Project {
       : 'proportional';
 
   const project: Project = {
+    schemaVersion: CURRENT_SCHEMA_VERSION,
     name: String(raw.name || 'Neues Projekt'),
     packageName: String(raw.packageName || 'com.example.composeforge'),
     scaleMode,
@@ -340,6 +364,7 @@ export function normalizeProject(raw: Record<string, unknown>): Project {
 export function createEmptyProject(): Project {
   const theme = createDefaultTheme();
   return {
+    schemaVersion: CURRENT_SCHEMA_VERSION,
     name: 'Neues Projekt',
     packageName: 'com.example.composeforge',
     scaleMode: 'proportional',
