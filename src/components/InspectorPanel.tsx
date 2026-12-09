@@ -35,6 +35,7 @@ import {
   type ProjectScaleMode,
   type ScaleMode,
   type StateVarType,
+  STATE_VAR_TYPES,
 } from '../core/model';
 import {
   createDefaultMotion,
@@ -52,6 +53,7 @@ import {
 } from '../core/motion';
 import { getEnabledPluginBlocks, isPluginEnabled } from '../core/plugins';
 import { BLOCK_DEFS, BLOCK_MAP, getWidgetDef } from '../core/registry';
+import { compatibleStateTypes, isBindable, resolveBinding } from '../core/bindings';
 import { getThemeSwatches } from '../core/theme';
 import type { DocumentController } from '../hooks/useDocument';
 
@@ -639,6 +641,11 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   const renderElementProperties = (element: Element) => {
     const def = getWidgetDef(element.type);
     const isContainer = isStackContainer(element.type);
+    // Only state variables whose type the widget can actually write are offered. A text field bound
+    // to a Boolean is an export-gate error, so it must not be selectable in the first place.
+    const allowedTypes = compatibleStateTypes(element.type);
+    const bindableVars = doc.project.sharedState.filter((sv) => allowedTypes.includes(sv.type));
+    const bindWarning = resolveBinding(element, doc.project).problems[0] ?? '';
     const hasExternalUrl = element.type === 'image' && isExternalHttpUrl(element.props.src);
     const hasIdbMedia = element.type === 'image' && isIdbMediaRef(element.props.src);
     const coilEnabled = isPluginEnabled(doc.project.plugins, 'coil');
@@ -716,6 +723,38 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
               <span>Initial versteckt</span>
             </label>
           </FormRow>
+          {isBindable(element.type) && (
+            <FormRow label="Bindung">
+              <div className="space-y-1">
+                <select
+                  value={element.props.bind ?? ''}
+                  onChange={(e) => doc.setProp(element.id, 'bind', e.target.value)}
+                  className={inputCls}
+                >
+                  <option value="">Keine — lokaler Zustand</option>
+                  {bindableVars.map((sv) => (
+                    <option key={sv.id} value={`appState.${sv.name}`}>
+                      appState.{sv.name} ({sv.type})
+                    </option>
+                  ))}
+                </select>
+                {bindWarning && (
+                  <div className="text-[10px] text-[#ffb4b4] leading-snug">{bindWarning}</div>
+                )}
+                {!element.props.bind && (
+                  <label className="flex items-center gap-2 text-[11px] text-[#b6bccd] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={element.props.bindSaveable !== false}
+                      onChange={(e) => doc.setProp(element.id, 'bindSaveable', e.target.checked)}
+                      className="accent-[#8b5cf6]"
+                    />
+                    <span>Lokalen Wert bei Rotation/Navigation behalten</span>
+                  </label>
+                )}
+              </div>
+            </FormRow>
+          )}
           <FormRow label="Sichtbar wenn">
             <div className="space-y-1">
               <input
@@ -2235,10 +2274,11 @@ const SharedStatesModal: React.FC<{ doc: DocumentController; onClose: () => void
                       }
                       className={inputCls}
                     >
-                      <option value="String">String</option>
-                      <option value="Boolean">Boolean</option>
-                      <option value="Int">Int</option>
-                      <option value="Float">Float</option>
+                      {STATE_VAR_TYPES.map((t) => (
+                        <option key={t} value={t}>
+                          {t}
+                        </option>
+                      ))}
                     </select>
                     <input
                       type="text"

@@ -57,7 +57,7 @@ export const WIDGET_DEFS: WidgetDef[] = [
     event: 'change',
     acceptsText: true,
     emit: emitTextField,
-    state: (el) => [`var input_${el.id} by remember { mutableStateOf("") }`],
+    binding: { type: 'String', initial: () => '""' },
   },
   {
     type: 'button',
@@ -106,7 +106,7 @@ export const WIDGET_DEFS: WidgetDef[] = [
     event: 'toggle',
     acceptsText: false,
     emit: emitSwitch,
-    state: (el) => [`var checked_${el.id} by remember { mutableStateOf(${el.props.checked ? 'true' : 'false'}) }`],
+    binding: { type: 'Boolean', initial: (el) => (el.props.checked ? 'true' : 'false') },
   },
   {
     type: 'checkbox',
@@ -119,7 +119,7 @@ export const WIDGET_DEFS: WidgetDef[] = [
     event: 'toggle',
     acceptsText: false,
     emit: emitCheckbox,
-    state: (el) => [`var checked_${el.id} by remember { mutableStateOf(${el.props.checked ? 'true' : 'false'}) }`],
+    binding: { type: 'Boolean', initial: (el) => (el.props.checked ? 'true' : 'false') },
   },
   {
     type: 'slider',
@@ -132,7 +132,7 @@ export const WIDGET_DEFS: WidgetDef[] = [
     event: 'change',
     acceptsText: false,
     emit: emitSlider,
-    state: (el) => [`var value_${el.id} by remember { mutableStateOf(${kNum(el.props.value / 100)}f) }`],
+    binding: { type: 'Float', initial: (el) => `${kNum(el.props.value / 100)}f` },
   },
   {
     type: 'card',
@@ -229,9 +229,10 @@ export const WIDGET_DEFS: WidgetDef[] = [
     event: 'change',
     acceptsText: false,
     emit: emitBottomBar,
-    state: (el) => [
-      `var selected_${el.id} by remember { mutableIntStateOf(${Math.max(0, Math.round(Number(el.props.value ?? 0)))}) }`,
-    ],
+    binding: {
+      type: 'Int',
+      initial: (el) => String(Math.max(0, Math.round(Number(el.props.value ?? 0)))),
+    },
   },
   {
     type: 'chip',
@@ -244,7 +245,7 @@ export const WIDGET_DEFS: WidgetDef[] = [
     event: 'toggle',
     acceptsText: true,
     emit: emitChip,
-    state: (el) => [`var checked_${el.id} by remember { mutableStateOf(${el.props.checked ? 'true' : 'false'}) }`],
+    binding: { type: 'Boolean', initial: (el) => (el.props.checked ? 'true' : 'false') },
   },
   {
     type: 'radiogroup',
@@ -257,9 +258,10 @@ export const WIDGET_DEFS: WidgetDef[] = [
     event: 'change',
     acceptsText: false,
     emit: emitRadioGroup,
-    state: (el) => [
-      `var selected_${el.id} by remember { mutableIntStateOf(${Math.max(0, Math.round(Number(el.props.value ?? 0)))}) }`,
-    ],
+    binding: {
+      type: 'Int',
+      initial: (el) => String(Math.max(0, Math.round(Number(el.props.value ?? 0)))),
+    },
   },
   {
     type: 'badge',

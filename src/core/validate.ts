@@ -18,6 +18,7 @@ import {
 import { BLOCK_MAP } from './registry';
 import { getEnabledPluginBlocks } from './plugins';
 import { isValidVisibleWhen } from './previewRuntime';
+import { resolveBinding } from './bindings';
 
 export type ValidationSeverity = 'error' | 'warning';
 
@@ -37,6 +38,7 @@ export type ValidationCode =
   | 'element-out-of-bounds'
   | 'container-cycle'
   | 'invalid-package-name'
+  | 'invalid-binding'
   | 'empty-block-set';
 
 export interface ValidationIssue {
@@ -197,6 +199,17 @@ export function validateProject(project: Project, options: ValidateOptions = {})
         });
       }
 
+      // Binding problems are errors, not warnings: a text field bound to a Boolean compiles fine and
+      // then misbehaves at runtime, which is the most expensive kind of bug to find.
+      for (const problem of resolveBinding(el, project).problems) {
+        issues.push({
+          severity: 'error',
+          code: 'invalid-binding',
+          message: problem,
+          screenId: screen.id,
+          elementId: el.id,
+        });
+      }
       for (const block of el.blocks) {
         if (!block.enabled) continue;
         if (block.kind === 'custom') continue;

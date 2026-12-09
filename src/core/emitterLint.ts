@@ -365,7 +365,10 @@ export function checkGeneratedSymbols(
   const stripped = stripStringsAndComments(code);
   const declared = collectDeclaredNames(stripped);
   const issues: LintIssue[] = [];
-  const prefixes = ['visible_', 'text_', 'input_'] as const;
+  // `checked_`/`selected_`/`value_` were the pre-binding names. Kept in the list so a project
+  // exported before P1.1 still lints, and so a hand-written block that still guesses an old
+  // identifier is caught instead of silently producing Kotlin that does not compile.
+  const prefixes = ['visible_', 'text_', 'input_', 'checked_', 'selected_', 'value_'] as const;
 
   for (const prefix of prefixes) {
     for (const id of elementIds) {

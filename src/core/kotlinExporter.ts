@@ -12,6 +12,7 @@ import {
   type Element,
   type Project,
   type Screen,
+  type StateVarType,
 } from './model';
 import { getMediaMemorySnapshot, isIdbMediaRef } from './mediaStore';
 import {
@@ -39,6 +40,7 @@ import {
   safePackage,
   type EmitContextLike,
 } from './registry';
+import { derivedNames, markDerivedTextTarget, resolveBinding } from './bindings';
 
 export interface ExportFile {
   path: string;
@@ -295,7 +297,7 @@ class EmitContext implements EmitContextLike {
   }
 
   textExpr(el: Element): string {
-    if (this.textTargets.has(el.id)) return `text_${el.id}`;
+    if (this.textTargets.has(el.id)) return derivedNames.text(el.id);
     const knownStates = this.project.sharedState.map((sv) => sv.name);
     return kTextTemplate(el.props.text ?? '', knownStates);
   }
@@ -656,6 +658,11 @@ function generateScreen(
     ensureElementBlocks(project, el);
   }
   const { vis: visTargets, text: textTargets } = analyzeTargets(project, screen);
+  // Tell the binding resolver which elements already own an exporter-derived `text_<id>` variable, so
+  // blocks write into that variable instead of inventing a second one.
+  for (const el of screen.elements) {
+    if (textTargets.has(el.id) && el.type !== 'textfield') markDerivedTextTarget(el);
+  }
   const extraImports = new Set<string>();
   const stateLines: string[] = [];
   const preludeLines: string[] = [];
@@ -734,14 +741,27 @@ function generateScreen(
   for (const el of screen.elements) {
     const autoState: string[] = [];
     if (visTargets.has(el.id)) {
-      autoState.push(`var visible_${el.id} by remember { mutableStateOf(${el.props.hidden ? 'false' : 'true'}) }`);
+      const visName = derivedNames.visible(el.id);
+      autoState.push(`var ${visName} by remember { mutableStateOf(${el.props.hidden ? 'false' : 'true'}) }`);
     }
     if (textTargets.has(el.id) && el.type !== 'textfield') {
-      autoState.push(`var text_${el.id} by remember { mutableStateOf(${kstr(el.props.text ?? '')}) }`);
+      const textName = derivedNames.text(el.id);
+      autoState.push(`var ${textName} by remember { mutableStateOf(${kstr(el.props.text ?? '')}) }`);
     }
     const wd = WIDGET_MAP[el.type];
     if (wd?.state) {
       autoState.push(...wd.state(el, ctx));
+    }
+    if (wd?.binding) {
+      // Binding slots go through the single resolver: a bound widget reads/writes `appState.<name>`,
+      // an unbound one gets a saveable local with the widget's own seed value.
+      const binding = resolveBinding(
+        el,
+        project,
+        wd.binding.type as StateVarType,
+        wd.binding.initial(el),
+      );
+      autoState.push(...binding.decl);
     }
     if (autoState.length > 0) {
       stateLines.push(commentLine(`[State] ${el.name}`), ...autoState);
@@ -827,9 +847,9 @@ function generateScreen(
     if (hasVisToggle || condExpr) {
       const fullCond =
         hasVisToggle && condExpr
-          ? `visible_${el.id} && (${condExpr})`
+          ? `${derivedNames.visible(el.id)} && (${condExpr})`
           : hasVisToggle
-            ? `visible_${el.id}`
+            ? derivedNames.visible(el.id)
             : condExpr!;
       return [`if (${fullCond}) {`, ...indentLines(elBody, 4), '}'];
     }

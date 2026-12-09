@@ -23,6 +23,7 @@ import {
   interpolateAppStateText,
   type RuntimePrimitive,
 } from '../core/previewRuntime';
+import { boundStateName } from '../core/bindings';
 import { kIdent } from '../core/registry';
 import { WidgetRenderer } from './WidgetRenderer';
 import { recordError } from '../core/diagnostics';
@@ -224,14 +225,51 @@ export const PreviewModal: React.FC<PreviewModalProps> = ({
     return false;
   };
 
-  const textFor = (el: Element, rt = runtime) =>
-    rt[el.id]?.text !== undefined ? String(rt[el.id].text) : el.props.text;
+  /**
+   * A bound widget reads its value from `AppState`, exactly like the generated app does.
+   *
+   * Without this the preview kept the value in per-element runtime state while the exported app kept
+   * it in `AppState` — so a bound field looked right in the studio and lost its content in the real
+   * app. Preview and export must resolve a binding the same way; that is the rule this encodes.
+   */
+  const boundValue = (el: Element): RuntimePrimitive | undefined => {
+    const name = boundStateName(el.props.bind);
+    return name ? sharedState[name] : undefined;
+  };
 
-  const checkedFor = (el: Element, rt = runtime) =>
-    rt[el.id]?.checked !== undefined ? Boolean(rt[el.id].checked) : Boolean(el.props.checked);
+  const textFor = (el: Element, rt = runtime) => {
+    const bound = boundValue(el);
+    if (bound !== undefined) return String(bound);
+    return rt[el.id]?.text !== undefined ? String(rt[el.id].text) : el.props.text;
+  };
 
-  const valueFor = (el: Element, rt = runtime) =>
-    rt[el.id]?.value !== undefined ? Number(rt[el.id].value) : Number(el.props.value);
+  const checkedFor = (el: Element, rt = runtime) => {
+    const bound = boundValue(el);
+    if (bound !== undefined) return Boolean(bound);
+    return rt[el.id]?.checked !== undefined ? Boolean(rt[el.id].checked) : Boolean(el.props.checked);
+  };
+
+  const valueFor = (el: Element, rt = runtime) => {
+    const bound = boundValue(el);
+    if (bound !== undefined) return Number(bound);
+    return rt[el.id]?.value !== undefined ? Number(rt[el.id].value) : Number(el.props.value);
+  };
+
+  /**
+   * Writes an interactive edit back to the right place: `AppState` for a bound widget, the local
+   * runtime map otherwise. Every interactive callback goes through here so the two cases cannot drift.
+   */
+  const writeWidgetValue = (el: Element, key: 'text' | 'checked' | 'value', val: unknown): void => {
+    const name = boundStateName(el.props.bind);
+    if (name) {
+      const numeric = typeof val === 'number' ? val : Number(val);
+      const next: RuntimePrimitive =
+        key === 'value' ? numeric : key === 'checked' ? Boolean(val) : String(val);
+      setSharedState((prev) => ({ ...prev, [name]: next }));
+      return;
+    }
+    setRuntime((prev) => ({ ...prev, [el.id]: { ...(prev[el.id] ?? {}), [key]: val } }));
+  };
 
   const isActionable = (el: Element) =>
     Boolean(
@@ -680,19 +718,13 @@ export const PreviewModal: React.FC<PreviewModalProps> = ({
                             interactiveChecked={checkedFor(el)}
                             interactiveValue={valueFor(el)}
                             onTextChange={(val) => {
-                              setRuntime((prev) => ({
-                                ...prev,
-                                [el.id]: { ...(prev[el.id] ?? {}), text: val },
-                              }));
+                              writeWidgetValue(el, 'text', val);
                               if (el.actionId) {
                                 appendLog([`actions.dispatch("${el.actionId}", "${val}")`]);
                               }
                             }}
                             onSliderChange={(val) => {
-                              setRuntime((prev) => ({
-                                ...prev,
-                                [el.id]: { ...(prev[el.id] ?? {}), value: val },
-                              }));
+                              writeWidgetValue(el, 'value', val);
                               if (el.actionId) {
                                 appendLog([
                                   `actions.dispatch("${el.actionId}", ${(val / 100).toFixed(2)}f)`,
@@ -700,10 +732,7 @@ export const PreviewModal: React.FC<PreviewModalProps> = ({
                               }
                             }}
                             onSelectIndex={(idx) => {
-                              setRuntime((prev) => ({
-                                ...prev,
-                                [el.id]: { ...(prev[el.id] ?? {}), value: idx },
-                              }));
+                              writeWidgetValue(el, 'value', idx);
                               const msg = el.actionId
                                 ? `actions.dispatch("${el.actionId}", ${idx})`
                                 : `${el.name}: Auswahl #${idx}`;

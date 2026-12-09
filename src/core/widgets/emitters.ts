@@ -8,6 +8,7 @@
 import type { Element, ElementProps } from '../model';
 import { isExternalHttpUrl } from '../mediaStore';
 import { isPluginEnabled } from '../plugins';
+import { resolveBinding } from '../bindings';
 import {
   emptyFragment,
   kColor,
@@ -24,6 +25,17 @@ import {
 
 function weight(el: Element): string {
   return el.props.bold ? 'FontWeight.Bold' : 'FontWeight.Normal';
+}
+
+
+/**
+ * The only way an emitter may name a state variable.
+ *
+ * `fallback` is the local type used when the element has no binding, so an unbound widget keeps
+ * exactly the behaviour it had before bindings existed.
+ */
+function bind(el: Element, c: EmitContextLike, fallback: 'String' | 'Boolean' | 'Int' | 'Float', seed: string) {
+  return resolveBinding(el, c.project, fallback, seed);
 }
 
 export function emitText(el: Element, c: EmitContextLike): string[] {
@@ -101,10 +113,11 @@ export function emitFab(el: Element, c: EmitContextLike): string[] {
 
 export function emitTextField(el: Element, c: EmitContextLike): string[] {
   const f = el.props;
+  const b = bind(el, c, 'String', '""');
   return [
     'OutlinedTextField(',
-    `    value = input_${el.id},`,
-    ...c.callback(el, 'onValueChange', `input_${el.id} = it`),
+    `    value = ${b.read},`,
+    ...c.callback(el, 'onValueChange', b.writeExpr('it')),
     `    placeholder = { Text(${kstr(f.placeholder)}) },`,
     '    singleLine = true,',
     `    shape = RoundedCornerShape(${c.d(f.radius, el, 'x')}),`,
@@ -115,10 +128,11 @@ export function emitTextField(el: Element, c: EmitContextLike): string[] {
 }
 
 export function emitSwitch(el: Element, c: EmitContextLike): string[] {
+  const b = bind(el, c, 'Boolean', el.props.checked ? 'true' : 'false');
   return [
     'Switch(',
-    `    checked = checked_${el.id},`,
-    ...c.callback(el, 'onCheckedChange', `checked_${el.id} = it`),
+    `    checked = ${b.read},`,
+    ...c.callback(el, 'onCheckedChange', b.writeExpr('it')),
     `    colors = SwitchDefaults.colors(checkedTrackColor = ${kColor(el.props.fg)}),`,
     `    modifier = ${c.modifier(el)}`,
     ')',
@@ -126,10 +140,11 @@ export function emitSwitch(el: Element, c: EmitContextLike): string[] {
 }
 
 export function emitCheckbox(el: Element, c: EmitContextLike): string[] {
+  const b = bind(el, c, 'Boolean', el.props.checked ? 'true' : 'false');
   return [
     'Checkbox(',
-    `    checked = checked_${el.id},`,
-    ...c.callback(el, 'onCheckedChange', `checked_${el.id} = it`),
+    `    checked = ${b.read},`,
+    ...c.callback(el, 'onCheckedChange', b.writeExpr('it')),
     `    colors = CheckboxDefaults.colors(checkedColor = ${kColor(el.props.fg)}),`,
     `    modifier = ${c.modifier(el)}`,
     ')',
@@ -138,10 +153,11 @@ export function emitCheckbox(el: Element, c: EmitContextLike): string[] {
 
 export function emitSlider(el: Element, c: EmitContextLike): string[] {
   const fg = kColor(el.props.fg);
+  const b = bind(el, c, 'Float', `${kNum(el.props.value / 100)}f`);
   return [
     'Slider(',
-    `    value = value_${el.id},`,
-    ...c.callback(el, 'onValueChange', `value_${el.id} = it`),
+    `    value = ${b.read},`,
+    ...c.callback(el, 'onValueChange', b.writeExpr('it')),
     `    colors = SliderDefaults.colors(thumbColor = ${fg}, activeTrackColor = ${fg}),`,
     `    modifier = ${c.modifier(el)}`,
     ')',
@@ -329,6 +345,7 @@ export function emitBottomBar(el: Element, c: EmitContextLike): string[] {
   const f = el.props;
   const items = parseItemList(f.items, ['Home', 'Suche', 'Profil']);
   const ev = c.eventLines(el);
+  const b = bind(el, c, 'Int', String(Math.max(0, Math.round(Number(f.value ?? 0)))));
   return [
     'NavigationBar(',
     `    modifier = ${c.modifier(el)},`,
@@ -336,9 +353,9 @@ export function emitBottomBar(el: Element, c: EmitContextLike): string[] {
     ') {',
     ...items.flatMap((label, idx) => [
       '    NavigationBarItem(',
-      `        selected = selected_${el.id} == ${idx},`,
+      `        selected = ${b.read} == ${idx},`,
       '        onClick = {',
-      `            selected_${el.id} = ${idx}`,
+      `            ${b.writeExpr(String(idx))}`,
       ...ev.map((l) => `            ${l.replace(/\bit\b/g, String(idx))}`),
       '        },',
       `        icon = { Text(${kstr(label.slice(0, 1).toUpperCase())}, fontWeight = FontWeight.Bold) },`,
@@ -353,12 +370,13 @@ export function emitBottomBar(el: Element, c: EmitContextLike): string[] {
 export function emitChip(el: Element, c: EmitContextLike): string[] {
   const f = el.props;
   const ev = c.eventLines(el);
+  const b = bind(el, c, 'Boolean', el.props.checked ? 'true' : 'false');
   return [
     'FilterChip(',
-    `    selected = checked_${el.id},`,
+    `    selected = ${b.read},`,
     '    onClick = {',
-    `        val it = !checked_${el.id}`,
-    `        checked_${el.id} = it`,
+    `        val it = !${b.read}`,
+    `        ${b.writeExpr('it')}`,
     ...ev.map((l) => `        ${l}`),
     '    },',
     `    label = { Text(text = ${c.textExpr(el)}, fontSize = ${c.sp(f.fontSize, el)}) },`,
@@ -376,20 +394,21 @@ export function emitRadioGroup(el: Element, c: EmitContextLike): string[] {
   c.extraImports.add('androidx.compose.foundation.layout.Arrangement');
   const items = parseItemList(f.items, ['Option A', 'Option B', 'Option C']);
   const ev = c.eventLines(el);
+  const b = bind(el, c, 'Int', String(Math.max(0, Math.round(Number(f.value ?? 0)))));
   return [
     `Column(modifier = ${c.modifier(el)}, verticalArrangement = Arrangement.spacedBy(4.dp)) {`,
     ...items.flatMap((label, idx) => [
       '    Row(',
       '        verticalAlignment = Alignment.CenterVertically,',
       '        modifier = Modifier.fillMaxWidth().clickable {',
-      `            selected_${el.id} = ${idx}`,
+      `            ${b.writeExpr(String(idx))}`,
       ...ev.map((l) => `            ${l.replace(/\bit\b/g, String(idx))}`),
       '        }',
       '    ) {',
       '        RadioButton(',
-      `            selected = selected_${el.id} == ${idx},`,
+      `            selected = ${b.read} == ${idx},`,
       '            onClick = {',
-      `                selected_${el.id} = ${idx}`,
+      `                ${b.writeExpr(String(idx))}`,
       ...ev.map((l) => `                ${l.replace(/\bit\b/g, String(idx))}`),
       '            },',
       `            colors = RadioButtonDefaults.colors(selectedColor = ${kColor(f.fg)})`,

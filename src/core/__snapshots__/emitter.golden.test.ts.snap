@@ -1124,7 +1124,7 @@ fun HomeScreen(
     // [State] Info-Text
     var visible_home_card_text by remember { mutableStateOf(true) }
     // [State] Lautstärke
-    var value_home_slider by remember { mutableStateOf(0.4f) }
+    var input_home_slider by rememberSaveable { mutableStateOf(0.4f) }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize().background(Color(0xFFF8FAFC))) {
         val s = maxWidth.value / 360f
@@ -1197,9 +1197,9 @@ fun HomeScreen(
 
         // [Widget] Lautstärke (slider)
         Slider(
-            value = value_home_slider,
+            value = input_home_slider,
             onValueChange = {
-                value_home_slider = it
+                input_home_slider = it
                 // [Action] volume_changed
                 actions.dispatch(UiActions.VOLUME_CHANGED, it)
             },
@@ -1311,11 +1311,11 @@ fun LoginScreen(
     onNavigateAndClear: (String) -> Unit = {}
 ) {
     // [State] E-Mail
-    var input_login_mail by remember { mutableStateOf("") }
+    var input_login_mail by rememberSaveable { mutableStateOf("") }
     // [State] Passwort
-    var input_login_pw by remember { mutableStateOf("") }
+    var input_login_pw by rememberSaveable { mutableStateOf("") }
     // [State] Angemeldet bleiben
-    var checked_login_remember by remember { mutableStateOf(true) }
+    var input_login_remember by rememberSaveable { mutableStateOf(true) }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize().background(Color(0xFFF8FAFC))) {
         val s = maxWidth.value / 360f
@@ -1393,9 +1393,9 @@ fun LoginScreen(
 
         // [Widget] Angemeldet bleiben (switch)
         Switch(
-            checked = checked_login_remember,
+            checked = input_login_remember,
             onCheckedChange = {
-                checked_login_remember = it
+                input_login_remember = it
             },
             colors = SwitchDefaults.colors(checkedTrackColor = Color(0xFF4F46E5)),
             modifier = Modifier.offset(x = (24f * s).dp, y = (352f * s).dp).size(width = (52f * s).dp, height = (32f * s).dp)
@@ -2262,7 +2262,7 @@ fun MainScreen(
     onNavigateAndClear: (String) -> Unit = {}
 ) {
     // [State] E-Mail
-    var input_w_textfield by remember { mutableStateOf("") }
+    var input_w_textfield by rememberSaveable { mutableStateOf("") }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize().background(Color(0xFFF8FAFC)).statusBarsPadding()) {
         val s = maxWidth.value / 360f
@@ -2604,7 +2604,7 @@ fun MainScreen(
     onNavigateAndClear: (String) -> Unit = {}
 ) {
     // [State] E-Mail
-    var input_w_textfield by remember { mutableStateOf("") }
+    var input_w_textfield by rememberSaveable { mutableStateOf("") }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize().background(Color(0xFFF8FAFC)).statusBarsPadding()) {
         val s = maxWidth.value / 360f
@@ -3015,7 +3015,7 @@ fun MainScreen(
     onNavigateAndClear: (String) -> Unit = {}
 ) {
     // [State] E-Mail
-    var input_w_textfield by remember { mutableStateOf("") }
+    var input_w_textfield by rememberSaveable { mutableStateOf("") }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize().background(Color(0xFFF8FAFC)).statusBarsPadding()) {
         val s = maxWidth.value / 360f
@@ -3372,7 +3372,7 @@ fun MainScreen(
     onNavigateAndClear: (String) -> Unit = {}
 ) {
     // [State] E-Mail
-    var input_w_textfield by remember { mutableStateOf("") }
+    var input_w_textfield by rememberSaveable { mutableStateOf("") }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize().background(Color(0xFFF8FAFC)).statusBarsPadding()) {
         val s = maxWidth.value / 360f
@@ -3713,7 +3713,7 @@ fun MainScreen(
     onNavigateAndClear: (String) -> Unit = {}
 ) {
     // [State] E-Mail
-    var input_w_textfield by remember { mutableStateOf("") }
+    var input_w_textfield by rememberSaveable { mutableStateOf("") }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize().background(Color(0xFFF8FAFC)).statusBarsPadding()) {
         val s = maxWidth.value / 360f
@@ -4054,7 +4054,7 @@ fun MainScreen(
     onNavigateAndClear: (String) -> Unit = {}
 ) {
     // [State] E-Mail
-    var input_w_textfield by remember { mutableStateOf("") }
+    var input_w_textfield by rememberSaveable { mutableStateOf("") }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize().background(Color(0xFFF8FAFC)).statusBarsPadding()) {
         val s = maxWidth.value / 360f
@@ -4395,7 +4395,7 @@ fun MainScreen(
     onNavigateAndClear: (String) -> Unit = {}
 ) {
     // [State] E-Mail
-    var input_w_textfield by remember { mutableStateOf("") }
+    var input_w_textfield by rememberSaveable { mutableStateOf("") }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize().background(Color(0xFFF8FAFC)).statusBarsPadding()) {
         val s = maxWidth.value / 360f
@@ -4736,7 +4736,7 @@ fun MainScreen(
     onNavigateAndClear: (String) -> Unit = {}
 ) {
     // [State] E-Mail
-    var input_w_textfield by remember { mutableStateOf("") }
+    var input_w_textfield by rememberSaveable { mutableStateOf("") }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize().background(Color(0xFFF8FAFC)).statusBarsPadding()) {
         val s = maxWidth.value / 360f
@@ -5077,7 +5077,7 @@ fun MainScreen(
     onNavigateAndClear: (String) -> Unit = {}
 ) {
     // [State] E-Mail
-    var input_w_textfield by remember { mutableStateOf("") }
+    var input_w_textfield by rememberSaveable { mutableStateOf("") }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize().background(Color(0xFFF8FAFC)).statusBarsPadding()) {
         val s = maxWidth.value / 360f
@@ -5418,7 +5418,7 @@ fun MainScreen(
     onNavigateAndClear: (String) -> Unit = {}
 ) {
     // [State] E-Mail
-    var input_w_textfield by remember { mutableStateOf("") }
+    var input_w_textfield by rememberSaveable { mutableStateOf("") }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize().background(Color(0xFFF8FAFC)).statusBarsPadding()) {
         val s = maxWidth.value / 360f
@@ -5757,7 +5757,7 @@ fun MainScreen(
     onNavigateAndClear: (String) -> Unit = {}
 ) {
     // [State] E-Mail
-    var input_w_textfield by remember { mutableStateOf("") }
+    var input_w_textfield by rememberSaveable { mutableStateOf("") }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize().background(Color(0xFFF8FAFC)).statusBarsPadding()) {
         val s = maxWidth.value / 360f
@@ -6098,7 +6098,7 @@ fun MainScreen(
     // [Dialog anzeigen]
     var showDialog_host_btn_blk_9191 by remember { mutableStateOf(false) }
     // [State] E-Mail
-    var input_w_textfield by remember { mutableStateOf("") }
+    var input_w_textfield by rememberSaveable { mutableStateOf("") }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize().background(Color(0xFFF8FAFC)).statusBarsPadding()) {
         val s = maxWidth.value / 360f
@@ -6452,7 +6452,7 @@ fun MainScreen(
     // [Snackbar anzeigen]
     var snackbar_host_btn_blk_f345 by remember { mutableStateOf<String?>(null) }
     // [State] E-Mail
-    var input_w_textfield by remember { mutableStateOf("") }
+    var input_w_textfield by rememberSaveable { mutableStateOf("") }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize().background(Color(0xFFF8FAFC)).statusBarsPadding()) {
         val s = maxWidth.value / 360f
@@ -6802,7 +6802,7 @@ fun MainScreen(
     onNavigateAndClear: (String) -> Unit = {}
 ) {
     // [State] E-Mail
-    var input_w_textfield by remember { mutableStateOf("") }
+    var input_w_textfield by rememberSaveable { mutableStateOf("") }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize().background(Color(0xFFF8FAFC)).statusBarsPadding()) {
         val s = maxWidth.value / 360f
@@ -7146,7 +7146,7 @@ fun MainScreen(
     onNavigateAndClear: (String) -> Unit = {}
 ) {
     // [State] E-Mail
-    var input_w_textfield by remember { mutableStateOf("") }
+    var input_w_textfield by rememberSaveable { mutableStateOf("") }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize().background(Color(0xFFF8FAFC)).statusBarsPadding()) {
         val s = maxWidth.value / 360f
@@ -7487,7 +7487,7 @@ fun MainScreen(
     onNavigateAndClear: (String) -> Unit = {}
 ) {
     // [State] E-Mail
-    var input_w_textfield by remember { mutableStateOf("") }
+    var input_w_textfield by rememberSaveable { mutableStateOf("") }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize().background(Color(0xFFF8FAFC)).statusBarsPadding()) {
         val s = maxWidth.value / 360f
@@ -7785,11 +7785,11 @@ fun AufgabenScreen(
     // [Snackbar anzeigen]
     var snackbar_fl_fab_blk_60da by remember { mutableStateOf<String?>(null) }
     // [State] Suchfeld
-    var input_fl_search by remember { mutableStateOf("") }
+    var input_fl_search by rememberSaveable { mutableStateOf("") }
     // [State] Filter Alle
-    var checked_fl_chip_all by remember { mutableStateOf(true) }
+    var input_fl_chip_all by rememberSaveable { mutableStateOf(true) }
     // [State] Filter Priorität
-    var checked_fl_chip_prio by remember { mutableStateOf(false) }
+    var input_fl_chip_prio by rememberSaveable { mutableStateOf(false) }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize().background(Color(0xFFF8FAFC)).statusBarsPadding()) {
         val s = maxWidth.value / 360f
@@ -7835,10 +7835,10 @@ fun AufgabenScreen(
 
                 // [Widget] Filter Alle (chip)
                 FilterChip(
-                    selected = checked_fl_chip_all,
+                    selected = input_fl_chip_all,
                     onClick = {
-                        val it = !checked_fl_chip_all
-                        checked_fl_chip_all = it
+                        val it = !input_fl_chip_all
+                        input_fl_chip_all = it
                         // [Gemeinsamen State setzen]
                         appState.onlyPriority = false
                     },
@@ -7850,10 +7850,10 @@ fun AufgabenScreen(
 
                 // [Widget] Filter Priorität (chip)
                 FilterChip(
-                    selected = checked_fl_chip_prio,
+                    selected = input_fl_chip_prio,
                     onClick = {
-                        val it = !checked_fl_chip_prio
-                        checked_fl_chip_prio = it
+                        val it = !input_fl_chip_prio
+                        input_fl_chip_prio = it
                         // [State ändern (+1 / Toggle)]
                         appState.onlyPriority = !appState.onlyPriority
                     },
@@ -8980,9 +8980,9 @@ fun AnmeldenScreen(
     // [Snackbar anzeigen]
     var snackbar_lg_submit_blk_178b by remember { mutableStateOf<String?>(null) }
     // [State] E-Mail
-    var input_lg_email by remember { mutableStateOf("") }
+    var input_lg_email by rememberSaveable { mutableStateOf("") }
     // [State] Passwort
-    var input_lg_pass by remember { mutableStateOf("") }
+    var input_lg_pass by rememberSaveable { mutableStateOf("") }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize().background(Color(0xFF0C0F17)).statusBarsPadding()) {
         val s = maxWidth.value / 360f
@@ -10180,7 +10180,7 @@ fun HeuteScreen(
     // [Snackbar anzeigen]
     var snackbar_el_item_3_blk_d78f by remember { mutableStateOf<String?>(null) }
     // [State] Navigation
-    var selected_el_bottom by remember { mutableIntStateOf(0) }
+    var input_el_bottom by rememberSaveable { mutableStateOf(0) }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize().background(Color(0xFFF4FBF8)).statusBarsPadding()) {
         val s = maxWidth.value / 360f
@@ -10409,27 +10409,27 @@ fun HeuteScreen(
                     containerColor = Color(0xFFFFFFFF)
                 ) {
                     NavigationBarItem(
-                        selected = selected_el_bottom == 0,
+                        selected = input_el_bottom == 0,
                         onClick = {
-                            selected_el_bottom = 0
+                            input_el_bottom = 0
                         },
                         icon = { Text("H", fontWeight = FontWeight.Bold) },
                         label = { Text("Heute", fontSize = 11.sp) },
                         colors = NavigationBarItemDefaults.colors(selectedIconColor = Color(0xFF059669), selectedTextColor = Color(0xFF059669))
                     )
                     NavigationBarItem(
-                        selected = selected_el_bottom == 1,
+                        selected = input_el_bottom == 1,
                         onClick = {
-                            selected_el_bottom = 1
+                            input_el_bottom = 1
                         },
                         icon = { Text("S", fontWeight = FontWeight.Bold) },
                         label = { Text("Statistik", fontSize = 11.sp) },
                         colors = NavigationBarItemDefaults.colors(selectedIconColor = Color(0xFF059669), selectedTextColor = Color(0xFF059669))
                     )
                     NavigationBarItem(
-                        selected = selected_el_bottom == 2,
+                        selected = input_el_bottom == 2,
                         onClick = {
-                            selected_el_bottom = 2
+                            input_el_bottom = 2
                         },
                         icon = { Text("P", fontWeight = FontWeight.Bold) },
                         label = { Text("Profil", fontSize = 11.sp) },
@@ -10957,19 +10957,19 @@ fun MainScreen(
     onNavigateAndClear: (String) -> Unit = {}
 ) {
     // [State] Eingabefeld
-    var input_w_textfield by remember { mutableStateOf("") }
+    var input_w_textfield by rememberSaveable { mutableStateOf("") }
     // [State] Switch
-    var checked_w_switch by remember { mutableStateOf(true) }
+    var input_w_switch by rememberSaveable { mutableStateOf(true) }
     // [State] Checkbox
-    var checked_w_checkbox by remember { mutableStateOf(true) }
+    var input_w_checkbox by rememberSaveable { mutableStateOf(true) }
     // [State] Slider
-    var value_w_slider by remember { mutableStateOf(0.5f) }
+    var input_w_slider by rememberSaveable { mutableStateOf(0.5f) }
     // [State] BottomBar
-    var selected_w_bottombar by remember { mutableIntStateOf(0) }
+    var input_w_bottombar by rememberSaveable { mutableStateOf(0) }
     // [State] Filter-Chip
-    var checked_w_chip by remember { mutableStateOf(true) }
+    var input_w_chip by rememberSaveable { mutableStateOf(true) }
     // [State] Radio-Gruppe
-    var selected_w_radiogroup by remember { mutableIntStateOf(0) }
+    var input_w_radiogroup by rememberSaveable { mutableStateOf(0) }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize().background(Color(0xFFF8FAFC)).statusBarsPadding()) {
         val s = maxWidth.value / 360f
@@ -11043,9 +11043,9 @@ fun MainScreen(
 
         // [Widget] Switch (switch)
         Switch(
-            checked = checked_w_switch,
+            checked = input_w_switch,
             onCheckedChange = {
-                checked_w_switch = it
+                input_w_switch = it
             },
             colors = SwitchDefaults.colors(checkedTrackColor = Color(0xFF6750A4)),
             modifier = Modifier.offset(x = (244f * s).dp, y = (188f * s).dp).size(width = (52f * s).dp, height = (32f * s).dp)
@@ -11053,9 +11053,9 @@ fun MainScreen(
 
         // [Widget] Checkbox (checkbox)
         Checkbox(
-            checked = checked_w_checkbox,
+            checked = input_w_checkbox,
             onCheckedChange = {
-                checked_w_checkbox = it
+                input_w_checkbox = it
             },
             colors = CheckboxDefaults.colors(checkedColor = Color(0xFF6750A4)),
             modifier = Modifier.offset(x = (8f * s).dp, y = (368f * s).dp).size(width = (28f * s).dp, height = (28f * s).dp)
@@ -11063,9 +11063,9 @@ fun MainScreen(
 
         // [Widget] Slider (slider)
         Slider(
-            value = value_w_slider,
+            value = input_w_slider,
             onValueChange = {
-                value_w_slider = it
+                input_w_slider = it
             },
             colors = SliderDefaults.colors(thumbColor = Color(0xFF6750A4), activeTrackColor = Color(0xFF6750A4)),
             modifier = Modifier.offset(x = (126f * s).dp, y = (368f * s).dp).size(width = (240f * s).dp, height = (32f * s).dp)
@@ -11161,27 +11161,27 @@ fun MainScreen(
             containerColor = Color(0xFFF3EDF7)
         ) {
             NavigationBarItem(
-                selected = selected_w_bottombar == 0,
+                selected = input_w_bottombar == 0,
                 onClick = {
-                    selected_w_bottombar = 0
+                    input_w_bottombar = 0
                 },
                 icon = { Text("H", fontWeight = FontWeight.Bold) },
                 label = { Text("Home", fontSize = 11.sp) },
                 colors = NavigationBarItemDefaults.colors(selectedIconColor = Color(0xFF6750A4), selectedTextColor = Color(0xFF6750A4))
             )
             NavigationBarItem(
-                selected = selected_w_bottombar == 1,
+                selected = input_w_bottombar == 1,
                 onClick = {
-                    selected_w_bottombar = 1
+                    input_w_bottombar = 1
                 },
                 icon = { Text("S", fontWeight = FontWeight.Bold) },
                 label = { Text("Suche", fontSize = 11.sp) },
                 colors = NavigationBarItemDefaults.colors(selectedIconColor = Color(0xFF6750A4), selectedTextColor = Color(0xFF6750A4))
             )
             NavigationBarItem(
-                selected = selected_w_bottombar == 2,
+                selected = input_w_bottombar == 2,
                 onClick = {
-                    selected_w_bottombar = 2
+                    input_w_bottombar = 2
                 },
                 icon = { Text("P", fontWeight = FontWeight.Bold) },
                 label = { Text("Profil", fontSize = 11.sp) },
@@ -11191,10 +11191,10 @@ fun MainScreen(
 
         // [Widget] Filter-Chip (chip)
         FilterChip(
-            selected = checked_w_chip,
+            selected = input_w_chip,
             onClick = {
-                val it = !checked_w_chip
-                checked_w_chip = it
+                val it = !input_w_chip
+                input_w_chip = it
             },
             label = { Text(text = "Wert für Filter-Chip", fontSize = (13f * s).sp) },
             shape = RoundedCornerShape((8f * s).dp),
@@ -11207,13 +11207,13 @@ fun MainScreen(
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth().clickable {
-                    selected_w_radiogroup = 0
+                    input_w_radiogroup = 0
                 }
             ) {
                 RadioButton(
-                    selected = selected_w_radiogroup == 0,
+                    selected = input_w_radiogroup == 0,
                     onClick = {
-                        selected_w_radiogroup = 0
+                        input_w_radiogroup = 0
                     },
                     colors = RadioButtonDefaults.colors(selectedColor = Color(0xFF6750A4))
                 )
@@ -11222,13 +11222,13 @@ fun MainScreen(
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth().clickable {
-                    selected_w_radiogroup = 1
+                    input_w_radiogroup = 1
                 }
             ) {
                 RadioButton(
-                    selected = selected_w_radiogroup == 1,
+                    selected = input_w_radiogroup == 1,
                     onClick = {
-                        selected_w_radiogroup = 1
+                        input_w_radiogroup = 1
                     },
                     colors = RadioButtonDefaults.colors(selectedColor = Color(0xFF6750A4))
                 )
@@ -11237,13 +11237,13 @@ fun MainScreen(
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth().clickable {
-                    selected_w_radiogroup = 2
+                    input_w_radiogroup = 2
                 }
             ) {
                 RadioButton(
-                    selected = selected_w_radiogroup == 2,
+                    selected = input_w_radiogroup == 2,
                     onClick = {
-                        selected_w_radiogroup = 2
+                        input_w_radiogroup = 2
                     },
                     colors = RadioButtonDefaults.colors(selectedColor = Color(0xFF6750A4))
                 )

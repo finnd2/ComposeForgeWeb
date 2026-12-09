@@ -2,6 +2,7 @@
  * Logic block catalog — the "Lego" blocks offered in the inspector, grouped by category.
  */
 import type { Block, Element, Project, Screen } from '../model';
+import { resolveBinding } from '../bindings';
 import {
   emptyFragment,
   kColor,
@@ -139,8 +140,12 @@ export const BLOCK_DEFS: BlockDef[] = [
       const target = conn ? conn.targetEl : block.params.targetEl;
       if (!target || !(target in ctx.byId)) return emptyFragment();
       const text = conn ? (conn.param ?? '') : (block.params.text ?? '');
-      const varName = ctx.byId[target].type === 'textfield' ? `input_${target}` : `text_${target}`;
-      return emptyFragment({ event: [`${varName} = ${kstr(text)}`] });
+      // Resolve through the binding, not by guessing a generated name: a bound field writes into
+      // `appState.<name>`, an unbound one into its own saveable local. This is the fix for
+      // "renaming an element broke the Kotlin".
+      const targetEl = ctx.byId[target];
+      const binding = resolveBinding(targetEl, ctx.project, 'String', kstr(targetEl.props.text ?? ''));
+      return emptyFragment({ event: [binding.writeExpr(kstr(text))] });
     },
   },
   {
@@ -295,7 +300,9 @@ export const BLOCK_DEFS: BlockDef[] = [
       const rule = block.params.rule || 'required';
       const errMsg = block.params.errorMessage || 'Bitte Eingabe prüfen.';
       const ctxVar = `valCtx_${kIdent(el.id)}_${kIdent(block.id)}`;
-      const inputVar = `input_${targetId}`;
+      // The read expression comes from the binding model, so validating a *bound* field validates the
+      // value the user actually typed into `AppState`.
+      const inputVar = resolveBinding(ctx.byId[targetId], ctx.project, 'String', '""').read;
       const cond =
         rule === 'email'
           ? `!${inputVar}.contains("@") || !${inputVar}.contains(".")`

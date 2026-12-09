@@ -222,13 +222,63 @@ export function emitterFunctions(root) {
  * @param {string} root
  * @returns {Set<string>}
  */
+/**
+ * Widget type -> emitter function name.
+ *
+ * Parsed per catalog *entry*, not with a character window: a window either misses the emit line of a
+ * long entry or lets one entry's nested `type:` field (`binding: { type: 'String' … }`) swallow the
+ * next entry's emitter. Both failure modes report a correct catalog as broken, which is worse than not
+ * reporting at all — so the entry boundaries are found first, then each entry is read on its own.
+ *
+ * Two emit shapes are legitimate: `emit: emitText` and the factory form `emit: emitButton(false)`.
+ */
 export function emitterBindings(root) {
   const source = readSource(root, WIDGET_POINTS.catalog);
   const bindings = new Map();
-  for (const m of source.matchAll(/type: '([^']+)'[\s\S]{0,600}?emit: (emit[A-Za-z0-9_]+)/g)) {
-    bindings.set(m[1], m[2]);
+  for (const entry of catalogEntries(source)) {
+    const type = /^\s{4}type: '([^']+)'/m.exec(entry);
+    const emit = /^\s{4}emit: (emit[A-Za-z0-9_]+)/m.exec(entry);
+    if (type && emit) bindings.set(type[1], emit[1]);
   }
   return bindings;
+}
+
+/**
+ * Splits the `WIDGET_DEFS` array literal into its top-level entry bodies.
+ *
+ * Brace-depth counting, because the entries contain nested object literals and arrow functions whose
+ * bodies also contain braces (e.g. `initial: (el) => (el.props.checked ? 'true' : 'false')`).
+ * @param {string} source
+ * @returns {string[]}
+ */
+export function catalogEntries(source) {
+  // Anchor on the *declaration*, not the first mention of the name: `WidgetDef[]` in the type
+  // annotation also contains the substring, and its `[` is not the array literal.
+  const decl = /export const WIDGET_DEFS[^=]*=\s*\[/.exec(source);
+  const arrayStart = decl ? decl.index + decl[0].length - 1 : -1;
+  if (arrayStart === -1) return [];
+  const openBracket = source.indexOf('[', arrayStart);
+  if (openBracket === -1) return [];
+
+  const entries = [];
+  let depth = 0;
+  let entryStart = -1;
+  for (let i = openBracket + 1; i < source.length; i++) {
+    const ch = source[i];
+    if (ch === '{') {
+      depth += 1;
+      if (depth === 1) entryStart = i;
+    } else if (ch === '}') {
+      if (depth === 1 && entryStart !== -1) {
+        entries.push(source.slice(entryStart, i + 1));
+        entryStart = -1;
+      }
+      depth -= 1;
+    } else if (ch === ']' && depth === 0) {
+      break;
+    }
+  }
+  return entries;
 }
 
 /**

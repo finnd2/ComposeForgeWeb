@@ -29,7 +29,45 @@ export type ConnAction =
   | 'hide'
   | 'setText';
 export type TextAlignMode = 'left' | 'center' | 'right';
-export type StateVarType = 'String' | 'Boolean' | 'Int' | 'Float';
+/**
+ * Persisted state types.
+ *
+ * Scalar types were the whole language until P1.1; `List<String>`/`List<Record>` are what make a real
+ * list widget possible without hand-written Kotlin (P1.2 consumes them). Kept as a closed union
+ * because every consumer — emitter, inspector, validator, preview — must handle each case explicitly.
+ */
+export type StateVarType = 'String' | 'Boolean' | 'Int' | 'Float' | 'List<String>' | 'List<Record>';
+
+export const STATE_VAR_TYPES: StateVarType[] = [
+  'String',
+  'Boolean',
+  'Int',
+  'Float',
+  'List<String>',
+  'List<Record>',
+];
+
+export function isListType(type: StateVarType): boolean {
+  return type === 'List<String>' || type === 'List<Record>';
+}
+
+/** Kotlin default expression for a state type when no initial value is provided. */
+export function stateDefaultLiteral(type: StateVarType): string {
+  switch (type) {
+    case 'Boolean':
+      return 'false';
+    case 'Int':
+      return '0';
+    case 'Float':
+      return '0f';
+    case 'List<String>':
+      return 'listOf()';
+    case 'List<Record>':
+      return 'listOf()';
+    default:
+      return '""';
+  }
+}
 
 export interface ElementProps {
   text: string;
@@ -58,6 +96,16 @@ export interface ElementProps {
   items?: string;
   spacing?: number;
   padding?: number;
+  /**
+   * Two-way binding target for stateful widgets.
+   *
+   * `''` means local (unbound) state. `appState.<name>` binds to a project state variable. Storing the
+   * *name* rather than a generated identifier is the whole point: renaming an element used to break
+   * the emitted Kotlin because the codegen invented `input_<elementId>`.
+   */
+  bind?: string;
+  /** Local-only state survives config changes via `rememberSaveable` when this is true. */
+  bindSaveable?: boolean;
   [key: string]: unknown;
 }
 
@@ -87,6 +135,8 @@ export const BASE_PROPS: ElementProps = {
   items: 'Option A,Option B,Option C',
   spacing: 8,
   padding: 12,
+  bind: '',
+  bindSaveable: true,
 };
 
 export const NAV_CONN_ACTIONS: ConnAction[] = ['navigate', 'popBackStack', 'navigateAndClear'];
@@ -321,7 +371,9 @@ export function normalizeProject(
   const sharedState: StateVar[] = rawState.map((sv: Record<string, unknown>) => ({
     id: String(sv.id || uid('state')),
     name: String(sv.name || 'state'),
-    type: (['String', 'Boolean', 'Int', 'Float'].includes(String(sv.type)) ? sv.type : 'String') as StateVarType,
+    type: (STATE_VAR_TYPES.includes(String(sv.type) as StateVarType)
+      ? String(sv.type)
+      : 'String') as StateVarType,
     initial: String(sv.initial ?? '""'),
     persisted: Boolean(sv.persisted ?? false),
   }));

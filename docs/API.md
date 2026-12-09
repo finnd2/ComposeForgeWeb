@@ -22,6 +22,17 @@ Ignore list (exported for barrelling, not part of the documented surface): `WIDG
 | `prepareAndroidProjectFiles` | async | `src/core/androidTemplate.ts` |
 | `prepareKotlinComposeFiles` | async | `src/core/androidTemplate.ts` |
 | `downloadExportZip` | async | `src/core/androidTemplate.ts` |
+| `BINDABLE_TYPES` | const | `src/core/bindings.ts` |
+| `BindableType` | type | `src/core/bindings.ts` |
+| `isBindable` | function | `src/core/bindings.ts` |
+| `compatibleStateTypes` | function | `src/core/bindings.ts` |
+| `derivedNames` | const | `src/core/bindings.ts` |
+| `markDerivedTextTarget` | function | `src/core/bindings.ts` |
+| `Binding` | interface | `src/core/bindings.ts` |
+| `boundStateName` | function | `src/core/bindings.ts` |
+| `resolveBinding` | function | `src/core/bindings.ts` |
+| `stateVarDeclaration` | function | `src/core/bindings.ts` |
+| `bindingProblems` | function | `src/core/bindings.ts` |
 | `BLOCK_DEFS` | const | `src/core/blocks/catalog.ts` |
 | `DATA_HELPERS_FILE` | const | `src/core/dataHelpers.ts` |
 | `projectNeedsDataHelpers` | function | `src/core/dataHelpers.ts` |
@@ -90,6 +101,9 @@ Ignore list (exported for barrelling, not part of the documented surface): `WIDG
 | `ConnAction` | type | `src/core/model.ts` |
 | `TextAlignMode` | type | `src/core/model.ts` |
 | `StateVarType` | type | `src/core/model.ts` |
+| `STATE_VAR_TYPES` | const | `src/core/model.ts` |
+| `isListType` | function | `src/core/model.ts` |
+| `stateDefaultLiteral` | function | `src/core/model.ts` |
 | `ElementProps` | interface | `src/core/model.ts` |
 | `BASE_PROPS` | const | `src/core/model.ts` |
 | `NAV_CONN_ACTIONS` | const | `src/core/model.ts` |

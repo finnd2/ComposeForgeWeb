@@ -13,7 +13,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { WIDGET_DEFS } from './registry';
 
 const ROOT = path.resolve(__dirname, '../..');
@@ -31,6 +31,23 @@ const POINTS = {
 function source(rel: string): string {
   return fs.readFileSync(path.join(ROOT, rel), 'utf8');
 }
+
+/**
+ * Loads the toolkit library (an ESM module) from the test. Cached so the module graph is read once;
+ * `require` is not available for `.mjs`, so the module is imported synchronously through Node's
+ * `createRequire` fallback would not work either — instead the helpers used here are re-implemented
+ * by importing the module at collection time below.
+ */
+let toolkitLib: any = null;
+function requireToolkitLib(): any {
+  if (!toolkitLib) throw new Error('toolkit library not loaded');
+  return toolkitLib;
+}
+
+beforeAll(async () => {
+  // The toolkit library is plain ESM (`scripts/lib/registry.mjs`); import it once for the scanner tests.
+  toolkitLib = await import('../../scripts/lib/registry.mjs');
+});
 
 describe('toolkit registration points', () => {
   it('the scaffolder names every registration point it edits', () => {
@@ -66,6 +83,22 @@ describe('toolkit registration points', () => {
     expect(referenced.length).toBe(WIDGET_DEFS.length);
     const missing = referenced.filter((name) => !exported.has(name));
     expect(missing, `catalog references emitters that do not exist: ${missing.join(', ')}`).toEqual([]);
+  });
+
+  it('the catalog scanner finds every entry, including factory-configured emitters', () => {
+    // Regression guard for two real bugs in the scanner:
+    //  1. a character window let `binding: { type: 'String' }` swallow the next entry's emitter,
+    //     reporting correct widgets as unregistered (`button`, `chip`, …);
+    //  2. anchoring on the first occurrence of `WIDGET_DEFS` hit the `WidgetDef[]` type annotation.
+    // Both made `catalog --gaps` lie, which is worse than not running it at all.
+    const { catalogEntries, emitterBindings } = requireToolkitLib();
+    const entries = catalogEntries(source(POINTS.catalog));
+    expect(entries.length).toBe(WIDGET_DEFS.length);
+    const bindings = emitterBindings(ROOT);
+    expect(bindings.size).toBe(WIDGET_DEFS.length);
+    // Factory form must be recognised, not just the bare `emit: emitText` shape.
+    expect(bindings.get('button')).toBe('emitButton');
+    expect(bindings.get('chip')).toBe('emitChip');
   });
 
   it('every widget field has an inspector label', () => {
