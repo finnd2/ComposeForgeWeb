@@ -1,0 +1,499 @@
+/**
+ * Kotlin emitters for each Material 3 widget.
+ *
+ * Kept apart from the catalog definitions so that adding widgets (or a second target's renderers)
+ * does not mean editing a thousand-line module. Nothing here is exported individually — the
+ * catalog references these functions directly.
+ */
+import type { Element, ElementProps } from '../model';
+import { isExternalHttpUrl } from '../mediaStore';
+import { isPluginEnabled } from '../plugins';
+import {
+  emptyFragment,
+  kColor,
+  kConstName,
+  kIdent,
+  kNum,
+  kPascal,
+  kstr,
+  kTextTemplate,
+  routeOf,
+  safePackage,
+  type EmitContextLike,
+} from './shared';
+
+function weight(el: Element): string {
+  return el.props.bold ? 'FontWeight.Bold' : 'FontWeight.Normal';
+}
+
+export function emitText(el: Element, c: EmitContextLike): string[] {
+  const f = el.props;
+  const align = f.align === 'center' ? 'Center' : f.align === 'right' ? 'CenterEnd' : 'CenterStart';
+  const ta = f.align === 'center' ? 'Center' : f.align === 'right' ? 'End' : 'Start';
+  return [
+    `Box(modifier = ${c.modifier(el)}, contentAlignment = Alignment.${align}) {`,
+    '    Text(',
+    `        text = ${c.textExpr(el)},`,
+    `        color = ${kColor(f.fg)},`,
+    `        fontSize = ${c.sp(f.fontSize, el)},`,
+    `        fontWeight = ${weight(el)},`,
+    `        textAlign = TextAlign.${ta},`,
+    '        modifier = Modifier.fillMaxWidth()',
+    '    )',
+    '}',
+  ];
+}
+
+function hasGradient(bgEnd: unknown): bgEnd is string {
+  return typeof bgEnd === 'string' && /^#[0-9a-fA-F]{6}$/.test(bgEnd.trim());
+}
+
+export function emitButton(outlined: boolean) {
+  return (el: Element, c: EmitContextLike): string[] => {
+    const f = el.props;
+    c.extraImports.add('androidx.compose.foundation.layout.PaddingValues');
+    const useGrad = !outlined && hasGradient(f.bgEnd);
+    const elev = Math.max(0, Number(f.elevation ?? 0));
+    if (useGrad) {
+      c.extraImports.add('androidx.compose.ui.graphics.Brush');
+    }
+    const head = outlined ? 'OutlinedButton(' : 'Button(';
+    const style = outlined
+      ? [
+          `    border = BorderStroke(1.dp, ${kColor(f.fg)}),`,
+          `    colors = ButtonDefaults.outlinedButtonColors(contentColor = ${kColor(f.fg)})`,
+        ]
+      : [
+          `    colors = ButtonDefaults.buttonColors(containerColor = ${useGrad ? 'Color.Transparent' : kColor(f.bg)}, contentColor = ${kColor(f.fg)}),`,
+          ...(elev > 0 ? [`    elevation = ButtonDefaults.buttonElevation(defaultElevation = ${kNum(elev)}.dp)`] : []),
+        ];
+    const modExpr = useGrad
+      ? `${c.modifier(el)}.clip(RoundedCornerShape(${c.d(f.radius, el, 'x')})).background(Brush.linearGradient(listOf(${kColor(f.bg)}, ${kColor(f.bgEnd!)})))`
+      : c.modifier(el);
+    return [
+      head,
+      ...c.clickLines(el),
+      `    modifier = ${modExpr},`,
+      `    shape = RoundedCornerShape(${c.d(f.radius, el, 'x')}),`,
+      '    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),',
+      ...style,
+      ') {',
+      `    Text(text = ${c.textExpr(el)}, fontSize = ${c.sp(f.fontSize, el)}, fontWeight = ${weight(el)})`,
+      '}',
+    ];
+  };
+}
+
+export function emitFab(el: Element, c: EmitContextLike): string[] {
+  const f = el.props;
+  return [
+    'FloatingActionButton(',
+    ...c.clickLines(el),
+    `    modifier = ${c.modifier(el)},`,
+    '    shape = RoundedCornerShape(16.dp),',
+    `    containerColor = ${kColor(f.bg)},`,
+    `    contentColor = ${kColor(f.fg)}`,
+    ') {',
+    `    Text("+", color = ${kColor(f.fg)}, fontSize = 28.sp, fontWeight = FontWeight.Bold)`,
+    '}',
+  ];
+}
+
+export function emitTextField(el: Element, c: EmitContextLike): string[] {
+  const f = el.props;
+  return [
+    'OutlinedTextField(',
+    `    value = input_${el.id},`,
+    ...c.callback(el, 'onValueChange', `input_${el.id} = it`),
+    `    placeholder = { Text(${kstr(f.placeholder)}) },`,
+    '    singleLine = true,',
+    `    shape = RoundedCornerShape(${c.d(f.radius, el, 'x')}),`,
+    `    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = ${kColor(f.fg)}, unfocusedBorderColor = ${kColor(f.fg)}.copy(alpha = 0.6f)),`,
+    `    modifier = ${c.modifier(el)}`,
+    ')',
+  ];
+}
+
+export function emitSwitch(el: Element, c: EmitContextLike): string[] {
+  return [
+    'Switch(',
+    `    checked = checked_${el.id},`,
+    ...c.callback(el, 'onCheckedChange', `checked_${el.id} = it`),
+    `    colors = SwitchDefaults.colors(checkedTrackColor = ${kColor(el.props.fg)}),`,
+    `    modifier = ${c.modifier(el)}`,
+    ')',
+  ];
+}
+
+export function emitCheckbox(el: Element, c: EmitContextLike): string[] {
+  return [
+    'Checkbox(',
+    `    checked = checked_${el.id},`,
+    ...c.callback(el, 'onCheckedChange', `checked_${el.id} = it`),
+    `    colors = CheckboxDefaults.colors(checkedColor = ${kColor(el.props.fg)}),`,
+    `    modifier = ${c.modifier(el)}`,
+    ')',
+  ];
+}
+
+export function emitSlider(el: Element, c: EmitContextLike): string[] {
+  const fg = kColor(el.props.fg);
+  return [
+    'Slider(',
+    `    value = value_${el.id},`,
+    ...c.callback(el, 'onValueChange', `value_${el.id} = it`),
+    `    colors = SliderDefaults.colors(thumbColor = ${fg}, activeTrackColor = ${fg}),`,
+    `    modifier = ${c.modifier(el)}`,
+    ')',
+  ];
+}
+
+export function emitCard(el: Element, c: EmitContextLike): string[] {
+  const f = el.props;
+  const useGrad = hasGradient(f.bgEnd);
+  const elev = Math.max(0, Number(f.elevation ?? 2));
+  const bw = Math.max(0, Number(f.borderWidth ?? 0));
+  const bColor = typeof f.borderColor === 'string' && f.borderColor.trim() ? f.borderColor : '#CBD5E1';
+  if (useGrad) {
+    c.extraImports.add('androidx.compose.ui.graphics.Brush');
+    return [
+      'Card(',
+      `    modifier = ${c.modifier(el)},`,
+      `    shape = RoundedCornerShape(${c.d(f.radius, el, 'x')}),`,
+      ...(bw > 0 ? [`    border = BorderStroke(${kNum(bw)}.dp, ${kColor(bColor)}),`] : []),
+      '    colors = CardDefaults.cardColors(containerColor = Color.Transparent),',
+      `    elevation = CardDefaults.cardElevation(defaultElevation = ${kNum(elev)}.dp)`,
+      ') {',
+      `    Box(modifier = Modifier.fillMaxSize().background(Brush.linearGradient(listOf(${kColor(f.bg)}, ${kColor(f.bgEnd!)}))))`,
+      '}',
+    ];
+  }
+  return [
+    'Card(',
+    `    modifier = ${c.modifier(el)},`,
+    `    shape = RoundedCornerShape(${c.d(f.radius, el, 'x')}),`,
+    ...(bw > 0 ? [`    border = BorderStroke(${kNum(bw)}.dp, ${kColor(bColor)}),`] : []),
+    `    colors = CardDefaults.cardColors(containerColor = ${kColor(f.bg)}),`,
+    `    elevation = CardDefaults.cardElevation(defaultElevation = ${kNum(elev)}.dp)`,
+    ') { }',
+  ];
+}
+
+export function emitImage(el: Element, c: EmitContextLike): string[] {
+  const f = el.props;
+  const resource = c.media[el.id];
+  const src = (f.src || '').trim();
+  const buildMod = () => {
+    const mod = [
+      `    modifier = ${c.modifier(el)}`,
+      `        .clip(RoundedCornerShape(${c.d(f.radius, el, 'x')}))`,
+    ];
+    const body = c.eventLines(el);
+    if (body.length > 0) {
+      mod.push(
+        `        .background(${kColor(f.bg)})`,
+        '        .clickable {',
+        ...body.map((l) => `            ${l}`),
+        '        },',
+      );
+    } else {
+      mod.push(`        .background(${kColor(f.bg)}),`);
+    }
+    return mod;
+  };
+
+  if (resource) {
+    c.extraImports.add('androidx.compose.foundation.Image');
+    c.extraImports.add('androidx.compose.ui.layout.ContentScale');
+    c.extraImports.add('androidx.compose.ui.res.painterResource');
+    return [
+      'Image(',
+      `    painter = painterResource(R.drawable.${resource}),`,
+      `    contentDescription = ${kstr(el.name)},`,
+      ...buildMod(),
+      '    contentScale = ContentScale.Crop,',
+      ')',
+    ];
+  }
+
+  if (isExternalHttpUrl(src) && isPluginEnabled(c.project.plugins, 'coil')) {
+    c.extraImports.add('coil.compose.AsyncImage');
+    c.extraImports.add('androidx.compose.ui.layout.ContentScale');
+    return [
+      'AsyncImage(',
+      `    model = ${kstr(src)},`,
+      `    contentDescription = ${kstr(el.name)},`,
+      ...buildMod(),
+      '    contentScale = ContentScale.Crop,',
+      ')',
+    ];
+  }
+
+  return [
+    'Box(',
+    ...buildMod(),
+    '    contentAlignment = Alignment.Center',
+    ') {',
+    isExternalHttpUrl(src)
+      ? `    // Externe Bild-URL: ${src} – Aktiviere das Plugin "Coil Compose" fuer AsyncImage.`
+      : '    // Platzhalter: Bilddatei oder URL im Inspector auswaehlen.',
+    `    Text("Bild", color = ${kColor(f.fg)}, fontSize = 14.sp)`,
+    '}',
+  ];
+}
+
+export function emitDivider(el: Element, c: EmitContextLike): string[] {
+  const f = el.props;
+  return [
+    'Box(',
+    `    modifier = ${c.modifier(el)}`,
+    `        .clip(RoundedCornerShape(${c.d(f.radius, el, 'x')}))`,
+    `        .background(${kColor(f.bg)})`,
+    ')',
+  ];
+}
+
+export function emitProgress(el: Element, c: EmitContextLike): string[] {
+  const f = el.props;
+  return [
+    'LinearProgressIndicator(',
+    `    progress = { ${kNum(f.value / 100)}f },`,
+    `    color = ${kColor(f.fg)},`,
+    `    trackColor = ${kColor(f.bg)},`,
+    `    modifier = ${c.modifier(el)}.clip(RoundedCornerShape(${c.d(f.radius, el, 'x')}))`,
+    ')',
+  ];
+}
+
+function parseItemList(raw: unknown, fallback: string[]): string[] {
+  const list = String(raw ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  return list.length > 0 ? list : fallback;
+}
+
+export function emitTopBar(el: Element, c: EmitContextLike): string[] {
+  const f = el.props;
+  c.extraImports.add('androidx.compose.foundation.layout.Row');
+  c.extraImports.add('androidx.compose.foundation.layout.Spacer');
+  c.extraImports.add('androidx.compose.foundation.layout.padding');
+  c.extraImports.add('androidx.compose.foundation.layout.width');
+  const icon = String(f.icon ?? '').trim();
+  const trailing = String(f.trailing ?? '').trim();
+  const body = c.eventLines(el);
+  const iconClick =
+    body.length > 0
+      ? [
+          '            IconButton(onClick = {',
+          ...body.map((l) => `                ${l}`),
+          '            }) {',
+          `                Text(${kstr(icon)}, color = ${kColor(f.fg)}, fontSize = 20.sp)`,
+          '            }',
+        ]
+      : icon
+        ? [
+            '            IconButton(onClick = { }) {',
+            `                Text(${kstr(icon)}, color = ${kColor(f.fg)}, fontSize = 20.sp)`,
+            '            }',
+          ]
+        : [];
+  return [
+    'Surface(',
+    `    modifier = ${c.modifier(el)},`,
+    `    color = ${kColor(f.bg)},`,
+    '    shadowElevation = 2.dp',
+    ') {',
+    '    Row(',
+    '        modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),',
+    '        verticalAlignment = Alignment.CenterVertically',
+    '    ) {',
+    ...iconClick,
+    ...(icon ? ['            Spacer(modifier = Modifier.width(8.dp))'] : []),
+    '        Text(',
+    `            text = ${c.textExpr(el)},`,
+    `            color = ${kColor(f.fg)},`,
+    `            fontSize = ${c.sp(f.fontSize, el)},`,
+    `            fontWeight = ${weight(el)},`,
+    '            modifier = Modifier.weight(1f)',
+    '        )',
+    ...(trailing
+      ? [`        Text(${kstr(trailing)}, color = ${kColor(f.fg)}, fontSize = 18.sp)`]
+      : []),
+    '    }',
+    '}',
+  ];
+}
+
+export function emitBottomBar(el: Element, c: EmitContextLike): string[] {
+  const f = el.props;
+  const items = parseItemList(f.items, ['Home', 'Suche', 'Profil']);
+  const ev = c.eventLines(el);
+  return [
+    'NavigationBar(',
+    `    modifier = ${c.modifier(el)},`,
+    `    containerColor = ${kColor(f.bg)}`,
+    ') {',
+    ...items.flatMap((label, idx) => [
+      '    NavigationBarItem(',
+      `        selected = selected_${el.id} == ${idx},`,
+      '        onClick = {',
+      `            selected_${el.id} = ${idx}`,
+      ...ev.map((l) => `            ${l.replace(/\bit\b/g, String(idx))}`),
+      '        },',
+      `        icon = { Text(${kstr(label.slice(0, 1).toUpperCase())}, fontWeight = FontWeight.Bold) },`,
+      `        label = { Text(${kstr(label)}, fontSize = 11.sp) },`,
+      `        colors = NavigationBarItemDefaults.colors(selectedIconColor = ${kColor(f.fg)}, selectedTextColor = ${kColor(f.fg)})`,
+      '    )',
+    ]),
+    '}',
+  ];
+}
+
+export function emitChip(el: Element, c: EmitContextLike): string[] {
+  const f = el.props;
+  const ev = c.eventLines(el);
+  return [
+    'FilterChip(',
+    `    selected = checked_${el.id},`,
+    '    onClick = {',
+    `        val it = !checked_${el.id}`,
+    `        checked_${el.id} = it`,
+    ...ev.map((l) => `        ${l}`),
+    '    },',
+    `    label = { Text(text = ${c.textExpr(el)}, fontSize = ${c.sp(f.fontSize, el)}) },`,
+    `    shape = RoundedCornerShape(${c.d(f.radius, el, 'x')}),`,
+    `    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = ${kColor(f.bg)}, selectedLabelColor = ${kColor(f.fg)}),`,
+    `    modifier = ${c.modifier(el)}`,
+    ')',
+  ];
+}
+
+export function emitRadioGroup(el: Element, c: EmitContextLike): string[] {
+  const f = el.props;
+  c.extraImports.add('androidx.compose.foundation.layout.Column');
+  c.extraImports.add('androidx.compose.foundation.layout.Row');
+  c.extraImports.add('androidx.compose.foundation.layout.Arrangement');
+  const items = parseItemList(f.items, ['Option A', 'Option B', 'Option C']);
+  const ev = c.eventLines(el);
+  return [
+    `Column(modifier = ${c.modifier(el)}, verticalArrangement = Arrangement.spacedBy(4.dp)) {`,
+    ...items.flatMap((label, idx) => [
+      '    Row(',
+      '        verticalAlignment = Alignment.CenterVertically,',
+      '        modifier = Modifier.fillMaxWidth().clickable {',
+      `            selected_${el.id} = ${idx}`,
+      ...ev.map((l) => `            ${l.replace(/\bit\b/g, String(idx))}`),
+      '        }',
+      '    ) {',
+      '        RadioButton(',
+      `            selected = selected_${el.id} == ${idx},`,
+      '            onClick = {',
+      `                selected_${el.id} = ${idx}`,
+      ...ev.map((l) => `                ${l.replace(/\bit\b/g, String(idx))}`),
+      '            },',
+      `            colors = RadioButtonDefaults.colors(selectedColor = ${kColor(f.fg)})`,
+      '        )',
+      `        Text(text = ${kstr(label)}, fontSize = ${c.sp(f.fontSize, el)}, color = Color(0xFF1C1B1F))`,
+      '    }',
+    ]),
+    '}',
+  ];
+}
+
+export function emitBadge(el: Element, c: EmitContextLike): string[] {
+  const f = el.props;
+  return [
+    'Surface(',
+    `    modifier = ${c.modifier(el)},`,
+    `    shape = RoundedCornerShape(${c.d(f.radius, el, 'x')}),`,
+    `    color = ${kColor(f.bg)}`,
+    ') {',
+    '    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {',
+    '        Text(',
+    `            text = ${c.textExpr(el)},`,
+    `            color = ${kColor(f.fg)},`,
+    `            fontSize = ${c.sp(f.fontSize, el)},`,
+    `            fontWeight = ${weight(el)}`,
+    '        )',
+    '    }',
+    '}',
+  ];
+}
+
+export function emitIconButton(el: Element, c: EmitContextLike): string[] {
+  const f = el.props;
+  return [
+    'FilledTonalIconButton(',
+    ...c.clickLines(el),
+    `    modifier = ${c.modifier(el)},`,
+    `    shape = RoundedCornerShape(${c.d(f.radius, el, 'x')}),`,
+    `    colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = ${kColor(f.bg)}, contentColor = ${kColor(f.fg)})`,
+    ') {',
+    `    Text(text = ${kstr(String(f.icon ?? '★'))}, fontSize = ${c.sp(f.fontSize, el)}, fontWeight = FontWeight.Bold)`,
+    '}',
+  ];
+}
+
+export function emitListItem(el: Element, c: EmitContextLike): string[] {
+  const f = el.props;
+  const subtitle = String(f.subtitle ?? '').trim();
+  const trailing = String(f.trailing ?? '').trim();
+  const body = c.eventLines(el);
+  const clickMod =
+    body.length > 0
+      ? [
+          `    modifier = ${c.modifier(el)}`,
+          `        .clip(RoundedCornerShape(${c.d(f.radius, el, 'x')}))`,
+          '        .clickable {',
+          ...body.map((l) => `            ${l}`),
+          '        },',
+        ]
+      : [`    modifier = ${c.modifier(el)},`];
+  return [
+    'Surface(',
+    ...clickMod,
+    `    shape = RoundedCornerShape(${c.d(f.radius, el, 'x')}),`,
+    `    color = ${kColor(f.bg)},`,
+    '    shadowElevation = 1.dp',
+    ') {',
+    '    ListItem(',
+    `        headlineContent = { Text(text = ${c.textExpr(el)}, fontSize = ${c.sp(f.fontSize, el)}, color = ${kColor(f.fg)}) },`,
+    ...(subtitle
+      ? [`        supportingContent = { Text(text = ${kstr(subtitle)}, fontSize = 13.sp) },`]
+      : []),
+    ...(trailing
+      ? [`        trailingContent = { Text(text = ${kstr(trailing)}, fontSize = 14.sp, color = ${kColor(f.fg)}) },`]
+      : []),
+    `        colors = ListItemDefaults.colors(containerColor = ${kColor(f.bg)})`,
+    '    )',
+    '}',
+  ];
+}
+
+export function emitStackContainer(axis: 'column' | 'row') {
+  return (el: Element, c: EmitContextLike): string[] => {
+    const f = el.props;
+    const isCol = axis === 'column';
+    c.extraImports.add(
+      isCol
+        ? 'androidx.compose.foundation.layout.Column'
+        : 'androidx.compose.foundation.layout.Row',
+    );
+    c.extraImports.add('androidx.compose.foundation.layout.Arrangement');
+    c.extraImports.add('androidx.compose.foundation.layout.padding');
+    const pad = Number(f.padding ?? 12);
+    const gap = Number(f.spacing ?? 8);
+    const arrProp = isCol ? 'verticalArrangement' : 'horizontalArrangement';
+    const comp = isCol ? 'Column' : 'Row';
+    return [
+      `${comp}(`,
+      `    modifier = ${c.modifier(el)}`,
+      `        .clip(RoundedCornerShape(${c.d(f.radius, el, 'x')}))`,
+      `        .background(${kColor(f.bg)})`,
+      `        .padding(${c.d(pad, el, 'x')}),`,
+      `    ${arrProp} = Arrangement.spacedBy(${c.d(gap, el, isCol ? 'y' : 'x')})`,
+      ') { }',
+    ];
+  };
+}
