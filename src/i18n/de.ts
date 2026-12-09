@@ -8,6 +8,15 @@
 import type { Catalog } from './en';
 
 export const de: Catalog = {
+  'common.confirm': 'Weiter',
+  'common.cancel': 'Abbrechen',
+
+  'unsaved.title': 'Ungespeicherte Änderungen verwerfen?',
+  'unsaved.message':
+    'Das aktuelle Projekt hat Änderungen, die nicht in einer Datei gesichert sind. Etwas anderes zu laden ersetzt es.',
+  'unsaved.saveFirst': 'Zuerst speichern',
+  'unsaved.discard': 'Verwerfen und fortfahren',
+
   'persist.recoveringTitle': 'Projekt wird nicht mehr automatisch gesichert',
   'persist.unavailableTitle': 'Automatisches Sichern nicht möglich',
   'persist.exportNow': 'Als Datei speichern',

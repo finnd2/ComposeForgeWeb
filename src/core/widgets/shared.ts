@@ -1,0 +1,175 @@
+/**
+ * Emitter primitives shared by widgets, blocks and the exporter.
+ *
+ * Split out of the former single `registry.ts`. The public surface is unchanged: `registry.ts`
+ * re-exports all of it, so importers and the golden snapshots are unaffected.
+ */
+import type { Block, Element, ElementProps, Project, Screen } from '../model';
+import { isExternalHttpUrl } from '../mediaStore';
+import { isPluginEnabled } from '../plugins';
+
+export interface BlockFragment {
+  imports: string[];
+  state: string[];
+  locals: string[];
+  event: string[];
+  ui: string[];
+  prelude: string[];
+  /**
+   * The block may bail out of the event handler before later blocks run (`validate_input`).
+   *
+   * The handler body is then wrapped in `run { … }` by the exporter and the block emits
+   * `return@run`. This is deliberately widget-agnostic: a `Button` gets its lambda, an
+   * `OutlinedButton` gets its own, a `FloatingActionButton` has no named lambda at all, and a
+   * `listitem` uses `Modifier.clickable` — hardcoding a receiver label broke every one of those.
+   */
+  earlyExit: boolean;
+}
+
+export function emptyFragment(partial: Partial<BlockFragment> = {}): BlockFragment {
+  return {
+    imports: partial.imports ?? [],
+    state: partial.state ?? [],
+    locals: partial.locals ?? [],
+    event: partial.event ?? [],
+    ui: partial.ui ?? [],
+    prelude: partial.prelude ?? [],
+    earlyExit: partial.earlyExit ?? false,
+  };
+}
+
+export interface EmitContextLike {
+  project: Project;
+  screen: Screen;
+  routes: Record<string, string>;
+  byId: Record<string, Element>;
+  media: Record<string, string>;
+  extraImports: Set<string>;
+  inContainer?: boolean;
+  d(n: number, el?: Element | null, axis?: 'x' | 'y'): string;
+  sp(n: number, el?: Element | null): string;
+  modifier(el: Element): string;
+  textExpr(el: Element): string;
+  eventLines(el: Element): string[];
+  clickLines(el: Element, indent?: string): string[];
+  callback(el: Element, name: string, assign: string): string[];
+}
+
+export interface WidgetDef {
+  type: string;
+  label: string;
+  category: string;
+  w: number;
+  h: number;
+  props: Partial<ElementProps>;
+  fields: string[];
+  event: string;
+  acceptsText: boolean;
+  emit: (el: Element, c: EmitContextLike) => string[];
+  state?: (el: Element, c: EmitContextLike) => string[];
+}
+
+export interface BlockDef {
+  type: string;
+  label: string;
+  category: string;
+  description: string;
+  defaults: Record<string, string>;
+  eventOnly: boolean;
+  emit?: (block: Block, el: Element, ctx: EmitContextLike, payload: string | null) => BlockFragment;
+}
+
+export function kstr(s: string): string {
+  const escaped = s
+    .replace(/\\/g, '\\\\')
+    .replace(/"/g, '\\"')
+    .replace(/\$/g, '\\$')
+    .replace(/\n/g, '\\n');
+  return `"${escaped}"`;
+}
+
+/**
+ * Emits a Kotlin string literal while preserving `${appState.<ident>}` (or `${<knownState>}`)
+ * interpolations for live shared-state text bindings.
+ */
+export function kTextTemplate(s: string, knownStates: string[]): string {
+  if (!s.includes('${') || knownStates.length === 0) return kstr(s);
+  const known = new Set(knownStates.map((n) => kIdent(n)));
+  const tokenRe = /\$\{\s*(?:appState\.)?([A-Za-z_][A-Za-z0-9_]*)\s*\}/g;
+  let result = '';
+  let lastIndex = 0;
+  let matchedAny = false;
+  let m: RegExpExecArray | null;
+  while ((m = tokenRe.exec(s)) !== null) {
+    const ident = kIdent(m[1]);
+    if (!known.has(ident)) continue;
+    matchedAny = true;
+    const before = s.slice(lastIndex, m.index);
+    result += before
+      .replace(/\\/g, '\\\\')
+      .replace(/"/g, '\\"')
+      .replace(/\$/g, '\\$')
+      .replace(/\n/g, '\\n');
+    result += `\${appState.${ident}}`;
+    lastIndex = m.index + m[0].length;
+  }
+  if (!matchedAny) return kstr(s);
+  result += s
+    .slice(lastIndex)
+    .replace(/\\/g, '\\\\')
+    .replace(/"/g, '\\"')
+    .replace(/\$/g, '\\$')
+    .replace(/\n/g, '\\n');
+  return `"${result}"`;
+}
+
+export function kColor(c: string): string {
+  const m = c.trim().match(/^#?([0-9a-fA-F]{6})$/);
+  return m ? `Color(0xFF${m[1].toUpperCase()})` : 'Color.Transparent';
+}
+
+export function kNum(n: number): string {
+  return Number.isInteger(n) ? String(n) : n.toFixed(1);
+}
+
+export function kIdent(s: string): string {
+  const r = s.replace(/[^A-Za-z0-9_]/g, '_') || 'value';
+  return /^\d/.test(r) ? `v_${r}` : r;
+}
+
+export function kConstName(s: string): string {
+  const r = s
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '');
+  return !r || /^\d/.test(r) ? `A_${r}` : r;
+}
+
+export function kPascal(s: string): string {
+  const r = s
+    .split(/[^A-Za-z0-9]+/)
+    .filter(Boolean)
+    .map((w) => w.slice(0, 1).toUpperCase() + w.slice(1))
+    .join('');
+  return !r || /^\d/.test(r) ? `S${r}` : r;
+}
+
+export function routeOf(s: string): string {
+  return (
+    s
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '_')
+      .replace(/^_+|_+$/g, '') || 'screen'
+  );
+}
+
+export function safePackage(name: string): string {
+  const parts: string[] = [];
+  for (const raw of (name || 'com.example.composeforge').split('.')) {
+    let part = raw.replace(/[^A-Za-z0-9_]/g, '_');
+    if (!part) continue;
+    if (/^\d/.test(part)) part = `app_${part}`;
+    parts.push(part);
+  }
+  return parts.join('.') || 'com.example.composeforge';
+}

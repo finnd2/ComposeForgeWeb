@@ -25,6 +25,7 @@ import { allElements } from '../core/model';
 import { exportKotlinCompose } from '../core/kotlinExporter';
 import { recordError } from '../core/diagnostics';
 import { t } from '../i18n';
+import { formatValidationIssues, validateProject } from '../core/validate';
 import { getEnabledPlugins } from '../core/plugins';
 import type { DocumentController } from '../hooks/useDocument';
 
@@ -130,6 +131,35 @@ export const AndroidExportDock: React.FC<AndroidExportDockProps> = ({
 
   const enabledPlugins = getEnabledPlugins(doc.project.plugins);
 
+  /** Project-level validation — dangling references, duplicate ids, invalid expressions. */
+  const validation = useMemo(() => {
+    try {
+      const issues = validateProject(doc.project);
+      return {
+        errors: issues.filter((i) => i.severity === 'error'),
+        warnings: issues.filter((i) => i.severity === 'warning'),
+        report: formatValidationIssues(issues),
+      };
+    } catch (error) {
+      recordError({
+        kind: 'export',
+        message: 'Projektprüfung fehlgeschlagen.',
+        stack: error instanceof Error ? error.stack : undefined,
+      });
+      return {
+        errors: [
+          {
+            severity: 'error' as const,
+            code: 'unknown-symbol' as const,
+            message: 'Projekt konnte nicht geprüft werden.',
+          },
+        ],
+        warnings: [],
+        report: '',
+      };
+    }
+  }, [doc.project]);
+
   /**
    * Structural lint of the exact bytes that would be written. Blocking issues stop the export;
    * advisories (empty handlers) are shown but do not block.
@@ -170,9 +200,11 @@ export const AndroidExportDock: React.FC<AndroidExportDockProps> = ({
     }
   }, [doc.project]);
 
+  const blockingCount = lint.blocking.length + validation.errors.length;
+
   const handleDownloadAndroidZip = async () => {
-    if (lint.blocking.length > 0) {
-      doc.notify(t('export.blockedToast', { count: lint.blocking.length }));
+    if (blockingCount > 0) {
+      doc.notify(t('export.blockedToast', { count: blockingCount }));
       return;
     }
     setExporting(true);
@@ -189,8 +221,8 @@ export const AndroidExportDock: React.FC<AndroidExportDockProps> = ({
   };
 
   const handleDownloadSelectiveUpdateZip = async () => {
-    if (lint.blocking.length > 0) {
-      doc.notify(t('export.blockedToast', { count: lint.blocking.length }));
+    if (blockingCount > 0) {
+      doc.notify(t('export.blockedToast', { count: blockingCount }));
       return;
     }
     setExporting(true);
@@ -269,19 +301,19 @@ export const AndroidExportDock: React.FC<AndroidExportDockProps> = ({
             </button>
           </div>
           <span className="flex items-center gap-2 text-[11px] font-mono tabular-nums">
-            {lint.blocking.length > 0 ? (
+            {blockingCount > 0 ? (
               <span
                 className="rounded bg-[#3a1520] px-1.5 py-0.5 text-[#ff9db0]"
-                title={formatLintIssues(lint.blocking, 8)}
+                title={`${formatLintIssues(lint.blocking, 8)}${validation.report}`}
               >
-                ✗ {t('export.gateErrors', { count: lint.blocking.length })}
+                ✗ {t('export.gateErrors', { count: blockingCount })}
               </span>
-            ) : lint.advisory.length > 0 ? (
+            ) : lint.advisory.length + validation.warnings.length > 0 ? (
               <span
                 className="rounded bg-[#3a2f15] px-1.5 py-0.5 text-[#ffd79d]"
-                title={formatLintIssues(lint.advisory, 8)}
+                title={`${formatLintIssues(lint.advisory, 8)}${validation.report}`}
               >
-                ! {t('export.gateWarnings', { count: lint.advisory.length })}
+                ! {t('export.gateWarnings', { count: lint.advisory.length + validation.warnings.length })}
               </span>
             ) : (
               <span className="rounded bg-[#15321f] px-1.5 py-0.5 text-emerald-300">
@@ -304,7 +336,7 @@ export const AndroidExportDock: React.FC<AndroidExportDockProps> = ({
           </button>
           <button
             type="button"
-            disabled={exporting || selectedUpdateCount === 0 || lint.blocking.length > 0}
+            disabled={exporting || selectedUpdateCount === 0 || blockingCount > 0}
             onClick={handleDownloadSelectiveUpdateZip}
             title="Exportiert nur geänderte Dateien – AppLogic.kt und MainActivity.kt bleiben garantiert unberührt"
             className="flex items-center gap-1.5 px-2.5 py-1.5 bg-[#1c2030] border border-[#2a3042] hover:border-emerald-500/70 disabled:opacity-40 rounded-md text-xs font-medium text-emerald-300 whitespace-nowrap"
@@ -314,7 +346,7 @@ export const AndroidExportDock: React.FC<AndroidExportDockProps> = ({
           </button>
           <button
             type="button"
-            disabled={exporting || lint.blocking.length > 0}
+            disabled={exporting || blockingCount > 0}
             onClick={handleDownloadAndroidZip}
             title={
               lint.blocking.length > 0

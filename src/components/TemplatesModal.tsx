@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { ArrowRight, Layers, LayoutTemplate, Plus, Sparkles, X } from 'lucide-react';
 import { APP_TEMPLATES, SCREEN_SNIPPETS } from '../core/templates';
 import type { DocumentController } from '../hooks/useDocument';
+import { useUnsavedGuard } from '../hooks/useUnsavedGuard';
 
 interface TemplatesModalProps {
   doc: DocumentController;
@@ -9,10 +10,13 @@ interface TemplatesModalProps {
 }
 
 export const TemplatesModal: React.FC<TemplatesModalProps> = ({ doc, onClose }) => {
+  const { guard, dialog: unsavedDialog } = useUnsavedGuard(doc);
+
   const [tab, setTab] = useState<'apps' | 'snippets'>('apps');
 
   return (
     <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4">
+      {unsavedDialog}
       <div className="bg-[#111520] border border-[#262e42] rounded-xl w-full max-w-4xl max-h-[86vh] shadow-2xl overflow-hidden flex flex-col">
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-3.5 bg-[#0f1219] border-b border-[#202636] shrink-0">
@@ -98,7 +102,8 @@ export const TemplatesModal: React.FC<TemplatesModalProps> = ({ doc, onClose }) 
                     <span className="text-[11px] text-[#7c8499]">Inkl. Motion & AppState</span>
                     <button
                       type="button"
-                      onClick={() => {
+                      onClick={async () => {
+                        if (!(await guard(`Vorlage „${tpl.name}“ laden`))) return;
                         doc.loadTemplate(tpl.create(), tpl.name);
                         onClose();
                       }}
