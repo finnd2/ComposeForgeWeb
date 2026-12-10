@@ -66,30 +66,11 @@ import {
   FormRow,
   LogicOverview,
   ProjectSection,
-  QUICK_ICONS,
   ScreenSection,
   SectionBox,
   inputCls,
 } from './inspector/sections';
-
-const FIELD_LABELS: Record<string, string> = {
-  text: 'Text',
-  subtitle: 'Untertitel',
-  trailing: 'Rechts / Aktion',
-  icon: 'Symbol / Glyph',
-  items: 'Einträge (Komma)',
-  spacing: 'Abstand (dp)',
-  padding: 'Innenabstand (dp)',
-  fontSize: 'Schrift (sp)',
-  bold: 'Fett',
-  align: 'Ausrichtung',
-  bg: 'Hintergrund',
-  fg: 'Vordergrund',
-  radius: 'Rundung (dp)',
-  placeholder: 'Platzhalter',
-  checked: 'Aktiv',
-  value: 'Wert',
-};
+import { FIELD_LABELS } from './inspector/fieldLabels';
 
 const NAV_ACTIONS: Record<ConnAction, string> = {
   navigate: 'Navigiere zu Screen',

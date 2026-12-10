@@ -61,7 +61,7 @@ export const WIDGET_POINTS = {
   catalog: 'src/core/widgets/catalog.ts',
   emitters: 'src/core/widgets/emitters.ts',
   renderers: 'src/components/renderers/index.ts',
-  fieldLabels: 'src/components/InspectorPanel.tsx',
+  fieldLabels: 'src/components/inspector/fieldLabels.ts',
   fixtures: 'src/core/__fixtures__/catalog.ts',
   scaleFixture: 'src/core/__fixtures__/scale.ts',
 };
@@ -164,10 +164,20 @@ export function rendererTypes(root) {
  * @returns {Set<string>}
  */
 export function fieldLabels(root) {
+  // Read strictly. `readSource` returns '' for a missing file, and a silently empty label set would
+  // turn "this widget is unlabelled" into "every widget is unlabelled" — a doctor report nobody can
+  // act on — or, on a lenient caller, a check that passes because it had nothing to check.
   const source = readSource(root, WIDGET_POINTS.fieldLabels);
+  if (!source) {
+    throw new Error(
+      `field labels not found at ${WIDGET_POINTS.fieldLabels} — if the table moved, update WIDGET_POINTS.fieldLabels`,
+    );
+  }
   const labels = new Set();
   const block = /const FIELD_LABELS[^=]*=\s*\{([\s\S]*?)\n\};/.exec(source);
-  if (!block) return labels;
+  if (!block) {
+    throw new Error(`no FIELD_LABELS block in ${WIDGET_POINTS.fieldLabels}`);
+  }
   for (const line of block[1].split('\n')) {
     const m = /^\s*['"]?([a-zA-Z0-9_]+)['"]?\s*:/.exec(line);
     if (m) labels.add(m[1]);

@@ -92,6 +92,22 @@ export interface WidgetDef {
    */
   state?: (el: Element, c: EmitContextLike) => string[];
   /**
+   * Per-field editor overrides for the inspector.
+   *
+   * Omitted keys fall back to the property's *kind* (`core/fieldMeta.ts`), so most widgets declare
+   * nothing. A widget only appears here when the generic control is wrong for it: a slider's `value`
+   * is a 0–100 range, a bottom bar's `value` is an index into its labels.
+   *
+   * This replaced an `element.type === …` ladder in the inspector — the kind of coupling that made
+   * "add a widget" mean "edit a 500-line component and hope".
+   */
+  fieldEditors?: Record<string, import('../fieldMeta').FieldEditor | true>;
+  /** Widget-owned bounds/options for the editors above (e.g. a range max, or select options). */
+  fieldOptions?: Record<
+    string,
+    { min?: number; max?: number; options?: Array<{ value: string; label: string }> }
+  >;
+  /**
    * Declarative state slot. When present, the exporter asks `core/bindings.ts` how to store the
    * value, so a bound widget emits `appState.<name>` and an unbound one emits a saveable local.
    */

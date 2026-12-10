@@ -10,7 +10,7 @@
  *   2. emitter stub         src/core/widgets/emitters.ts       (valid, minimal Compose)
  *   3. renderer face        src/components/renderers/<type>.tsx (isolated, testable)
  *   4. renderer registry    src/components/renderers/index.ts
- *   5. inspector labels     src/components/InspectorPanel.tsx  (FIELD_LABELS)
+ *   5. inspector labels     src/components/inspector/fieldLabels.ts (FIELD_LABELS)
  *   6. model props          src/core/model.ts                  (ElementProps + BASE_PROPS)
  *   7. fixtures             nothing — catalog-driven, the golden appears automatically
  *
@@ -376,7 +376,14 @@ function fieldLabelsEdit(root: string, propKeys: string[]): string {
   const missing = propKeys.filter((p) => !existing.has(p));
   if (missing.length === 0) return source;
   const additions = missing.map((p) => `  ${p}: '${humanize(p)}',`).join('\n');
-  return source.replace(/\n\};\s*\n\nconst QUICK_ICONS/, `\n${additions}\n};\n\nconst QUICK_ICONS`);
+  // Anchor on the closing brace of the table itself. The old anchor was the next declaration in
+  // `InspectorPanel.tsx`; now the table is a module of its own, so the end of the literal is the
+  // last thing in the file and an anchor on a following symbol would silently match nothing.
+  const patched = source.replace(/(const FIELD_LABELS[^=]*=\s*\{[\s\S]*?)\n\};/, `$1\n${additions}\n};`);
+  if (patched === source) {
+    throw new Error(`could not extend FIELD_LABELS in ${WIDGET_POINTS.fieldLabels}`);
+  }
+  return patched;
 }
 
 function humanize(prop: string): string {

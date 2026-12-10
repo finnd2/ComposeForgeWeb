@@ -19,6 +19,9 @@ import {
 } from '../../core/model';
 import type { DocumentController } from '../../hooks/useDocument';
 import type { ThemeSwatch } from '../../core/theme';
+import { getWidgetDef } from '../../core/registry';
+import type { FieldMetaSource } from '../../core/fieldMeta';
+import { FieldControl } from './FieldControl';
 import {
   createDefaultScreenTransition,
   SCREEN_TRANSITIONS,
@@ -42,7 +45,16 @@ export const FormRow: React.FC<{ label: string; children: React.ReactNode }> = (
   </div>
 );
 
-export const QUICK_ICONS = ['←', '☰', '+', '★', '♥', '✓', '✕', '⚙', '⋮', '›'];
+/**
+ * The widget's declaration, or a bare field list for a plugin widget the catalog does not know.
+ *
+ * Plugin widgets are registered at runtime, so they have no compile-time `WidgetDef`. Falling back to
+ * `fields: []` would hide their editor entirely; falling back to "the element's own props" keeps the
+ * generic controls working, which is what a plugin widget expects.
+ */
+export function widgetDefOrFallback(type: string): FieldMetaSource {
+  return getWidgetDef(type) ?? { type, fields: [] };
+}
 
 const NAV_ACTIONS: Record<ConnAction, string> = {
   navigate: 'Navigiere zu Screen',
@@ -337,168 +349,31 @@ export const FieldEditor: React.FC<
   SectionProps & { element: Element; fieldKey: string; themeSwatches: ThemeSwatch[] }
 > = (props) => {
   const { doc, element, fieldKey, themeSwatches } = props;
-  const renderPropEditor = (el: Element, key: string) => {
-
-    const val = element.props[key];
-    if (
-      key === 'text' ||
-      key === 'placeholder' ||
-      key === 'subtitle' ||
-      key === 'trailing' ||
-      key === 'items'
-    ) {
-      return (
+  /**
+   * One field, rendered from metadata rather than from the property's name.
+   *
+   * The old version was a 12-branch ladder on `key` plus a second one on `element.type`; adding a
+   * widget with a new field kind meant editing it. Now the widget declares `fieldEditors` and
+   * `components/inspector/FieldControl.tsx` maps kinds to controls.
+   */
+  const renderPropEditor = (_el: Element, key: string) => (
+    <FieldControl
+      widget={widgetDefOrFallback(element.type)}
+      props={element.props as unknown as Record<string, unknown>}
+      fieldKey={key}
+      themeSwatches={themeSwatches}
+      onChange={(fieldKey, value) => doc.setProp(element.id, fieldKey, value)}
+      renderAsset={(fieldKey) => (
         <input
           type="text"
-          value={String(val ?? '')}
-          placeholder={
-            key === 'text'
-              ? 'Text oder ${appState.name}'
-              : key === 'items'
-                ? 'Start,Suche,Profil'
-                : ''
-          }
-          onChange={(e) => doc.setProp(element.id, key, e.target.value)}
+          value={String(element.props[fieldKey as keyof typeof element.props] ?? '')}
+          onChange={(e) => doc.setProp(element.id, fieldKey, e.target.value)}
           className={inputCls}
+          placeholder="data:… oder https://…"
         />
-      );
-    }
-    if (key === 'icon') {
-      return (
-        <div className="space-y-1.5">
-          <input
-            type="text"
-            value={String(val ?? '')}
-            onChange={(e) => doc.setProp(element.id, key, e.target.value)}
-            className={inputCls}
-          />
-          <div className="flex flex-wrap gap-1">
-            {QUICK_ICONS.map((glyph) => (
-              <button
-                key={glyph}
-                type="button"
-                onClick={() => doc.setProp(element.id, key, glyph)}
-                className={`w-6 h-6 rounded text-xs flex items-center justify-center border transition-colors ${
-                  String(val ?? '') === glyph
-                    ? 'bg-[#8b5cf6]/25 border-[#8b5cf6] text-white'
-                    : 'bg-[#0b0d12] border-[#262b39] text-[#9aa3b8] hover:text-white'
-                }`}
-              >
-                {glyph}
-              </button>
-            ))}
-          </div>
-        </div>
-      );
-    }
-    if (key === 'fontSize' || key === 'radius' || key === 'spacing' || key === 'padding') {
-      return (
-        <input
-          type="number"
-          min={0}
-          max={200}
-          value={Number(val ?? 0)}
-          onChange={(e) => doc.setProp(element.id, key, Math.max(0, Number(e.target.value) || 0))}
-          className={`${inputCls} font-mono tabular-nums`}
-        />
-      );
-    }
-    if (key === 'bold' || key === 'checked') {
-      return (
-        <input
-          type="checkbox"
-          checked={Boolean(val)}
-          onChange={(e) => doc.setProp(element.id, key, e.target.checked)}
-          className="accent-[#8b5cf6]"
-        />
-      );
-    }
-    if (key === 'value') {
-      if (element.type === 'bottombar' || element.type === 'radiogroup') {
-        const count = String(element.props.items ?? '')
-          .split(',')
-          .map((s) => s.trim())
-          .filter(Boolean).length;
-        const maxIdx = Math.max(0, (count || 3) - 1);
-        return (
-          <input
-            type="number"
-            min={0}
-            max={maxIdx}
-            value={Math.max(0, Math.min(maxIdx, Number(val ?? 0)))}
-            onChange={(e) =>
-              doc.setProp(
-                element.id,
-                key,
-                Math.max(0, Math.min(maxIdx, Number(e.target.value) || 0)),
-              )
-            }
-            className={`${inputCls} font-mono tabular-nums`}
-          />
-        );
-      }
-      return (
-        <div className="flex items-center gap-2">
-          <input
-            type="range"
-            min={0}
-            max={100}
-            value={Number(val ?? 50)}
-            onChange={(e) => doc.setProp(element.id, key, Number(e.target.value))}
-            className="flex-1 accent-[#8b5cf6]"
-          />
-          <span className="text-[11px] font-mono tabular-nums text-[#8b92a6] w-7 text-right">
-            {Number(val ?? 50)}
-          </span>
-        </div>
-      );
-    }
-    if (key === 'align') {
-      return (
-        <select
-          value={String(val ?? 'left')}
-          onChange={(e) => doc.setProp(element.id, key, e.target.value)}
-          className={inputCls}
-        >
-          <option value="left">Links</option>
-          <option value="center">Zentriert</option>
-          <option value="right">Rechts</option>
-        </select>
-      );
-    }
-    // Colors (bg / fg) with 1-click Theme Swatches
-    const hex = String(val ?? '#4F46E5');
-    return (
-      <div className="space-y-1.5">
-        <div className="flex items-center gap-2">
-          <input
-            type="color"
-            value={/^#[0-9a-fA-F]{6}$/.test(hex) ? hex : '#4F46E5'}
-            onChange={(e) => doc.setProp(element.id, key, e.target.value.toUpperCase())}
-            className="w-7 h-7 rounded bg-transparent border border-[#242b3d] cursor-pointer shrink-0"
-          />
-          <input
-            type="text"
-            value={hex}
-            onChange={(e) => doc.setProp(element.id, key, e.target.value)}
-            className={`${inputCls} font-mono`}
-          />
-        </div>
-        <div className="flex items-center gap-1 flex-wrap">
-          {themeSwatches.map((sw) => (
-            <button
-              key={sw.label}
-              type="button"
-              title={`Theme: ${sw.label} (${sw.color})`}
-              onClick={() => doc.setProp(element.id, key, sw.color.toUpperCase())}
-              className="w-4 h-4 rounded-sm border border-white/20 hover:scale-110 transition-transform"
-              style={{ backgroundColor: sw.color }}
-            />
-          ))}
-        </div>
-      </div>
-    );
-  };
+      )}
+    />
+  );
   return <>{renderPropEditor(element, fieldKey)}</>;
 };
 

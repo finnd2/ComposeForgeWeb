@@ -23,7 +23,7 @@ const POINTS = {
   catalog: 'src/core/widgets/catalog.ts',
   emitters: 'src/core/widgets/emitters.ts',
   renderers: 'src/components/renderers/index.ts',
-  fieldLabels: 'src/components/InspectorPanel.tsx',
+  fieldLabels: 'src/components/inspector/fieldLabels.ts',
   model: 'src/core/model.ts',
   scaffolder: 'scripts/newWidget.ts',
   toolkitLib: 'scripts/lib/registry.mjs',
