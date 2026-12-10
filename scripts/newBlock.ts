@@ -86,9 +86,9 @@ function insertBlock(
   const defaults = spec.paramKeys.map((p) => `${p}: ''`).join(', ');
   const entry = `  {
     type: '${spec.rawType}',
-    label: ${JSON.stringify(spec.label)},
+    label: '${spec.label}',
     category: '${spec.category}',
-    description: ${JSON.stringify(spec.description)},
+    description: '${spec.description.replace(/'/g, "\\'")}',
     defaults: { ${defaults} },
     eventOnly: true,
     emit: (block) => {
@@ -100,7 +100,7 @@ function insertBlock(
         // prelude: declarations that must run before the composable body
         // imports: fully-qualified Kotlin imports this block needs
         // state: entries resolved by stateDecl() — 'name = expr' or 'var name by …'
-        event: [\`// TODO: implement \${${JSON.stringify(spec.rawType)}} — value = \${value}\`],
+        event: [\`// TODO: implement ${spec.rawType} — value = \${value}\`],
       });
     },
   },

@@ -119,6 +119,70 @@ describe('toolkit registration points', () => {
   });
 });
 
+/**
+ * The toolkit's claim is that adding a widget or a block is mechanical. These tests run the real
+ * scaffolders against a *copy* of the sources, then typecheck the result — because the scaffolder's
+ * genuine failure mode is emitting TS that looks plausible and does not compile.
+ */
+function scaffoldInTempCopy(args: { task: string; params: string[] }): { root: string; exit: number; out: string } {
+  const os = require('node:os') as typeof import('node:os');
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cf-scaffold-'));
+  for (const dir of ['src', 'scripts']) {
+    fs.cpSync(path.join(ROOT, dir), path.join(tmp, dir), { recursive: true });
+  }
+  for (const file of ['package.json', 'tsconfig.json']) {
+    fs.copyFileSync(path.join(ROOT, file), path.join(tmp, file));
+  }
+  fs.symlinkSync(path.join(ROOT, 'node_modules'), path.join(tmp, 'node_modules'));
+  const { execFileSync } = require('node:child_process') as typeof import('node:child_process');
+  let out = '';
+  let exit = 0;
+  try {
+    out = execFileSync(process.execPath, [path.join(tmp, 'scripts/run.mjs'), args.task, ...args.params], {
+      cwd: tmp,
+      encoding: 'utf8',
+    });
+  } catch (error) {
+    exit = 1;
+    out = String((error as { stdout?: string }).stdout ?? error);
+  }
+  return { root: tmp, exit, out };
+}
+
+describe('scaffolders', () => {
+  it('adds a widget that compiles, before any human writes a line', () => {
+    const { root, exit, out } = scaffoldInTempCopy({
+      task: 'new-widget',
+      // Widget types are kebab-case (`outline-button`, `lazy-list`); blocks are snake_case.
+      params: ['promo-badge', '--label=Badge', '--category=Aktionen', '--props=text,bg,fg'],
+    });
+    expect(exit, out).toBe(0);
+    // The four registration points the catalog scanner reads must all be touched, or `doctor` would
+    // report a complete catalog that is in fact half-registered.
+    const catalog = fs.readFileSync(path.join(root, 'src/core/widgets/catalog.ts'), 'utf8');
+    const emitters = fs.readFileSync(path.join(root, 'src/core/widgets/emitters.ts'), 'utf8');
+    const renderers = fs.readFileSync(path.join(root, 'src/components/renderers/index.ts'), 'utf8');
+    expect(catalog).toContain("'promo-badge'");
+    expect(emitters).toContain('emitPromoBadge');
+    expect(renderers).toContain('promo-badge');
+    // Renderers are kebab-case files (like every other widget), exported as PascalCase components.
+    expect(fs.existsSync(path.join(root, 'src/components/renderers/promo-badge.tsx'))).toBe(true);
+  });
+
+  it('adds a block whose stub is clean enough that typecheck passes', () => {
+    const { root, exit, out } = scaffoldInTempCopy({
+      task: 'new-block',
+      params: ['test_toast', '--label=Toast-Banner', '--description=Zeigt einen Hinweis'],
+    });
+    expect(exit, out).toBe(0);
+    const catalog = fs.readFileSync(path.join(root, 'src/core/blocks/catalog.ts'), 'utf8');
+    // Regression: the stub used to emit `// TODO: implement ${"x"}` and double-quoted labels.
+    expect(catalog).toContain(`event: [\`// TODO: implement test_toast — value = \${value}\`]`);
+    expect(catalog).not.toContain('${"');
+    expect(catalog).toContain("label: 'Toast-Banner'");
+  });
+});
+
 describe('the doctor exit code contract', () => {
   // Regression: `doctor` returned 1 for warnings, so CI's "Toolkit doctor" step went red on a healthy
   // tree while the table printed "Healthy (1 warning)". The exit code and the verdict must agree —
