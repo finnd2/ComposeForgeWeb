@@ -3,7 +3,10 @@ import ReactDOM from 'react-dom/client';
 import App from './App';
 import './index.css';
 import { ErrorBoundary } from './components/ErrorBoundary';
-import { t } from './i18n';
+import { initLocale, t } from './i18n';
+
+// Restore the persisted locale before the first render, so the UI never flashes the wrong language.
+initLocale();
 
 const rootElement = document.getElementById('root');
 if (!rootElement) {

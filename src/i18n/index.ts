@@ -22,6 +22,20 @@ const STORAGE_KEY = 'composeforge_locale_v1';
 
 let activeLocale: Locale = DEFAULT_LOCALE;
 
+/**
+ * Locale changes are an event, not a function call.
+ *
+ * `t()` is read during render all over the tree; without a subscription a switch would only take
+ * effect after an unrelated re-render — which is exactly how the studio ended up with a German header
+ * and an English confirm dialog. `useLocale()` (hooks/useLocale.ts) subscribes through this.
+ */
+const listeners = new Set<() => void>();
+
+export function subscribeLocale(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
 export function isLocale(value: unknown): value is Locale {
   return value === 'en' || value === 'de';
 }
@@ -31,12 +45,14 @@ export function getLocale(): Locale {
 }
 
 export function setLocale(locale: Locale): void {
+  if (locale === activeLocale) return;
   activeLocale = locale;
   try {
     if (typeof localStorage !== 'undefined') localStorage.setItem(STORAGE_KEY, locale);
   } catch {
     /* a locale that cannot be persisted is not worth failing over */
   }
+  for (const listener of [...listeners]) listener();
 }
 
 /** Restores the last chosen locale; safe in non-browser environments (tests, SSR). */

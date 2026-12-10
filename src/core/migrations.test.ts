@@ -89,7 +89,8 @@ describe('schema versioning', () => {
 
   it('describes the migration for the status bar', () => {
     const result = migrateProject(legacyV0File());
-    expect(describeMigration(result)).toMatch(/schema 0 → 2/i);
+    // Derived from the constant: a hardcoded target version rots on every schema bump.
+    expect(describeMigration(result)).toContain(`0 → ${CURRENT_SCHEMA_VERSION}`);
   });
 });
 

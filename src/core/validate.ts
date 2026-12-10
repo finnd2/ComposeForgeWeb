@@ -18,6 +18,8 @@ import {
 import { BLOCK_MAP } from './registry';
 import { getEnabledPluginBlocks } from './plugins';
 import { isValidVisibleWhen } from './previewRuntime';
+import { resolveBinding } from './bindings';
+import { findComponent } from './model';
 
 export type ValidationSeverity = 'error' | 'warning';
 
@@ -37,6 +39,9 @@ export type ValidationCode =
   | 'element-out-of-bounds'
   | 'container-cycle'
   | 'invalid-package-name'
+  | 'invalid-binding'
+  | 'component-missing'
+  | 'component-cycle'
   | 'empty-block-set';
 
 export interface ValidationIssue {
@@ -197,6 +202,38 @@ export function validateProject(project: Project, options: ValidateOptions = {})
         });
       }
 
+      // Binding problems are errors, not warnings: a text field bound to a Boolean compiles fine and
+      // then misbehaves at runtime, which is the most expensive kind of bug to find.
+      for (const problem of resolveBinding(el, project).problems) {
+        issues.push({
+          severity: 'error',
+          code: 'invalid-binding',
+          message: problem,
+          screenId: screen.id,
+          elementId: el.id,
+        });
+      }
+      if (el.type === 'component') {
+        const componentId = String(el.props.componentId ?? '');
+        if (!componentId) {
+          issues.push({
+            severity: 'error',
+            code: 'component-missing',
+            message: `"${el.name}" is a component instance without a template; assign one.`,
+            screenId: screen.id,
+            elementId: el.id,
+          });
+        } else if (!findComponent(project, componentId)) {
+          issues.push({
+            severity: 'error',
+            code: 'component-missing',
+            message: `"${el.name}" points at a component template that no longer exists.`,
+            screenId: screen.id,
+            elementId: el.id,
+          });
+        }
+      }
+
       for (const block of el.blocks) {
         if (!block.enabled) continue;
         if (block.kind === 'custom') continue;
@@ -291,6 +328,21 @@ export function validateProject(project: Project, options: ValidateOptions = {})
           code: 'connection-target-missing',
           message: `A "${conn.action}" connection has no valid target element.`,
           connectionId: conn.id,
+        });
+      }
+    }
+  }
+
+  // ── Component library ────────────────────────────────────────────────────────────────
+  // A component whose master contains a component instance would emit a composable that calls itself.
+  // Nested components are a legitimate future feature; silently emitting infinite recursion is not.
+  for (const def of project.components) {
+    for (const inner of def.elements) {
+      if (inner.type === 'component') {
+        issues.push({
+          severity: 'error',
+          code: 'component-cycle',
+          message: `Component "${def.name}" contains another component; nesting is not supported yet and would recurse at runtime.`,
         });
       }
     }

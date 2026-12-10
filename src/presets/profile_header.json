@@ -1,0 +1,71 @@
+{
+  "id": "profile_header",
+  "kind": "snippet",
+  "name": "Profil-Kopf",
+  "category": "Header",
+  "description": "Avatar-Icon, Name, Status-Badge und Aktionsbutton.",
+  "elements": [
+    {
+      "type": "card",
+      "id": "$uid:profil-karte",
+      "name": "Profil-Karte",
+      "x": 16,
+      "y": "$y",
+      "w": 328,
+      "h": 92,
+      "props": {
+        "bg": "$theme.surface",
+        "radius": "$theme.defaultRadius",
+        "elevation": 2,
+        "borderWidth": 1,
+        "borderColor": "$theme.outline"
+      }
+    },
+    {
+      "type": "iconbutton",
+      "id": "$uid:avatar",
+      "name": "Avatar",
+      "x": 32,
+      "y": "$y+20",
+      "w": 52,
+      "h": 52,
+      "props": {
+        "bg": "$theme.surfaceVariant",
+        "fg": "$theme.primary",
+        "radius": 26,
+        "fontSize": 22
+      }
+    },
+    {
+      "type": "text",
+      "id": "$uid:benutzername",
+      "name": "Benutzername",
+      "x": 98,
+      "y": "$y+20",
+      "w": 160,
+      "h": 26,
+      "props": {
+        "text": "Alex Lindner",
+        "fg": "$theme.onSurface",
+        "bold": true
+      }
+    },
+    {
+      "type": "badge",
+      "id": "$uid:pro-badge",
+      "name": "Pro-Badge",
+      "x": 98,
+      "y": "$y+50",
+      "w": 82,
+      "h": 22,
+      "props": {
+        "text": "AKTIV",
+        "bg": "$theme.surfaceVariant",
+        "fg": "$theme.primary",
+        "radius": 11,
+        "fontSize": 10,
+        "bold": true
+      }
+    }
+  ]
+}

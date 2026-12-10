@@ -310,6 +310,7 @@ export function createDemoProject(): Project {
     ],
     statusBarsPadding: false,
     sharedState: [{ id: 'demo_status', name: 'status', type: 'String', initial: '"bereit"', persisted: false }],
+    components: [],
     plugins: createEmptyPluginConfig(),
     theme,
     extensions: {},

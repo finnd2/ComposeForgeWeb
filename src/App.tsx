@@ -15,6 +15,7 @@ import {
   Maximize2,
   MousePointer2,
   Package,
+  Languages,
   Palette,
   Play,
   Puzzle,
@@ -45,7 +46,10 @@ import { PersistenceBanner } from './components/PersistenceBanner';
 import { CrashRecoveryActions } from './components/CrashRecoveryActions';
 import { installGlobalErrorCapture } from './core/diagnostics';
 import { useUnsavedGuard } from './hooks/useUnsavedGuard';
+import { useConfirm } from './hooks/useConfirm';
 import { SaveStatus } from './components/SaveStatus';
+import { useLocale } from './hooks/useLocale';
+import { LOCALE_LABELS } from './i18n';
 
 export const App: React.FC = () => {
   const doc = useDocument();
@@ -54,7 +58,9 @@ export const App: React.FC = () => {
   // Async throws outside React's tree would otherwise vanish. Mounted once.
   useEffect(() => installGlobalErrorCapture(), []);
 
+  const { locale, setLocale } = useLocale();
   const { guard, dialog: unsavedDialog } = useUnsavedGuard(doc);
+  const { promptText, dialog: promptDialog } = useConfirm();
 
   /** Replaces the document only after the unsaved-work guard has been satisfied. */
   const guardedAction = async (description: string, run: () => void) => {
@@ -202,6 +208,8 @@ export const App: React.FC = () => {
     <div className="h-screen w-screen flex flex-col bg-[#090b10] text-[#e6e9f2] overflow-hidden">
       {/* Unsaved-work confirmation for destructive document actions */}
       {unsavedDialog}
+      {/* In-app text prompt (component naming); window.prompt is suppressed in iframes */}
+      {promptDialog}
 
       {/* Hidden file picker for opening .composeforge.json */}
       <input
@@ -249,6 +257,18 @@ export const App: React.FC = () => {
         >
           <Palette className="w-3.5 h-3.5 text-[#b5a3ff]" />
           <span>Theme</span>
+        </button>
+        {/* Before this button existed, `de.ts` was unreachable: the confirm dialogs and status line
+            rendered in English next to a German header, and nothing could change that. */}
+        <button
+          type="button"
+          onClick={() => setLocale(locale === 'de' ? 'en' : 'de')}
+          className={toolBtnCls()}
+          title={`Studio-Sprache: ${LOCALE_LABELS[locale]}`}
+          aria-label={`Studio language: ${LOCALE_LABELS[locale]}`}
+        >
+          <Languages className="w-3.5 h-3.5 text-[#b5a3ff]" />
+          <span>{locale.toUpperCase()}</span>
         </button>
         <button
           type="button"
@@ -572,6 +592,7 @@ export const App: React.FC = () => {
             onOpenPlugins={() => setShowPlugins(true)}
             onOpenTheme={() => setShowThemeStudio(true)}
             onOpenTimeline={() => setBottomDock('motion')}
+            promptText={promptText}
           />
         </ErrorBoundary>
       </div>

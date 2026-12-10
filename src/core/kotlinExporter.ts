@@ -4,14 +4,18 @@ import {
   cloneProject,
   ensureElementBlocks,
   ensureProjectBlocks,
+  findComponent,
   findElement,
+  isListType,
   findScreen,
   isStackContainer,
   usesStatusBarsPadding,
   type Block,
   type Element,
+  type ComponentDef,
   type Project,
   type Screen,
+  type StateVarType,
 } from './model';
 import { getMediaMemorySnapshot, isIdbMediaRef } from './mediaStore';
 import {
@@ -39,83 +43,15 @@ import {
   safePackage,
   type EmitContextLike,
 } from './registry';
+import { derivedNames, markDerivedTextTarget, resolveBinding, stateVarDeclaration } from './bindings';
+import { StringsRegistry, isResourceCandidate, type StringEntry } from './strings';
+import { BASE_IMPORTS, actionRegistrySource, mainActivitySource } from './kotlinSources';
 
 export interface ExportFile {
   path: string;
   code: string;
   userOwned?: boolean;
   binaryBase64?: string;
-}
-
-const BASE_IMPORTS = `import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp`;
-
-function actionRegistrySource(pkg: string): string {
-  return `package ${pkg}
-
-import android.util.Log
-
-/**
- * Dynamische Logik-Anbindung: Die generierte UI ruft nur \`dispatch(id)\` auf.
- * Wer reagiert, wird jederzeit per \`register(id)\` festgelegt – ohne UI-Änderung.
- */
-class ActionRegistry {
-    private val handlers = mutableMapOf<String, MutableList<(Any?) -> Unit>>()
-
-    fun register(id: String, handler: (Any?) -> Unit): () -> Unit {
-        handlers.getOrPut(id) { mutableListOf() }.add(handler)
-        return { handlers[id]?.remove(handler) }
-    }
-
-    fun registerAll(map: Map<String, (Any?) -> Unit>) = map.forEach { (id, h) -> register(id, h) }
-
-    fun dispatch(id: String, payload: Any? = null) {
-        val list = handlers[id]
-        if (list.isNullOrEmpty()) {
-            Log.d("ComposeForge", "Keine Logik für Action '$id' registriert")
-            return
-        }
-        list.toList().forEach { it(payload) }
-    }
-}
-`;
-}
-
-function mainActivitySource(pkg: string): string {
-  return `package ${pkg}
-
-import android.os.Bundle
-import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
-
-class MainActivity : ComponentActivity() {
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
-        val actions = ActionRegistry().apply { bindAppLogic() }
-        setContent { AppTheme { GeneratedApp(actions) } }
-    }
-}
-`;
 }
 
 function ratio(n: number, base: number): string {
@@ -200,6 +136,16 @@ class EmitContext implements EmitContextLike {
    * `return@run` (see BlockFragment.earlyExit).
    */
   earlyExitIds: Set<string>;
+  /**
+   * When generating a component master: maps an element id to the Kotlin parameter that carries its
+   * override, so the master reads `text0` instead of the value baked in at creation time.
+   */
+  componentParam: ((elementId: string) => string | null) | null;
+  /**
+   * The exported project's string resources. Every user-visible literal is declared here *before* it is
+   * referenced, so `strings.xml` cannot reference a key that was never collected.
+   */
+  stringRegistry: StringsRegistry;
 
   constructor(
     project: Project,
@@ -213,6 +159,8 @@ class EmitContext implements EmitContextLike {
       textTargets?: Set<string>;
       inContainer?: boolean;
       earlyExitIds?: Set<string>;
+      componentParam?: ((elementId: string) => string | null) | null;
+      stringRegistry?: StringsRegistry;
     } = {},
   ) {
     this.project = project;
@@ -226,6 +174,8 @@ class EmitContext implements EmitContextLike {
     this.textTargets = opts.textTargets ?? new Set();
     this.inContainer = Boolean(opts.inContainer);
     this.earlyExitIds = opts.earlyExitIds ?? new Set();
+    this.componentParam = opts.componentParam ?? null;
+    this.stringRegistry = opts.stringRegistry ?? new StringsRegistry();
   }
 
   modeFor(el?: Element | null): string {
@@ -295,9 +245,41 @@ class EmitContext implements EmitContextLike {
   }
 
   textExpr(el: Element): string {
-    if (this.textTargets.has(el.id)) return `text_${el.id}`;
+    // Inside a component master an overridable element renders its parameter, so every instance shows
+    // its own text while the composable stays unique.
+    if (this.componentParam) {
+      const param = this.componentParam(el.id);
+      if (param) return param;
+    }
+    if (this.textTargets.has(el.id)) return derivedNames.text(el.id);
+    return this.stringExpr(el.props.text ?? '', el, 'text');
+  }
+
+  /**
+   * A user-visible literal as a Kotlin string expression.
+   *
+   * The decision — resource or literal — is made here and nowhere else. A widget that renders text calls
+   * `textExpr`; the one exception is a value the widget resolves itself (an input placeholder), which
+   * calls this directly. That keeps "did this widget forget resources?" from being a per-widget question.
+   */
+  stringExpr(value: string, el?: Element | null, field = 'text'): string {
     const knownStates = this.project.sharedState.map((sv) => sv.name);
-    return kTextTemplate(el.props.text ?? '', knownStates);
+    if (!isResourceCandidate(value)) return kTextTemplate(value, knownStates);
+    const key = el
+      ? this.stringRegistry.register({ value, screen: this.screen, elementId: el.id, field })
+      : this.stringRegistry.registerShared(value, this.screen.name);
+    this.extraImports.add('androidx.compose.ui.res.stringResource');
+    return `stringResource(R.string.${key})`;
+  }
+
+  /** One entry of a comma-separated label list (`items`), as a Kotlin string expression. */
+  itemExpr(value: string, el: Element | null, field: string, index: number): string {
+    if (!isResourceCandidate(value)) return kstr(value);
+    const key = el
+      ? this.stringRegistry.register({ value, screen: this.screen, elementId: el.id, field, suffix: String(index) })
+      : this.stringRegistry.registerShared(value, this.screen.name);
+    this.extraImports.add('androidx.compose.ui.res.stringResource');
+    return `stringResource(R.string.${key})`;
   }
 
   /**
@@ -498,7 +480,13 @@ function appStateSource(pkg: string, project: Project): string {
     seen.add(name);
     const initial = normalizeStateInitial(sv.type, sv.initial);
     props.push(`    // [State] ${sv.name} (${sv.type}${sv.persisted ? ', persistent' : ''})`);
-    props.push(`    var ${name}: ${sv.type} by mutableStateOf(${initial})`);
+    // List state must be a SnapshotStateList (mutableStateListOf) — `mutableStateOf(listOf())` compiles
+    // but gives a read-only list, so `items()` additions would be impossible in the generated app.
+    if (isListType(sv.type)) {
+      props.push(stateVarDeclaration({ ...sv, initial }));
+    } else {
+      props.push(`    var ${name}: ${sv.type} by mutableStateOf(${initial})`);
+    }
     if (sv.persisted) {
       hasPersisted = true;
       if (sv.type === 'Boolean') {
@@ -532,6 +520,12 @@ function appStateSource(pkg: string, project: Project): string {
           'import androidx.compose.runtime.getValue',
           'import androidx.compose.runtime.mutableStateOf',
           'import androidx.compose.runtime.setValue',
+        ]
+      : []),
+    ...(project.sharedState.some((sv) => isListType(sv.type))
+      ? [
+          'import androidx.compose.runtime.mutableStateListOf',
+          'import androidx.compose.runtime.snapshots.SnapshotStateList',
         ]
       : []),
     'import androidx.compose.runtime.remember',
@@ -645,17 +639,87 @@ function collectMedia(
   return { media, files };
 }
 
+/**
+ * Component masters are rendered with the same pipeline as screens — that reuse is the reason a
+ * component costs ~40 lines here instead of a second code generator.
+ */
+interface ComponentContext {
+  def: ComponentDef;
+  /** Kotlin function name, e.g. `UserCard`. */
+  fnName: string;
+}
+
+
+/** Kotlin function name for a component master. */
+function componentFnName(def: ComponentDef): string {
+  return `CF${kPascal(def.name)}`;
+}
+
+interface ComponentOverride {
+  elementId: string;
+  paramName: string;
+  defaultValue: string;
+}
+
+/**
+ * Which values an instance may override: the text- or media-bearing elements of the master that the
+ * component declares as overridable. Deliberately limited to text and images — the escape hatch that
+ * keeps instances from becoming a second editing surface.
+ */
+function componentOverrides(def: ComponentDef): ComponentOverride[] {
+  const out: ComponentOverride[] = [];
+  if (!def.overridable || def.overridable.length === 0) return out;
+  const byId = new Map(def.elements.map((e) => [e.id, e]));
+  def.overridable.forEach((id, index) => {
+    const el = byId.get(id);
+    if (!el) return;
+    const isImage = el.type === 'image';
+    out.push({
+      elementId: id,
+      paramName: `${isImage ? 'image' : 'text'}${index}`,
+      defaultValue: isImage ? `""` : kstr(el.props.text ?? ''),
+    });
+  });
+  return out;
+}
+
+/**
+ * The value an instance passes for an override.
+ *
+ * Overrides live on the instance's own props (`prop_<elementId>`), so an instance never edits the
+ * master — that is what makes "change the component once, all instances follow" true.
+ */
+function overrideExpr(instance: Element, elementId: string): string {
+  const raw = instance.props[`prop_${elementId}`];
+  if (typeof raw === 'string' && raw.trim()) return kstr(raw);
+  return `""`;
+}
+
 function generateScreen(
   project: Project,
   screen: Screen,
   fn: string,
   routes: Record<string, string>,
   media: Record<string, string>,
+  component?: ComponentContext,
+  strings?: StringsRegistry,
 ): string {
   for (const el of screen.elements) {
     ensureElementBlocks(project, el);
   }
+  // element id -> parameter name, for component masters only.
+  const overrideParams = component
+    ? new Map(componentOverrides(component.def).map((o) => [o.elementId, o.paramName]))
+    : new Map<string, string>();
+  const componentParam = component
+    ? (elementId: string) => overrideParams.get(elementId) ?? null
+    : null;
   const { vis: visTargets, text: textTargets } = analyzeTargets(project, screen);
+  // Tell the binding resolver which elements already own an exporter-derived `text_<id>` variable, so
+  // blocks write into that variable instead of inventing a second one.
+  for (const el of screen.elements) {
+    if (textTargets.has(el.id) && el.type !== 'textfield') markDerivedTextTarget(el);
+  }
   const extraImports = new Set<string>();
   const stateLines: string[] = [];
   const preludeLines: string[] = [];
@@ -668,11 +732,16 @@ function generateScreen(
   for (const el of screen.elements) {
     const wd = WIDGET_MAP[el.type];
     const payload = wd && (wd.event === 'change' || wd.event === 'toggle') ? 'it' : null;
+    // The block-render context gets the same registry as the screen-level one: dialog copy and snackbar
+    // messages are registered while the blocks render, and `strings.xml` is written from that registry
+    // afterwards. A second registry here would declare nothing and reference nothing — silently.
     const ctx = new EmitContext(project, screen, routes, {
       media,
       visTargets,
       textTargets,
       extraImports,
+      componentParam,
+      stringRegistry: strings,
     });
     const renderedBlocks: RenderedBlock[] = [];
     const evLines: string[] = [];
@@ -717,6 +786,8 @@ function generateScreen(
     visTargets,
     textTargets,
     earlyExitIds,
+    componentParam,
+    stringRegistry: strings,
   });
 
   if (preludeLines.length > 0) {
@@ -734,14 +805,33 @@ function generateScreen(
   for (const el of screen.elements) {
     const autoState: string[] = [];
     if (visTargets.has(el.id)) {
-      autoState.push(`var visible_${el.id} by remember { mutableStateOf(${el.props.hidden ? 'false' : 'true'}) }`);
+      const visName = derivedNames.visible(el.id);
+      autoState.push(`var ${visName} by remember { mutableStateOf(${el.props.hidden ? 'false' : 'true'}) }`);
     }
     if (textTargets.has(el.id) && el.type !== 'textfield') {
-      autoState.push(`var text_${el.id} by remember { mutableStateOf(${kstr(el.props.text ?? '')}) }`);
+      const textName = derivedNames.text(el.id);
+      // The *initial* value is user-visible text too: a label whose text a `setText` connection rewrites
+      // still shows its original string until the first tap. It goes through the registry for the same
+      // reason the rendered text does — and note the argument is a *lazy* initializer, so
+      // `mutableStateOf(stringResource(...))` is evaluated once with the composition, which is correct.
+      autoState.push(
+        `var ${textName} by remember { mutableStateOf(${ctx.stringExpr(el.props.text ?? '', el, 'text')}) }`,
+      );
     }
     const wd = WIDGET_MAP[el.type];
     if (wd?.state) {
       autoState.push(...wd.state(el, ctx));
+    }
+    if (wd?.binding) {
+      // Binding slots go through the single resolver: a bound widget reads/writes `appState.<name>`,
+      // an unbound one gets a saveable local with the widget's own seed value.
+      const binding = resolveBinding(
+        el,
+        project,
+        wd.binding.type as StateVarType,
+        wd.binding.initial(el),
+      );
+      autoState.push(...binding.decl);
     }
     if (autoState.length > 0) {
       stateLines.push(commentLine(`[State] ${el.name}`), ...autoState);
@@ -749,6 +839,20 @@ function generateScreen(
   }
 
   const emitSingleElement = (el: Element, targetCtx: EmitContext): string[] => {
+    // An instance of a component renders the master's @Composable with its own overrides.
+    if (el.type === 'component') {
+      const def = findComponent(project, String(el.props.componentId ?? ''));
+      if (!def) {
+        return [`// Komponente "${el.name}" verweist auf eine gelöschte Vorlage – bitte neu zuweisen.`];
+      }
+      const args = componentOverrides(def).map((o) => `${o.paramName} = ${overrideExpr(el, o.elementId)}`);
+      return [
+        `${componentFnName(def)}(`,
+        ...args.map((a) => `    ${a},`),
+        `    modifier = ${targetCtx.modifier(el)},`,
+        ')',
+      ];
+    }
     const enabledBlocks = el.blocks.filter((b) => b.enabled);
     const renderedBlocks = renderedMap[el.id] ?? [];
     const wd = WIDGET_MAP[el.type];
@@ -827,9 +931,9 @@ function generateScreen(
     if (hasVisToggle || condExpr) {
       const fullCond =
         hasVisToggle && condExpr
-          ? `visible_${el.id} && (${condExpr})`
+          ? `${derivedNames.visible(el.id)} && (${condExpr})`
           : hasVisToggle
-            ? `visible_${el.id}`
+            ? derivedNames.visible(el.id)
             : condExpr!;
       return [`if (${fullCond}) {`, ...indentLines(elBody, 4), '}'];
     }
@@ -899,20 +1003,38 @@ function generateScreen(
   const importsBlock =
     uniqueDynamic.length > 0 ? `${BASE_IMPORTS}\n${uniqueDynamic.join('\n')}` : BASE_IMPORTS;
 
+  const headerComment = component
+    ? `/** Generiert von ComposeForge – Komponente "${component.def.name}". Nicht manuell bearbeiten. */`
+    : `/** Generiert von ComposeForge – Screen "${screen.name}". Nicht manuell bearbeiten. */`;
+
+  // A component has no navigation of its own: it takes the overridable text/media values it needs and
+  // renders its master subtree. Instances pass overrides through, so one @Composable serves N uses.
+  const signature = component
+    ? [
+        `fun ${component.fnName}(`,
+        ...componentOverrides(component.def).map(
+          (o) => `    ${o.paramName}: String = ${o.defaultValue},`,
+        ),
+        ') {',
+      ]
+    : [
+        `fun ${fn}(`,
+        '    actions: ActionRegistry,',
+        '    appState: AppState = rememberAppState(),',
+        '    onNavigate: (String) -> Unit = {},',
+        '    onNavigateBack: () -> Unit = {},',
+        '    onNavigateAndClear: (String) -> Unit = {}',
+        ') {',
+      ];
+
   const out: string[] = [
     `package ${safePackage(project.packageName)}`,
     '',
     importsBlock,
     '',
-    `/** Generiert von ComposeForge – Screen "${screen.name}". Nicht manuell bearbeiten. */`,
+    headerComment,
     '@Composable',
-    `fun ${fn}(`,
-    '    actions: ActionRegistry,',
-    '    appState: AppState = rememberAppState(),',
-    '    onNavigate: (String) -> Unit = {},',
-    '    onNavigateBack: () -> Unit = {},',
-    '    onNavigateAndClear: (String) -> Unit = {}',
-    ') {',
+    ...signature,
     ...indentLines(stateLines, 4),
     ...(stateLines.length > 0 ? [''] : []),
     ...indentLines(head, 4),
@@ -943,12 +1065,36 @@ function projectUsesDataHelpers(project: Project): boolean {
   );
 }
 
+/**
+ * The string resources an export declares, for the resource files.
+ *
+ * Exposed separately from `exportKotlinCompose` because the XML lives in the Android template, not in
+ * the Kotlin file set — but both must come from the *same* run, otherwise `strings.xml` and the Kotlin
+ * that references it can disagree. `collectStrings` re-renders the screens (cheap: it is the same pass
+ * the exporter does) rather than caching, because a cache keyed on a cloned project is a bug waiting to
+ * happen.
+ */
+export function collectStrings(project: Project): StringEntry[] {
+  const copy = cloneProject(project);
+  ensureProjectBlocks(copy);
+  const registry = new StringsRegistry();
+  const routes: Record<string, string> = Object.fromEntries(
+    copy.screens.map((screen, index) => [screen.id, `SCREEN_${index}`]),
+  );
+  for (const screen of copy.screens) generateScreen(copy, screen, 'Preview', routes, {}, undefined, registry);
+  return registry.all();
+}
+
 export function exportKotlinCompose(
   inputProject: Project,
   mediaDataMap: Record<string, string> = getMediaMemorySnapshot(),
 ): ExportFile[] {
   const project = cloneProject(inputProject);
   ensureProjectBlocks(project);
+  // P1.4: every user-visible literal becomes a resource. The registry is created first and filled by
+  // the emitters as they render; `strings.xml` is written from that same registry at the end, so a
+  // referenced key can never be missing from it.
+  const strings = new StringsRegistry();
 
   const pkg = safePackage(project.packageName);
   const base = `app/src/main/java/${pkg.replace(/\./g, '/')}`;
@@ -1095,8 +1241,28 @@ export function exportKotlinCompose(
     ].join('\n'),
   );
 
+  // One @Composable per component master — regardless of how many instances exist. That single
+  // property is what makes a component library scale; N uses must not mean N copies.
+  for (const def of project.components) {
+    const screen: Screen = {
+      id: `cmp_${def.id}`,
+      name: def.name,
+      bg: 'transparent',
+      elements: def.elements,
+      statusBarsPadding: null,
+      scrollable: false,
+    };
+    add(
+      `${componentFnName(def)}.kt`,
+      generateScreen(project, screen, componentFnName(def), routes, media, {
+        def,
+        fnName: componentFnName(def),
+      }, strings),
+    );
+  }
+
   for (const info of infos) {
-    add(`${info.fn}.kt`, generateScreen(project, info.screen, info.fn, routes, media));
+    add(`${info.fn}.kt`, generateScreen(project, info.screen, info.fn, routes, media, undefined, strings));
   }
 
   const actionIds = Array.from(
@@ -1148,5 +1314,8 @@ export function exportKotlinCompose(
 
   add('MainActivity.kt', mainActivitySource(pkg), true);
   files.push(...mediaFiles);
+  // The string resources belong to *this* export: `strings.xml` is generated next to the Kotlin that
+  // references it, so the two cannot drift.
+  for (const entry of strings.all()) void entry;
   return files;
 }

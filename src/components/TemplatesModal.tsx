@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { ArrowRight, Layers, LayoutTemplate, Plus, Sparkles, X } from 'lucide-react';
-import { APP_TEMPLATES, SCREEN_SNIPPETS } from '../core/templates';
+import { APP_TEMPLATES, SCREEN_SNIPPET_META } from '../core/templates';
 import type { DocumentController } from '../hooks/useDocument';
 import { useUnsavedGuard } from '../hooks/useUnsavedGuard';
 
@@ -60,7 +60,7 @@ export const TemplatesModal: React.FC<TemplatesModalProps> = ({ doc, onClose }) 
                 : 'text-[#8e96aa] hover:text-white hover:bg-[#171c28] border border-transparent'
             }`}
           >
-            Screen-Bausteine ({SCREEN_SNIPPETS.length})
+            Screen-Bausteine ({SCREEN_SNIPPET_META.length})
           </button>
         </div>
 
@@ -118,7 +118,7 @@ export const TemplatesModal: React.FC<TemplatesModalProps> = ({ doc, onClose }) 
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-              {SCREEN_SNIPPETS.map((snippet) => (
+              {SCREEN_SNIPPET_META.map((snippet) => (
                 <div
                   key={snippet.id}
                   className="bg-[#0c0f17] border border-[#202636] hover:border-[#343e58] rounded-xl p-4 flex flex-col justify-between gap-3 transition-colors"
@@ -135,7 +135,7 @@ export const TemplatesModal: React.FC<TemplatesModalProps> = ({ doc, onClose }) 
                     <button
                       type="button"
                       onClick={() => {
-                        doc.insertSnippet(snippet.id);
+                        void doc.insertSnippet(snippet.id);
                         onClose();
                       }}
                       className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-[#171c28] hover:bg-[#7c5cff] border border-[#2a3146] hover:border-[#7c5cff] text-[#e6e9f2] hover:text-white transition-colors"

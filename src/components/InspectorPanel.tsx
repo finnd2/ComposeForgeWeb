@@ -19,6 +19,7 @@ import {
   Upload,
   Wand2,
   X,
+  Boxes,
 } from 'lucide-react';
 import { isExternalHttpUrl, isIdbMediaRef } from '../core/mediaStore';
 import {
@@ -35,6 +36,10 @@ import {
   type ProjectScaleMode,
   type ScaleMode,
   type StateVarType,
+  STATE_VAR_TYPES,
+  findComponent,
+  componentInstances,
+  isListType,
 } from '../core/model';
 import {
   createDefaultMotion,
@@ -52,8 +57,20 @@ import {
 } from '../core/motion';
 import { getEnabledPluginBlocks, isPluginEnabled } from '../core/plugins';
 import { BLOCK_DEFS, BLOCK_MAP, getWidgetDef } from '../core/registry';
+import { compatibleStateTypes, isBindable, resolveBinding } from '../core/bindings';
 import { getThemeSwatches } from '../core/theme';
 import type { DocumentController } from '../hooks/useDocument';
+import {
+  DEVICE_PRESETS,
+  FieldEditor,
+  FormRow,
+  LogicOverview,
+  ProjectSection,
+  QUICK_ICONS,
+  ScreenSection,
+  SectionBox,
+  inputCls,
+} from './inspector/sections';
 
 const FIELD_LABELS: Record<string, string> = {
   text: 'Text',
@@ -74,8 +91,6 @@ const FIELD_LABELS: Record<string, string> = {
   value: 'Wert',
 };
 
-const QUICK_ICONS = ['←', '☰', '+', '★', '♥', '✓', '✕', '⚙', '⋮', '›'];
-
 const NAV_ACTIONS: Record<ConnAction, string> = {
   navigate: 'Navigiere zu Screen',
   popBackStack: 'Zurück (popBackStack)',
@@ -93,13 +108,6 @@ const SCALE_MODES: Array<{ value: ScaleMode; label: string }> = [
   { value: 'percent', label: 'Prozent (Screen)' },
 ];
 
-const DEVICE_PRESETS: Array<{ label: string; w: number; h: number }> = [
-  { label: 'Kompakt · 360×640', w: 360, h: 640 },
-  { label: 'Standard · 360×720', w: 360, h: 720 },
-  { label: 'Pixel · 412×915', w: 412, h: 915 },
-  { label: 'Tablet · 600×960', w: 600, h: 960 },
-];
-
 interface InspectorPanelProps {
   doc: DocumentController;
   page: 'props' | 'motion' | 'logic' | 'project';
@@ -107,24 +115,14 @@ interface InspectorPanelProps {
   onOpenPlugins: () => void;
   onOpenTheme: () => void;
   onOpenTimeline: () => void;
+  /** In-app text prompt (window.prompt is suppressed in sandboxed iframes). */
+  promptText: (options: {
+    title: string;
+    message?: string;
+    label?: string;
+    defaultValue?: string;
+  }) => Promise<string | null>;
 }
-
-const inputCls =
-  'w-full bg-[#0b0e15] border border-[#242b3d] focus:border-[#7c5cff] rounded-md px-2 py-1 text-xs text-[#e6e9f2] outline-none';
-
-const SectionBox: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
-  <section className="border border-[#202636] rounded-lg p-3 space-y-2.5 bg-[#111520]">
-    <h3 className="text-[11px] font-semibold text-[#8e96aa] tracking-wide">{title}</h3>
-    {children}
-  </section>
-);
-
-const FormRow: React.FC<{ label: string; children: React.ReactNode }> = ({ label, children }) => (
-  <div className="grid grid-cols-[84px_1fr] items-center gap-2">
-    <label className="text-[11px] text-[#9aa3b8] truncate">{label}</label>
-    <div className="min-w-0">{children}</div>
-  </div>
-);
 
 export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   doc,
@@ -133,12 +131,22 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   onOpenPlugins,
   onOpenTheme,
   onOpenTimeline,
+  promptText,
 }) => {
   const [newBlockType, setNewBlockType] = useState<string>('mutate_state');
   const [showStateModal, setShowStateModal] = useState(false);
   const [urlDraft, setUrlDraft] = useState('');
   const imageInputRef = useRef<HTMLInputElement>(null);
   const themeSwatches = useMemo(() => getThemeSwatches(doc.project.theme), [doc.project.theme]);
+
+
+  const sectionProps = {
+    doc,
+    onPageChange,
+    onOpenPlugins,
+    onOpenTheme,
+    setShowStateModal,
+  };
 
   const selectedElements = doc.activeScreen.elements.filter((e) => doc.selection.includes(e.id));
   const el: Element | null = selectedElements.length === 1 ? selectedElements[0] : null;
@@ -224,421 +232,18 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
     e.target.value = '';
   };
 
-  const renderScreenBox = () => {
-    const s = doc.activeScreen;
-    return (
-      <SectionBox title={`Screen · ${s.name}`}>
-        <FormRow label="Name">
-          <input
-            type="text"
-            value={s.name}
-            onChange={(e) => doc.renameScreen(s.id, e.target.value)}
-            className={inputCls}
-          />
-        </FormRow>
-        <FormRow label="Hintergrund">
-          <div className="flex items-center gap-2">
-            <input
-              type="color"
-              value={s.bg}
-              onChange={(e) => doc.setScreenField(s.id, 'bg', e.target.value.toUpperCase())}
-              className="w-7 h-7 rounded bg-transparent border border-[#262b39] cursor-pointer shrink-0"
-            />
-            <input
-              type="text"
-              value={s.bg}
-              onChange={(e) => doc.setScreenField(s.id, 'bg', e.target.value)}
-              className={`${inputCls} font-mono`}
-            />
-          </div>
-        </FormRow>
-        <FormRow label="Statusleiste">
-          <select
-            value={s.statusBarsPadding === null ? 'inherit' : s.statusBarsPadding ? 'on' : 'off'}
-            onChange={(e) => {
-              const v = e.target.value;
-              doc.setScreenField(
-                s.id,
-                'statusBarsPadding',
-                v === 'inherit' ? null : v === 'on',
-              );
-            }}
-            className={inputCls}
-          >
-            <option value="inherit">Projektstandard</option>
-            <option value="on">Statusleisten-Padding an</option>
-            <option value="off">Statusleisten-Padding aus</option>
-          </select>
-        </FormRow>
-        <FormRow label="Scrollen">
-          <label className="flex items-center gap-2 text-xs text-[#d7dae3] cursor-pointer">
-            <input
-              type="checkbox"
-              checked={Boolean(s.scrollable)}
-              onChange={(e) => doc.setScreenField(s.id, 'scrollable', e.target.checked)}
-              className="accent-[#7c5cff]"
-            />
-            <span>Vertikal scrollbar (verticalScroll)</span>
-          </label>
-        </FormRow>
-        <FormRow label="Übergang">
-          <div className="flex items-center gap-1.5 min-w-0">
-            <select
-              value={s.transition?.type ?? 'slideHorizontal'}
-              onChange={(e) =>
-                doc.setScreenTransition(s.id, {
-                  ...(s.transition ?? createDefaultScreenTransition()),
-                  type: e.target.value as ScreenTransitionType,
-                })
-              }
-              className={`${inputCls} flex-1 min-w-0`}
-            >
-              {SCREEN_TRANSITIONS.map((tr) => (
-                <option key={tr.id} value={tr.id}>
-                  {tr.label}
-                </option>
-              ))}
-            </select>
-            <input
-              type="number"
-              min={80}
-              max={1500}
-              step={20}
-              value={s.transition?.durationMs ?? 300}
-              onChange={(e) =>
-                doc.setScreenTransition(s.id, {
-                  ...(s.transition ?? createDefaultScreenTransition()),
-                  durationMs: Math.max(80, Math.min(1500, Number(e.target.value) || 300)),
-                })
-              }
-              title="Übergangsdauer in ms"
-              className={`${inputCls} w-[54px] shrink-0 font-mono tabular-nums`}
-            />
-          </div>
-        </FormRow>
-      </SectionBox>
-    );
-  };
-
-  const renderProjectBox = () => {
-    const p = doc.project;
-    return (
-      <SectionBox title="Projekt · Ausgabe & Auflösung">
-        <FormRow label="Name">
-          <input
-            type="text"
-            value={p.name}
-            onChange={(e) => doc.setProjectField('name', e.target.value)}
-            className={inputCls}
-          />
-        </FormRow>
-        <FormRow label="Package">
-          <input
-            type="text"
-            value={p.packageName}
-            onChange={(e) => doc.setProjectField('packageName', e.target.value)}
-            className={`${inputCls} font-mono`}
-          />
-        </FormRow>
-        <FormRow label="Skalierung">
-          <select
-            value={p.scaleMode}
-            onChange={(e) => doc.setProjectField('scaleMode', e.target.value as ProjectScaleMode)}
-            className={inputCls}
-          >
-            <option value="proportional">Proportional (Entwurfsbreite)</option>
-            <option value="percent">Prozent (Screen)</option>
-            <option value="fixed">Feste dp</option>
-          </select>
-        </FormRow>
-        <FormRow label="Statusleiste">
-          <label className="flex items-center gap-2 text-xs text-[#d7dae3] cursor-pointer">
-            <input
-              type="checkbox"
-              checked={p.statusBarsPadding}
-              onChange={(e) => doc.setProjectField('statusBarsPadding', e.target.checked)}
-              className="accent-[#8b5cf6]"
-            />
-            <span>statusBarsPadding()</span>
-          </label>
-        </FormRow>
-        <FormRow label="Geräte-Preset">
-          <select
-            value=""
-            onChange={(e) => {
-              const found = DEVICE_PRESETS.find((pr) => pr.label === e.target.value);
-              if (found) doc.setProjectField('device', { w: found.w, h: found.h });
-            }}
-            className={inputCls}
-          >
-            <option value="">Geräte-Preset wählen …</option>
-            {DEVICE_PRESETS.map((pr) => (
-              <option key={pr.label} value={pr.label}>
-                {pr.label}
-              </option>
-            ))}
-          </select>
-        </FormRow>
-        <FormRow label="Entwurf (dp)">
-          <div className="flex items-center gap-1.5">
-            <input
-              type="number"
-              min={200}
-              max={2000}
-              value={p.device.w}
-              onChange={(e) =>
-                doc.setProjectField('device', {
-                  ...p.device,
-                  w: Math.max(200, Number(e.target.value) || 360),
-                })
-              }
-              className={`${inputCls} font-mono tabular-nums`}
-            />
-            <span className="text-[#717990]">×</span>
-            <input
-              type="number"
-              min={200}
-              max={3000}
-              value={p.device.h}
-              onChange={(e) =>
-                doc.setProjectField('device', {
-                  ...p.device,
-                  h: Math.max(200, Number(e.target.value) || 720),
-                })
-              }
-              className={`${inputCls} font-mono tabular-nums`}
-            />
-          </div>
-        </FormRow>
-        <FormRow label="Raster (dp)">
-          <input
-            type="number"
-            min={2}
-            max={64}
-            value={p.grid}
-            onChange={(e) =>
-              doc.setProjectField('grid', Math.max(2, Math.min(64, Number(e.target.value) || 8)))
-            }
-            className={`${inputCls} font-mono tabular-nums`}
-          />
-        </FormRow>
-        <FormRow label="Start-Screen">
-          <select
-            value={p.startScreen}
-            onChange={(e) => doc.setProjectField('startScreen', e.target.value)}
-            className={inputCls}
-          >
-            {p.screens.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
-            ))}
-          </select>
-        </FormRow>
-        <FormRow label="Theme">
-          <button
-            type="button"
-            onClick={onOpenTheme}
-            className="w-full flex items-center gap-1.5 py-1.5 px-2.5 bg-[#171c28] border border-[#262e42] hover:border-[#7c5cff] rounded-md text-xs text-[#e6e9f2] text-left transition-colors"
-          >
-            <Palette className="w-3.5 h-3.5 text-[#b5a3ff] shrink-0" />
-            <span className="truncate">Theme-Studio öffnen …</span>
-            <span
-              className="ml-auto w-3.5 h-3.5 rounded-sm border border-white/20 shrink-0"
-              style={{ backgroundColor: p.theme.primary }}
-            />
-          </button>
-        </FormRow>
-        <FormRow label="States">
-          <button
-            type="button"
-            onClick={() => setShowStateModal(true)}
-            className="w-full py-1.5 px-2.5 bg-[#171c28] border border-[#262e42] hover:border-[#7c5cff] rounded-md text-xs text-[#e6e9f2] text-left transition-colors"
-          >
-            Gemeinsame States … ({p.sharedState.length})
-          </button>
-        </FormRow>
-        <FormRow label="Plugins">
-          <button
-            type="button"
-            onClick={onOpenPlugins}
-            className="w-full flex items-center gap-1.5 py-1.5 px-2.5 bg-[#171c28] border border-[#262e42] hover:border-[#7c5cff] rounded-md text-xs text-[#e6e9f2] text-left transition-colors"
-          >
-            <Package className="w-3.5 h-3.5 text-[#b5a3ff] shrink-0" />
-            <span className="truncate">
-              Plugins & Gradle … ({p.plugins.enabled.length})
-            </span>
-          </button>
-        </FormRow>
-      </SectionBox>
-    );
-  };
-
-  const renderPropEditor = (element: Element, key: string) => {
-    const val = element.props[key];
-    if (
-      key === 'text' ||
-      key === 'placeholder' ||
-      key === 'subtitle' ||
-      key === 'trailing' ||
-      key === 'items'
-    ) {
-      return (
-        <input
-          type="text"
-          value={String(val ?? '')}
-          placeholder={
-            key === 'text'
-              ? 'Text oder ${appState.name}'
-              : key === 'items'
-                ? 'Start,Suche,Profil'
-                : ''
-          }
-          onChange={(e) => doc.setProp(element.id, key, e.target.value)}
-          className={inputCls}
-        />
-      );
-    }
-    if (key === 'icon') {
-      return (
-        <div className="space-y-1.5">
-          <input
-            type="text"
-            value={String(val ?? '')}
-            onChange={(e) => doc.setProp(element.id, key, e.target.value)}
-            className={inputCls}
-          />
-          <div className="flex flex-wrap gap-1">
-            {QUICK_ICONS.map((glyph) => (
-              <button
-                key={glyph}
-                type="button"
-                onClick={() => doc.setProp(element.id, key, glyph)}
-                className={`w-6 h-6 rounded text-xs flex items-center justify-center border transition-colors ${
-                  String(val ?? '') === glyph
-                    ? 'bg-[#8b5cf6]/25 border-[#8b5cf6] text-white'
-                    : 'bg-[#0b0d12] border-[#262b39] text-[#9aa3b8] hover:text-white'
-                }`}
-              >
-                {glyph}
-              </button>
-            ))}
-          </div>
-        </div>
-      );
-    }
-    if (key === 'fontSize' || key === 'radius' || key === 'spacing' || key === 'padding') {
-      return (
-        <input
-          type="number"
-          min={0}
-          max={200}
-          value={Number(val ?? 0)}
-          onChange={(e) => doc.setProp(element.id, key, Math.max(0, Number(e.target.value) || 0))}
-          className={`${inputCls} font-mono tabular-nums`}
-        />
-      );
-    }
-    if (key === 'bold' || key === 'checked') {
-      return (
-        <input
-          type="checkbox"
-          checked={Boolean(val)}
-          onChange={(e) => doc.setProp(element.id, key, e.target.checked)}
-          className="accent-[#8b5cf6]"
-        />
-      );
-    }
-    if (key === 'value') {
-      if (element.type === 'bottombar' || element.type === 'radiogroup') {
-        const count = String(element.props.items ?? '')
-          .split(',')
-          .map((s) => s.trim())
-          .filter(Boolean).length;
-        const maxIdx = Math.max(0, (count || 3) - 1);
-        return (
-          <input
-            type="number"
-            min={0}
-            max={maxIdx}
-            value={Math.max(0, Math.min(maxIdx, Number(val ?? 0)))}
-            onChange={(e) =>
-              doc.setProp(
-                element.id,
-                key,
-                Math.max(0, Math.min(maxIdx, Number(e.target.value) || 0)),
-              )
-            }
-            className={`${inputCls} font-mono tabular-nums`}
-          />
-        );
-      }
-      return (
-        <div className="flex items-center gap-2">
-          <input
-            type="range"
-            min={0}
-            max={100}
-            value={Number(val ?? 50)}
-            onChange={(e) => doc.setProp(element.id, key, Number(e.target.value))}
-            className="flex-1 accent-[#8b5cf6]"
-          />
-          <span className="text-[11px] font-mono tabular-nums text-[#8b92a6] w-7 text-right">
-            {Number(val ?? 50)}
-          </span>
-        </div>
-      );
-    }
-    if (key === 'align') {
-      return (
-        <select
-          value={String(val ?? 'left')}
-          onChange={(e) => doc.setProp(element.id, key, e.target.value)}
-          className={inputCls}
-        >
-          <option value="left">Links</option>
-          <option value="center">Zentriert</option>
-          <option value="right">Rechts</option>
-        </select>
-      );
-    }
-    // Colors (bg / fg) with 1-click Theme Swatches
-    const hex = String(val ?? '#4F46E5');
-    return (
-      <div className="space-y-1.5">
-        <div className="flex items-center gap-2">
-          <input
-            type="color"
-            value={/^#[0-9a-fA-F]{6}$/.test(hex) ? hex : '#4F46E5'}
-            onChange={(e) => doc.setProp(element.id, key, e.target.value.toUpperCase())}
-            className="w-7 h-7 rounded bg-transparent border border-[#242b3d] cursor-pointer shrink-0"
-          />
-          <input
-            type="text"
-            value={hex}
-            onChange={(e) => doc.setProp(element.id, key, e.target.value)}
-            className={`${inputCls} font-mono`}
-          />
-        </div>
-        <div className="flex items-center gap-1 flex-wrap">
-          {themeSwatches.map((sw) => (
-            <button
-              key={sw.label}
-              type="button"
-              title={`Theme: ${sw.label} (${sw.color})`}
-              onClick={() => doc.setProp(element.id, key, sw.color.toUpperCase())}
-              className="w-4 h-4 rounded-sm border border-white/20 hover:scale-110 transition-transform"
-              style={{ backgroundColor: sw.color }}
-            />
-          ))}
-        </div>
-      </div>
-    );
-  };
-
   const renderElementProperties = (element: Element) => {
     const def = getWidgetDef(element.type);
     const isContainer = isStackContainer(element.type);
+    // Only state variables whose type the widget can actually write are offered. A text field bound
+    // to a Boolean is an export-gate error, so it must not be selectable in the first place.
+    const allowedTypes = compatibleStateTypes(element.type);
+    const bindableVars = doc.project.sharedState.filter((sv) => allowedTypes.includes(sv.type));
+    const bindWarning = resolveBinding(element, doc.project).problems[0] ?? '';
+    const componentInstanceCount = componentInstances(
+      doc.project,
+      String(element.props.componentId ?? ''),
+    ).length;
     const hasExternalUrl = element.type === 'image' && isExternalHttpUrl(element.props.src);
     const hasIdbMedia = element.type === 'image' && isIdbMediaRef(element.props.src);
     const coilEnabled = isPluginEnabled(doc.project.plugins, 'coil');
@@ -699,10 +304,161 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
           </SectionBox>
         )}
 
+        {element.type === 'lazy-list' && (
+          <SectionBox title="Liste · Wiederholung">
+            {(() => {
+              const stateName = String(element.props.bind ?? '').replace(/^appState\./, '');
+              const stateVar = doc.project.sharedState.find((sv) => sv.name === stateName);
+              const listVar = stateVar && isListType(stateVar.type) ? stateVar : undefined;
+              return (
+                <div className="space-y-2">
+                  <FormRow label="Datenquelle">
+                    <select
+                      value={listVar ? listVar.name : ''}
+                      onChange={(e) =>
+                        doc.setProp(element.id, 'bind', e.target.value ? `appState.${e.target.value}` : '')
+                      }
+                      className={inputCls}
+                    >
+                      <option value="">— keine (statische Vorschau) —</option>
+                      {doc.project.sharedState
+                        .filter((sv) => isListType(sv.type))
+                        .map((sv) => (
+                          <option key={sv.id} value={sv.name}>
+                            {sv.name} · {sv.type}
+                          </option>
+                        ))}
+                    </select>
+                  </FormRow>
+                  {!listVar && (
+                    <div className="text-[11px] text-[#8b92a6] leading-snug">
+                      Ohne Liste wird die Zeile einmal statisch gerendert — kein Fehler, aber deine
+                      Daten erscheinen nicht. Lege im State-Panel eine Liste an, um sie hier zu wählen.
+                    </div>
+                  )}
+                  {listVar?.type === 'List<Record>' && (
+                    <FormRow label="Zeilen-Vorlage">
+                      <select
+                        value={String(element.props.itemComponentId ?? '')}
+                        onChange={(e) => doc.setProp(element.id, 'itemComponentId', e.target.value)}
+                        className={inputCls}
+                      >
+                        <option value="">— einfache Text-Zeile —</option>
+                        {doc.project.components.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name}
+                          </option>
+                        ))}
+                      </select>
+                    </FormRow>
+                  )}
+                  {listVar?.type === 'List<Record>' && String(element.props.itemComponentId ?? '') && (
+                    <div className="text-[11px] text-[#8b92a6] leading-snug">
+                      Jede Zeile wird zu einer Instanz der Vorlage; das erste überschreibbare Feld
+                      erhält den Titel des Datensatzes.
+                    </div>
+                  )}
+                  {listVar?.type === 'List<Record>' && !String(element.props.itemComponentId ?? '') && (
+                    <div className="text-[11px] text-[#8b92a6] leading-snug">
+                      Zeilenfelder: Titel, Untertitel und Wert erscheinen, wenn sie oben gesetzt sind.
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+          </SectionBox>
+        )}
+
+        {element.type === 'component' && (
+          <SectionBox title="Komponente">
+            {(() => {
+              const def = findComponent(doc.project, String(element.props.componentId ?? ''));
+              if (!def) {
+                return (
+                  <div className="text-[11px] text-[#ffb4b4] leading-snug">
+                    Die Vorlage dieser Instanz existiert nicht mehr. Wähle eine andere Komponente
+                    oder lösche das Element.
+                  </div>
+                );
+              }
+              return (
+                <div className="space-y-2">
+                  <FormRow label="Vorlage">
+                    <select
+                      value={def.id}
+                      onChange={(e) => doc.setProp(element.id, 'componentId', e.target.value)}
+                      className={inputCls}
+                    >
+                      {doc.project.components.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </select>
+                  </FormRow>
+                  <FormRow label="Name der Vorlage">
+                    <input
+                      type="text"
+                      value={def.name}
+                      onChange={(e) => doc.renameComponent(def.id, e.target.value)}
+                      className={inputCls}
+                    />
+                  </FormRow>
+                  {def.overridable.length > 0 && (
+                    <div className="space-y-1.5">
+                      <div className="text-[10px] uppercase tracking-wide text-[#7c8499]">
+                        Überschreibungen dieser Instanz
+                      </div>
+                      {def.overridable.map((targetId) => {
+                        const targetEl = def.elements.find((e) => e.id === targetId);
+                        if (!targetEl) return null;
+                        return (
+                          <FormRow key={targetId} label={targetEl.name}>
+                            <input
+                              type="text"
+                              value={String(element.props[`prop_${targetId}`] ?? '')}
+                              placeholder={String(targetEl.props.text ?? '')}
+                              onChange={(e) =>
+                                doc.setProp(element.id, `prop_${targetId}`, e.target.value)
+                              }
+                              className={inputCls}
+                            />
+                          </FormRow>
+                        );
+                      })}
+                    </div>
+                  )}
+                  <div className="flex gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => doc.deleteComponent(def.id)}
+                      className="flex-1 py-1.5 px-2 bg-[#2a1a1a] border border-[#5a2a2a] hover:border-[#ff6b6b] rounded-md text-[11px] text-[#ffb4b4]"
+                    >
+                      Vorlage löschen
+                    </button>
+                  </div>
+                  <div className="text-[10px] text-[#7c8499] leading-snug">
+                    {componentInstanceCount} Instanz(en) verwenden diese Vorlage.
+                  </div>
+                </div>
+              );
+            })()}
+          </SectionBox>
+        )}
+
         <SectionBox title="Aussehen & Sichtbarkeit">
           {def.fields.map((fieldKey) => (
             <FormRow key={fieldKey} label={FIELD_LABELS[fieldKey] ?? fieldKey}>
-              {renderPropEditor(element, fieldKey)}
+              <FieldEditor
+                doc={doc}
+                element={element}
+                fieldKey={fieldKey}
+                themeSwatches={themeSwatches}
+                onPageChange={onPageChange}
+                onOpenPlugins={onOpenPlugins}
+                onOpenTheme={onOpenTheme}
+                setShowStateModal={setShowStateModal}
+              />
             </FormRow>
           ))}
           <FormRow label="Versteckt">
@@ -716,6 +472,38 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
               <span>Initial versteckt</span>
             </label>
           </FormRow>
+          {isBindable(element.type) && (
+            <FormRow label="Bindung">
+              <div className="space-y-1">
+                <select
+                  value={element.props.bind ?? ''}
+                  onChange={(e) => doc.setProp(element.id, 'bind', e.target.value)}
+                  className={inputCls}
+                >
+                  <option value="">Keine — lokaler Zustand</option>
+                  {bindableVars.map((sv) => (
+                    <option key={sv.id} value={`appState.${sv.name}`}>
+                      appState.{sv.name} ({sv.type})
+                    </option>
+                  ))}
+                </select>
+                {bindWarning && (
+                  <div className="text-[10px] text-[#ffb4b4] leading-snug">{bindWarning}</div>
+                )}
+                {!element.props.bind && (
+                  <label className="flex items-center gap-2 text-[11px] text-[#b6bccd] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={element.props.bindSaveable !== false}
+                      onChange={(e) => doc.setProp(element.id, 'bindSaveable', e.target.checked)}
+                      className="accent-[#8b5cf6]"
+                    />
+                    <span>Lokalen Wert bei Rotation/Navigation behalten</span>
+                  </label>
+                )}
+              </div>
+            </FormRow>
+          )}
           <FormRow label="Sichtbar wenn">
             <div className="space-y-1">
               <input
@@ -997,74 +785,6 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
           </div>
         </SectionBox>
       </>
-    );
-  };
-
-  const renderRegistryOverview = () => {
-    const actionRows = doc.project.screens.flatMap((s) =>
-      s.elements.filter((e) => e.actionId).map((e) => ({ screen: s, el: e })),
-    );
-    return (
-      <SectionBox title="Logik-Registry">
-        <p className="text-[11px] text-[#8b92a6] leading-relaxed">
-          Alle Action-IDs im Projekt. Wähle einen Eintrag, um direkt zum Element zu springen.
-        </p>
-        {actionRows.length === 0 ? (
-          <div className="text-xs text-[#717990]">Noch keine Action-IDs vergeben.</div>
-        ) : (
-          <div className="space-y-1">
-            {actionRows.map(({ screen, el: item }) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => {
-                  doc.setActiveScreen(screen.id);
-                  doc.setSelection([item.id]);
-                  onPageChange('logic');
-                }}
-                className="w-full text-left px-2.5 py-2 bg-[#171c28] border border-[#272e40] hover:border-[#8b5cf6] rounded-md transition-colors"
-              >
-                <div className="text-xs font-mono text-[#c4b5fd] truncate">{item.actionId}</div>
-                <div className="text-[10px] text-[#8b92a6]">
-                  {screen.name} · {item.name}
-                </div>
-              </button>
-            ))}
-          </div>
-        )}
-        <div className="pt-2 border-t border-[#1d212c] space-y-1.5">
-          <div className="text-[11px] font-medium text-[#9aa3b8]">
-            Verbindungen ({doc.project.connections.length})
-          </div>
-          {doc.project.connections.map((c) => {
-            const src = findElement(doc.project, c.from);
-            const target =
-              c.action === 'popBackStack'
-                ? 'Back-Stack'
-                : c.action === 'navigate' || c.action === 'navigateAndClear'
-                  ? findScreen(doc.project, c.targetScreen || '')?.name
-                  : findElement(doc.project, c.targetEl || '')?.name;
-            return (
-              <div
-                key={c.id}
-                className="text-[11px] text-[#8b92a6] flex items-center justify-between gap-2"
-              >
-                <span className="truncate">
-                  {src?.name ?? '?'} → {target ?? '?'} · {NAV_ACTIONS[c.action]}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => doc.removeConnection(c.id)}
-                  className="text-[#717990] hover:text-rose-400 shrink-0"
-                  title="Verbindung entfernen"
-                >
-                  <X className="w-3 h-3" />
-                </button>
-              </div>
-            );
-          })}
-        </div>
-      </SectionBox>
     );
   };
 
@@ -1776,7 +1496,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
     if (!element) {
       return (
         <>
-          {renderScreenBox()}
+          <ScreenSection {...sectionProps} />
           <SectionBox title="Screen-Animationen">
             <p className="text-[11px] text-[#8e96aa] leading-relaxed">
               Wähle ein Element für detaillierte Motion-Presets oder animiere den gesamten Screen
@@ -2109,8 +1829,8 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
         <div className="flex-1 overflow-y-auto p-3 space-y-3">
           {page === 'project' ? (
             <>
-              {renderProjectBox()}
-              {renderScreenBox()}
+              <ProjectSection {...sectionProps} />
+              <ScreenSection {...sectionProps} />
             </>
           ) : page === 'motion' ? (
             renderElementMotion(el)
@@ -2118,7 +1838,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
             el ? (
               renderElementLogic(el)
             ) : (
-              renderRegistryOverview()
+              <LogicOverview {...sectionProps} />
             )
           ) : el && wd ? (
             renderElementProperties(el)
@@ -2126,6 +1846,23 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
             <>
               {selectedElements.length > 1 && (
                 <SectionBox title={`${selectedElements.length} Elemente ausgewählt`}>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const name = await promptText({
+                        title: 'Als Komponente speichern',
+                        message:
+                          'Die Auswahl wird zur Vorlage. Änderungen an der Vorlage gelten für alle Instanzen.',
+                        label: 'Name der Komponente',
+                        defaultValue: `Komponente ${doc.project.components.length + 1}`,
+                      });
+                      if (name) doc.createComponentFromSelection(name);
+                    }}
+                    className="w-full flex items-center justify-center gap-1.5 py-1.5 px-2.5 bg-[#241c3a] border border-[#4c3d78] hover:border-[#8b5cf6] rounded-md text-xs text-[#e9e2ff]"
+                  >
+                    <Boxes className="w-3.5 h-3.5" />
+                    Als Komponente speichern
+                  </button>
                   <div className="grid grid-cols-6 gap-1">
                     {(
                       [
@@ -2150,7 +1887,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                   </div>
                 </SectionBox>
               )}
-              {renderScreenBox()}
+              <ScreenSection {...sectionProps} />
               <div className="bg-[#0e121b] border border-dashed border-[#2a3146] rounded-lg p-3 text-[11px] text-[#8e96aa] leading-relaxed">
                 Wähle ein Element auf dem Canvas oder unter „Ebenen“ aus, um Style, Effekte, Motion-Presets und Lego-Bausteine zu bearbeiten.
               </div>
@@ -2235,10 +1972,11 @@ const SharedStatesModal: React.FC<{ doc: DocumentController; onClose: () => void
                       }
                       className={inputCls}
                     >
-                      <option value="String">String</option>
-                      <option value="Boolean">Boolean</option>
-                      <option value="Int">Int</option>
-                      <option value="Float">Float</option>
+                      {STATE_VAR_TYPES.map((t) => (
+                        <option key={t} value={t}>
+                          {t}
+                        </option>
+                      ))}
                     </select>
                     <input
                       type="text"

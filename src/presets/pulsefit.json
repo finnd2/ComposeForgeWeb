@@ -1,0 +1,1117 @@
+{
+  "id": "pulsefit",
+  "kind": "app",
+  "name": "PulseFit – Habit & Fitness",
+  "category": "Gesundheit & Tracking",
+  "description": "Gradient-Hero, persistenter Wasser- & Serien-Zähler, gestaffelte Animationen, Dialog & HTTP-Coach-Tipp.",
+  "accent": "#059669",
+  "highlights": [
+    "Gradient-Hero",
+    "Gestaffelte Motion",
+    "Persistenter State",
+    "HTTP + Dialog"
+  ],
+  "screens": [
+    {
+      "id": "scr_dash",
+      "name": "Heute",
+      "bg": "#F4FBF8",
+      "statusBarsPadding": null,
+      "scrollable": true,
+      "transition": {
+        "type": "fade",
+        "durationMs": 280
+      },
+      "elements": [
+        {
+          "id": "el_hero",
+          "type": "card",
+          "name": "Hero-Karte",
+          "x": 16,
+          "y": 36,
+          "w": 328,
+          "h": 144,
+          "actionId": "",
+          "props": {
+            "bg": "#059669",
+            "bgEnd": "#0D9488",
+            "radius": 22,
+            "elevation": 8
+          },
+          "scaleMode": "inherit",
+          "blocks": [
+            {
+              "id": "auto_widget",
+              "kind": "prefab",
+              "type": "widget",
+              "comment": "",
+              "enabled": true,
+              "auto": true,
+              "params": {},
+              "code": "",
+              "imports": [],
+              "locals": [],
+              "state": [],
+              "slot": "event"
+            }
+          ],
+          "animations": {
+            "enter": {
+              "preset": "slideDown",
+              "durationMs": 460
+            }
+          }
+        },
+        {
+          "id": "el_badge",
+          "type": "badge",
+          "name": "Streak-Badge",
+          "x": 32,
+          "y": 52,
+          "w": 120,
+          "h": 26,
+          "actionId": "",
+          "props": {
+            "text": "Serie · ${appState.streakDays} Tage",
+            "bg": "#047857",
+            "fg": "#ECFDF5",
+            "radius": 13,
+            "fontSize": 11,
+            "bold": true
+          },
+          "scaleMode": "inherit",
+          "blocks": [
+            {
+              "id": "auto_widget",
+              "kind": "prefab",
+              "type": "widget",
+              "comment": "",
+              "enabled": true,
+              "auto": true,
+              "params": {},
+              "code": "",
+              "imports": [],
+              "locals": [],
+              "state": [],
+              "slot": "event"
+            }
+          ],
+          "animations": {
+            "enter": {
+              "preset": "scale",
+              "delayMs": 80,
+              "durationMs": 360,
+              "easing": "springGentle"
+            },
+            "loop": {
+              "preset": "pulse",
+              "durationMs": 2400,
+              "amplitude": 3
+            }
+          }
+        },
+        {
+          "id": "el_title",
+          "type": "text",
+          "name": "Begrüßung",
+          "x": 32,
+          "y": 88,
+          "w": 296,
+          "h": 34,
+          "actionId": "",
+          "props": {
+            "text": "Dein Tagesfokus",
+            "fontSize": 24,
+            "bold": true
+          },
+          "scaleMode": "inherit",
+          "blocks": [
+            {
+              "id": "auto_widget",
+              "kind": "prefab",
+              "type": "widget",
+              "comment": "",
+              "enabled": true,
+              "auto": true,
+              "params": {},
+              "code": "",
+              "imports": [],
+              "locals": [],
+              "state": [],
+              "slot": "event"
+            }
+          ],
+          "animations": {
+            "enter": {
+              "preset": "slideUp",
+              "delayMs": 120
+            }
+          }
+        },
+        {
+          "id": "el_tip",
+          "type": "text",
+          "name": "Coach-Tipp",
+          "x": 32,
+          "y": 124,
+          "w": 296,
+          "h": 36,
+          "actionId": "",
+          "props": {
+            "text": "${appState.coachTip}",
+            "fg": "#D1FAE5",
+            "fontSize": 13
+          },
+          "scaleMode": "inherit",
+          "blocks": [
+            {
+              "id": "auto_widget",
+              "kind": "prefab",
+              "type": "widget",
+              "comment": "",
+              "enabled": true,
+              "auto": true,
+              "params": {},
+              "code": "",
+              "imports": [],
+              "locals": [],
+              "state": [],
+              "slot": "event"
+            }
+          ],
+          "animations": {
+            "enter": {
+              "preset": "fade",
+              "delayMs": 200
+            }
+          }
+        },
+        {
+          "id": "el_stat_card",
+          "type": "card",
+          "name": "Wasser-Karte",
+          "x": 16,
+          "y": 196,
+          "w": 328,
+          "h": 116,
+          "actionId": "",
+          "props": {
+            "bg": "#FFFFFF",
+            "radius": 18,
+            "elevation": 3,
+            "borderWidth": 1,
+            "borderColor": "#D1FAE5"
+          },
+          "scaleMode": "inherit",
+          "blocks": [
+            {
+              "id": "auto_widget",
+              "kind": "prefab",
+              "type": "widget",
+              "comment": "",
+              "enabled": true,
+              "auto": true,
+              "params": {},
+              "code": "",
+              "imports": [],
+              "locals": [],
+              "state": [],
+              "slot": "event"
+            }
+          ],
+          "animations": {
+            "enter": {
+              "preset": "slideUp",
+              "delayMs": 180,
+              "durationMs": 440
+            }
+          }
+        },
+        {
+          "id": "el_water_label",
+          "type": "text",
+          "name": "Wasser-Titel",
+          "x": 32,
+          "y": 212,
+          "w": 190,
+          "h": 24,
+          "actionId": "",
+          "props": {
+            "text": "Wasser · ${appState.waterGlasses} / 8 Gläser",
+            "fg": "#0B251E",
+            "fontSize": 15,
+            "bold": true
+          },
+          "scaleMode": "inherit",
+          "blocks": [
+            {
+              "id": "auto_widget",
+              "kind": "prefab",
+              "type": "widget",
+              "comment": "",
+              "enabled": true,
+              "auto": true,
+              "params": {},
+              "code": "",
+              "imports": [],
+              "locals": [],
+              "state": [],
+              "slot": "event"
+            }
+          ],
+          "animations": {
+            "enter": {
+              "preset": "fade",
+              "delayMs": 240,
+              "durationMs": 360
+            }
+          }
+        },
+        {
+          "id": "el_water_prog",
+          "type": "progress",
+          "name": "Wasser-Fortschritt",
+          "x": 32,
+          "y": 244,
+          "w": 296,
+          "h": 10,
+          "actionId": "",
+          "props": {
+            "bg": "#E6F7F0",
+            "fg": "#059669",
+            "radius": 5,
+            "value": 65
+          },
+          "scaleMode": "inherit",
+          "blocks": [
+            {
+              "id": "auto_widget",
+              "kind": "prefab",
+              "type": "widget",
+              "comment": "",
+              "enabled": true,
+              "auto": true,
+              "params": {},
+              "code": "",
+              "imports": [],
+              "locals": [],
+              "state": [],
+              "slot": "event"
+            }
+          ],
+          "animations": {
+            "enter": {
+              "preset": "slideRight",
+              "delayMs": 260,
+              "durationMs": 450
+            }
+          }
+        },
+        {
+          "id": "el_add_water",
+          "type": "button",
+          "name": "Glas hinzufügen",
+          "x": 32,
+          "y": 264,
+          "w": 168,
+          "h": 36,
+          "actionId": "add_water_click",
+          "props": {
+            "text": "+ 1 Glas trinken",
+            "bg": "#059669",
+            "bgEnd": "#10B981",
+            "gradientAngle": 90,
+            "elevation": 2,
+            "fontSize": 13,
+            "bold": true
+          },
+          "scaleMode": "inherit",
+          "blocks": [
+            {
+              "id": "auto_widget",
+              "kind": "prefab",
+              "type": "widget",
+              "comment": "",
+              "enabled": true,
+              "auto": true,
+              "params": {},
+              "code": "",
+              "imports": [],
+              "locals": [],
+              "state": [],
+              "slot": "event"
+            },
+            {
+              "id": "blk_7cf6",
+              "kind": "prefab",
+              "type": "mutate_state",
+              "comment": "",
+              "enabled": true,
+              "auto": false,
+              "params": {
+                "name": "waterGlasses",
+                "op": "increment",
+                "amount": "1"
+              },
+              "code": "",
+              "imports": [],
+              "locals": [],
+              "state": [],
+              "slot": "event"
+            },
+            {
+              "id": "blk_5ab0",
+              "kind": "prefab",
+              "type": "show_snackbar",
+              "comment": "",
+              "enabled": true,
+              "auto": false,
+              "params": {
+                "message": "Super! Ein weiteres Glas protokolliert."
+              },
+              "code": "",
+              "imports": [],
+              "locals": [],
+              "state": [],
+              "slot": "event"
+            },
+            {
+              "id": "blk_5806",
+              "kind": "prefab",
+              "type": "dispatch",
+              "comment": "",
+              "enabled": true,
+              "auto": true,
+              "params": {
+                "autoKind": "actionId"
+              },
+              "code": "",
+              "imports": [],
+              "locals": [],
+              "state": [],
+              "slot": "event"
+            }
+          ],
+          "animations": {
+            "enter": {
+              "preset": "scale",
+              "delayMs": 300,
+              "durationMs": 360
+            },
+            "tap": {
+              "preset": "pressScale",
+              "durationMs": 130
+            }
+          }
+        },
+        {
+          "id": "el_reset_btn",
+          "type": "outlined",
+          "name": "Reset-Button",
+          "x": 212,
+          "y": 264,
+          "w": 116,
+          "h": 36,
+          "actionId": "reset_water_click",
+          "props": {
+            "text": "Zurücksetzen",
+            "fg": "#059669",
+            "fontSize": 12,
+            "bold": true
+          },
+          "scaleMode": "inherit",
+          "blocks": [
+            {
+              "id": "auto_widget",
+              "kind": "prefab",
+              "type": "widget",
+              "comment": "",
+              "enabled": true,
+              "auto": true,
+              "params": {},
+              "code": "",
+              "imports": [],
+              "locals": [],
+              "state": [],
+              "slot": "event"
+            },
+            {
+              "id": "blk_32e4",
+              "kind": "prefab",
+              "type": "show_dialog",
+              "comment": "",
+              "enabled": true,
+              "auto": false,
+              "params": {
+                "title": "Tageszähler leeren?",
+                "message": "Möchtest du den Wasser-Zähler für heute wieder auf 0 setzen?",
+                "confirmLabel": "Zurücksetzen",
+                "cancelLabel": "Abbrechen"
+              },
+              "code": "",
+              "imports": [],
+              "locals": [],
+              "state": [],
+              "slot": "event"
+            },
+            {
+              "id": "blk_4d33",
+              "kind": "prefab",
+              "type": "set_state",
+              "comment": "",
+              "enabled": true,
+              "auto": false,
+              "params": {
+                "name": "waterGlasses",
+                "value": "0"
+              },
+              "code": "",
+              "imports": [],
+              "locals": [],
+              "state": [],
+              "slot": "event"
+            },
+            {
+              "id": "blk_616c",
+              "kind": "prefab",
+              "type": "dispatch",
+              "comment": "",
+              "enabled": true,
+              "auto": true,
+              "params": {
+                "autoKind": "actionId"
+              },
+              "code": "",
+              "imports": [],
+              "locals": [],
+              "state": [],
+              "slot": "event"
+            }
+          ],
+          "animations": {
+            "tap": {
+              "preset": "pressScale",
+              "scale": 0.95,
+              "durationMs": 120
+            }
+          }
+        },
+        {
+          "id": "el_item_1",
+          "type": "listitem",
+          "name": "Lauf-Eintrag",
+          "x": 16,
+          "y": 328,
+          "w": 328,
+          "h": 68,
+          "actionId": "open_detail_click",
+          "props": {
+            "text": "Morgenlauf 5 km",
+            "bg": "#FFFFFF",
+            "fg": "#0B251E",
+            "radius": 16,
+            "elevation": 2,
+            "subtitle": "Tempo 5:18 /km · 26 Min",
+            "trailing": "›",
+            "icon": "✓"
+          },
+          "scaleMode": "inherit",
+          "blocks": [
+            {
+              "id": "auto_widget",
+              "kind": "prefab",
+              "type": "widget",
+              "comment": "",
+              "enabled": true,
+              "auto": true,
+              "params": {},
+              "code": "",
+              "imports": [],
+              "locals": [],
+              "state": [],
+              "slot": "event"
+            },
+            {
+              "id": "blk_237d",
+              "kind": "prefab",
+              "type": "dispatch",
+              "comment": "",
+              "enabled": true,
+              "auto": true,
+              "params": {
+                "autoKind": "actionId"
+              },
+              "code": "",
+              "imports": [],
+              "locals": [],
+              "state": [],
+              "slot": "event"
+            },
+            {
+              "id": "blk_08e1",
+              "kind": "prefab",
+              "type": "navigate",
+              "comment": "",
+              "enabled": true,
+              "auto": true,
+              "params": {
+                "connectionId": "c_fit_1"
+              },
+              "code": "",
+              "imports": [],
+              "locals": [],
+              "state": [],
+              "slot": "event"
+            }
+          ],
+          "animations": {
+            "enter": {
+              "preset": "slideUp",
+              "delayMs": 340
+            },
+            "tap": {
+              "preset": "pressScale",
+              "scale": 0.97,
+              "durationMs": 120
+            }
+          }
+        },
+        {
+          "id": "el_item_2",
+          "type": "listitem",
+          "name": "Fokus-Eintrag",
+          "x": 16,
+          "y": 408,
+          "w": 328,
+          "h": 68,
+          "actionId": "",
+          "props": {
+            "text": "Mobilität & Dehnen",
+            "bg": "#FFFFFF",
+            "fg": "#0B251E",
+            "radius": 16,
+            "elevation": 2,
+            "subtitle": "15 Min Abendroutine",
+            "trailing": "›"
+          },
+          "scaleMode": "inherit",
+          "blocks": [
+            {
+              "id": "auto_widget",
+              "kind": "prefab",
+              "type": "widget",
+              "comment": "",
+              "enabled": true,
+              "auto": true,
+              "params": {},
+              "code": "",
+              "imports": [],
+              "locals": [],
+              "state": [],
+              "slot": "event"
+            }
+          ],
+          "animations": {
+            "enter": {
+              "preset": "slideUp",
+              "delayMs": 420
+            },
+            "tap": {
+              "preset": "pressScale",
+              "scale": 0.97,
+              "durationMs": 120
+            }
+          }
+        },
+        {
+          "id": "el_item_3",
+          "type": "listitem",
+          "name": "Coach-Tipp laden",
+          "x": 16,
+          "y": 488,
+          "w": 328,
+          "h": 68,
+          "actionId": "fetch_tip_click",
+          "props": {
+            "text": "Neuen Motivations-Tipp laden",
+            "bg": "#E6F7F0",
+            "fg": "#065F46",
+            "radius": 16,
+            "subtitle": "Live-Abruf per HTTP-Baustein",
+            "trailing": "Sync",
+            "icon": "⚡"
+          },
+          "scaleMode": "inherit",
+          "blocks": [
+            {
+              "id": "auto_widget",
+              "kind": "prefab",
+              "type": "widget",
+              "comment": "",
+              "enabled": true,
+              "auto": true,
+              "params": {},
+              "code": "",
+              "imports": [],
+              "locals": [],
+              "state": [],
+              "slot": "event"
+            },
+            {
+              "id": "blk_4456",
+              "kind": "prefab",
+              "type": "http_get",
+              "comment": "",
+              "enabled": true,
+              "auto": false,
+              "params": {
+                "url": "https://api.example.com/tips/today",
+                "targetState": "coachTip",
+                "jsonField": "tip",
+                "fallback": "Kurze 10-Minuten-Pause hält dich fokussiert."
+              },
+              "code": "",
+              "imports": [],
+              "locals": [],
+              "state": [],
+              "slot": "event"
+            },
+            {
+              "id": "blk_3474",
+              "kind": "prefab",
+              "type": "show_snackbar",
+              "comment": "",
+              "enabled": true,
+              "auto": false,
+              "params": {
+                "message": "Coach-Tipp aktualisiert"
+              },
+              "code": "",
+              "imports": [],
+              "locals": [],
+              "state": [],
+              "slot": "event"
+            },
+            {
+              "id": "blk_9d05",
+              "kind": "prefab",
+              "type": "dispatch",
+              "comment": "",
+              "enabled": true,
+              "auto": true,
+              "params": {
+                "autoKind": "actionId"
+              },
+              "code": "",
+              "imports": [],
+              "locals": [],
+              "state": [],
+              "slot": "event"
+            }
+          ],
+          "animations": {
+            "enter": {
+              "preset": "slideUp",
+              "delayMs": 500
+            },
+            "tap": {
+              "preset": "pressScale",
+              "scale": 0.96,
+              "durationMs": 120
+            }
+          }
+        },
+        {
+          "id": "el_bottom",
+          "type": "bottombar",
+          "name": "Navigation",
+          "x": 0,
+          "y": 652,
+          "w": 360,
+          "h": 68,
+          "actionId": "",
+          "props": {
+            "bg": "#FFFFFF",
+            "fg": "#059669",
+            "value": 0,
+            "items": "Heute,Statistik,Profil"
+          },
+          "scaleMode": "inherit",
+          "blocks": [
+            {
+              "id": "auto_widget",
+              "kind": "prefab",
+              "type": "widget",
+              "comment": "",
+              "enabled": true,
+              "auto": true,
+              "params": {},
+              "code": "",
+              "imports": [],
+              "locals": [],
+              "state": [],
+              "slot": "event"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "scr_detail",
+      "name": "Aktivität",
+      "bg": "#F4FBF8",
+      "statusBarsPadding": null,
+      "scrollable": false,
+      "transition": {
+        "type": "slideHorizontal",
+        "durationMs": 280
+      },
+      "elements": [
+        {
+          "id": "el_d_top",
+          "type": "topbar",
+          "name": "Detail-Leiste",
+          "x": 0,
+          "y": 24,
+          "w": 360,
+          "h": 60,
+          "actionId": "detail_back_click",
+          "props": {
+            "text": "Morgenlauf 5 km",
+            "bg": "#059669",
+            "fontSize": 18,
+            "bold": true,
+            "trailing": "★",
+            "icon": "←"
+          },
+          "scaleMode": "inherit",
+          "blocks": [
+            {
+              "id": "auto_widget",
+              "kind": "prefab",
+              "type": "widget",
+              "comment": "",
+              "enabled": true,
+              "auto": true,
+              "params": {},
+              "code": "",
+              "imports": [],
+              "locals": [],
+              "state": [],
+              "slot": "event"
+            },
+            {
+              "id": "blk_98c2",
+              "kind": "prefab",
+              "type": "dispatch",
+              "comment": "",
+              "enabled": true,
+              "auto": true,
+              "params": {
+                "autoKind": "actionId"
+              },
+              "code": "",
+              "imports": [],
+              "locals": [],
+              "state": [],
+              "slot": "event"
+            },
+            {
+              "id": "blk_31b3",
+              "kind": "prefab",
+              "type": "popBackStack",
+              "comment": "",
+              "enabled": true,
+              "auto": true,
+              "params": {
+                "connectionId": "c_fit_2"
+              },
+              "code": "",
+              "imports": [],
+              "locals": [],
+              "state": [],
+              "slot": "event"
+            }
+          ]
+        },
+        {
+          "id": "el_d_card",
+          "type": "card",
+          "name": "Zusammenfassung",
+          "x": 16,
+          "y": 104,
+          "w": 328,
+          "h": 160,
+          "actionId": "",
+          "props": {
+            "bg": "#FFFFFF",
+            "radius": 20,
+            "elevation": 4,
+            "borderWidth": 1,
+            "borderColor": "#D1FAE5"
+          },
+          "scaleMode": "inherit",
+          "blocks": [
+            {
+              "id": "auto_widget",
+              "kind": "prefab",
+              "type": "widget",
+              "comment": "",
+              "enabled": true,
+              "auto": true,
+              "params": {},
+              "code": "",
+              "imports": [],
+              "locals": [],
+              "state": [],
+              "slot": "event"
+            }
+          ],
+          "animations": {
+            "enter": {
+              "preset": "scale",
+              "delayMs": 80
+            }
+          }
+        },
+        {
+          "id": "el_d_metric",
+          "type": "text",
+          "name": "Distanz",
+          "x": 32,
+          "y": 124,
+          "w": 296,
+          "h": 40,
+          "actionId": "",
+          "props": {
+            "text": "5,04 km",
+            "fg": "#059669",
+            "fontSize": 32,
+            "bold": true
+          },
+          "scaleMode": "inherit",
+          "blocks": [
+            {
+              "id": "auto_widget",
+              "kind": "prefab",
+              "type": "widget",
+              "comment": "",
+              "enabled": true,
+              "auto": true,
+              "params": {},
+              "code": "",
+              "imports": [],
+              "locals": [],
+              "state": [],
+              "slot": "event"
+            }
+          ],
+          "animations": {
+            "enter": {
+              "preset": "slideUp",
+              "delayMs": 140,
+              "durationMs": 400
+            }
+          }
+        },
+        {
+          "id": "el_d_sub",
+          "type": "text",
+          "name": "Detail-Text",
+          "x": 32,
+          "y": 172,
+          "w": 296,
+          "h": 72,
+          "actionId": "",
+          "props": {
+            "text": "Starke Einheit! Deine aktuelle Serie beträgt ${appState.streakDays} Tage am Stück.",
+            "fg": "#334155",
+            "fontSize": 14
+          },
+          "scaleMode": "inherit",
+          "blocks": [
+            {
+              "id": "auto_widget",
+              "kind": "prefab",
+              "type": "widget",
+              "comment": "",
+              "enabled": true,
+              "auto": true,
+              "params": {},
+              "code": "",
+              "imports": [],
+              "locals": [],
+              "state": [],
+              "slot": "event"
+            }
+          ],
+          "animations": {
+            "enter": {
+              "preset": "fade",
+              "delayMs": 220,
+              "durationMs": 400
+            }
+          }
+        },
+        {
+          "id": "el_d_done",
+          "type": "button",
+          "name": "Serie steigern",
+          "x": 16,
+          "y": 288,
+          "w": 328,
+          "h": 48,
+          "actionId": "complete_run_click",
+          "props": {
+            "text": "Einheit abschließen (+1 Tag)",
+            "bg": "#059669",
+            "radius": 14,
+            "elevation": 3,
+            "bold": true
+          },
+          "scaleMode": "inherit",
+          "blocks": [
+            {
+              "id": "auto_widget",
+              "kind": "prefab",
+              "type": "widget",
+              "comment": "",
+              "enabled": true,
+              "auto": true,
+              "params": {},
+              "code": "",
+              "imports": [],
+              "locals": [],
+              "state": [],
+              "slot": "event"
+            },
+            {
+              "id": "blk_740b",
+              "kind": "prefab",
+              "type": "mutate_state",
+              "comment": "",
+              "enabled": true,
+              "auto": false,
+              "params": {
+                "name": "streakDays",
+                "op": "increment",
+                "amount": "1"
+              },
+              "code": "",
+              "imports": [],
+              "locals": [],
+              "state": [],
+              "slot": "event"
+            },
+            {
+              "id": "blk_0675",
+              "kind": "prefab",
+              "type": "show_snackbar",
+              "comment": "",
+              "enabled": true,
+              "auto": false,
+              "params": {
+                "message": "Serie erhöht! Weiter so."
+              },
+              "code": "",
+              "imports": [],
+              "locals": [],
+              "state": [],
+              "slot": "event"
+            },
+            {
+              "id": "blk_0298",
+              "kind": "prefab",
+              "type": "dispatch",
+              "comment": "",
+              "enabled": true,
+              "auto": true,
+              "params": {
+                "autoKind": "actionId"
+              },
+              "code": "",
+              "imports": [],
+              "locals": [],
+              "state": [],
+              "slot": "event"
+            }
+          ],
+          "animations": {
+            "tap": {
+              "preset": "pressScale",
+              "durationMs": 130
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "document": {
+    "schemaVersion": 4,
+    "name": "PulseFit",
+    "packageName": "com.example.pulsefit",
+    "scaleMode": "proportional",
+    "device": {
+      "w": 360,
+      "h": 720
+    },
+    "grid": 8,
+    "startScreen": "scr_dash",
+    "statusBarsPadding": true,
+    "plugins": {
+      "enabled": [],
+      "custom": []
+    },
+    "theme": {
+      "presetId": "forest_emerald",
+      "darkMode": false,
+      "primary": "#059669",
+      "onPrimary": "#FFFFFF",
+      "secondary": "#0D9488",
+      "background": "#F4FBF8",
+      "surface": "#FFFFFF",
+      "surfaceVariant": "#E6F7F0",
+      "onSurface": "#0B251E",
+      "outline": "#B8DDD0",
+      "defaultRadius": 18
+    },
+    "sharedState": [
+      {
+        "id": "st_water",
+        "name": "waterGlasses",
+        "type": "Int",
+        "initial": "5",
+        "persisted": true
+      },
+      {
+        "id": "st_streak",
+        "name": "streakDays",
+        "type": "Int",
+        "initial": "12",
+        "persisted": true
+      },
+      {
+        "id": "st_coachTip",
+        "name": "coachTip",
+        "type": "String",
+        "initial": "\"Bleib hydriert – noch 3 Gläser!\"",
+        "persisted": false
+      }
+    ],
+    "components": [],
+    "connections": [
+      {
+        "id": "c_fit_1",
+        "from": "el_item_1",
+        "action": "navigate",
+        "targetScreen": "scr_detail"
+      },
+      {
+        "id": "c_fit_2",
+        "from": "el_d_top",
+        "action": "popBackStack"
+      }
+    ],
+    "extensions": {}
+  }
+}

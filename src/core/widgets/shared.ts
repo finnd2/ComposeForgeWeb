@@ -41,6 +41,11 @@ export function emptyFragment(partial: Partial<BlockFragment> = {}): BlockFragme
 export interface EmitContextLike {
   project: Project;
   screen: Screen;
+  /**
+   * Per-element emit context, available only while an element's bindings are resolved.
+   * Binding slots need the project (to look up state variables) before the screen-level context exists.
+   */
+  element?: Element;
   routes: Record<string, string>;
   byId: Record<string, Element>;
   media: Record<string, string>;
@@ -50,6 +55,19 @@ export interface EmitContextLike {
   sp(n: number, el?: Element | null): string;
   modifier(el: Element): string;
   textExpr(el: Element): string;
+  /**
+   * A user-visible string as a Kotlin *string* expression: `stringResource(R.string.…)` when the value
+   * can live in `strings.xml`, otherwise the literal. The exporter decides once, so no widget has to
+   * know about resources — and a widget added later cannot forget to.
+   */
+  stringExpr(value: string, el?: Element | null, field?: string): string;
+  /** A string list entry (`items` on a nav bar, chips, radio group) as a Kotlin string expression. */
+  itemExpr(value: string, el: Element | null, field: string, index: number): string;
+  /**
+   * The export's string registry, for the rare block that needs a shared key rather than a
+   * per-element one (a fixed "OK" action label). Blocks should prefer `stringExpr`.
+   */
+  stringRegistry: { registerShared(value: string, comment: string): string };
   eventLines(el: Element): string[];
   clickLines(el: Element, indent?: string): string[];
   callback(el: Element, name: string, assign: string): string[];
@@ -66,7 +84,23 @@ export interface WidgetDef {
   event: string;
   acceptsText: boolean;
   emit: (el: Element, c: EmitContextLike) => string[];
+  /**
+   * Local state declaration for an *unbound* widget.
+   *
+   * Replaced the older `state` slot, which hardcoded `remember { … }` and therefore lost typed input
+   * on rotation. `varName` is resolved by `core/bindings.ts` so the naming rule lives in one place.
+   */
   state?: (el: Element, c: EmitContextLike) => string[];
+  /**
+   * Declarative state slot. When present, the exporter asks `core/bindings.ts` how to store the
+   * value, so a bound widget emits `appState.<name>` and an unbound one emits a saveable local.
+   */
+  binding?: {
+    /** Local state type when the element is unbound. */
+    type: 'String' | 'Boolean' | 'Int' | 'Float';
+    /** Initial expression for the saveable local state (Kotlin). */
+    initial: (el: Element) => string;
+  };
 }
 
 export interface BlockDef {

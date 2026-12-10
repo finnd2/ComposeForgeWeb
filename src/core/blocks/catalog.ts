@@ -2,6 +2,7 @@
  * Logic block catalog — the "Lego" blocks offered in the inspector, grouped by category.
  */
 import type { Block, Element, Project, Screen } from '../model';
+import { resolveBinding } from '../bindings';
 import {
   emptyFragment,
   kColor,
@@ -139,8 +140,12 @@ export const BLOCK_DEFS: BlockDef[] = [
       const target = conn ? conn.targetEl : block.params.targetEl;
       if (!target || !(target in ctx.byId)) return emptyFragment();
       const text = conn ? (conn.param ?? '') : (block.params.text ?? '');
-      const varName = ctx.byId[target].type === 'textfield' ? `input_${target}` : `text_${target}`;
-      return emptyFragment({ event: [`${varName} = ${kstr(text)}`] });
+      // Resolve through the binding, not by guessing a generated name: a bound field writes into
+      // `appState.<name>`, an unbound one into its own saveable local. This is the fix for
+      // "renaming an element broke the Kotlin".
+      const targetEl = ctx.byId[target];
+      const binding = resolveBinding(targetEl, ctx.project, 'String', kstr(targetEl.props.text ?? ''));
+      return emptyFragment({ event: [binding.writeExpr(kstr(text))] });
     },
   },
   {
@@ -234,7 +239,7 @@ export const BLOCK_DEFS: BlockDef[] = [
       cancelLabel: 'Abbrechen',
     },
     eventOnly: false,
-    emit: (block, el) => {
+    emit: (block, el, ctx) => {
       const flag = `showDialog_${kIdent(el.id)}_${kIdent(block.id)}`;
       const title = block.params.title || 'Hinweis';
       const message = block.params.message || '';
@@ -247,10 +252,13 @@ export const BLOCK_DEFS: BlockDef[] = [
           `if (${flag}) {`,
           '    AlertDialog(',
           `        onDismissRequest = { ${flag} = false },`,
-          `        title = { Text(${kstr(title)}) },`,
-          `        text = { Text(${kstr(message)}) },`,
-          `        confirmButton = { TextButton(onClick = { ${flag} = false }) { Text(${kstr(confirmLabel)}) } },`,
-          `        dismissButton = { TextButton(onClick = { ${flag} = false }) { Text(${kstr(cancelLabel)}) } }`,
+          // Dialog copy is user-visible text like any label, so it goes through the same resource
+          // decision as the widgets (P1.4). The key is derived from the block, so two dialogs on one
+          // element never share a string.
+          `        title = { Text(${ctx.stringExpr(title, el, `dialog_title_${block.id}`)}) },`,
+          `        text = { Text(${ctx.stringExpr(message, el, `dialog_message_${block.id}`)}) },`,
+          `        confirmButton = { TextButton(onClick = { ${flag} = false }) { Text(${ctx.stringExpr(confirmLabel, el, `dialog_confirm_${block.id}`)}) } },`,
+          `        dismissButton = { TextButton(onClick = { ${flag} = false }) { Text(${ctx.stringExpr(cancelLabel, el, `dialog_cancel_${block.id}`)}) } }`,
           '    )',
           '}',
         ],
@@ -264,18 +272,18 @@ export const BLOCK_DEFS: BlockDef[] = [
     description: 'Zeigt eine moderne Material-3-Hinweiszeile (Snackbar).',
     defaults: { message: 'Gespeichert' },
     eventOnly: false,
-    emit: (block, el) => {
+    emit: (block, el, ctx) => {
       const msgState = `snackbar_${kIdent(el.id)}_${kIdent(block.id)}`;
       const message = block.params.message || 'Aktion ausgeführt';
       return emptyFragment({
         imports: ['androidx.compose.foundation.layout.padding'],
         state: [`var ${msgState} by remember { mutableStateOf<String?>(null) }`],
-        event: [`${msgState} = ${kstr(message)}`],
+        event: [`${msgState} = ${ctx.stringExpr(message, el, `snackbar_${block.id}`)}`],
         ui: [
           `${msgState}?.let { msg ->`,
           '    Snackbar(',
           '        modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp),',
-          `        action = { TextButton(onClick = { ${msgState} = null }) { Text("OK") } }`,
+          `        action = { TextButton(onClick = { ${msgState} = null }) { Text(stringResource(R.string.${ctx.stringRegistry.registerShared('OK', 'Snackbar-Aktion')})) } }`,
           '    ) { Text(msg) }',
           '}',
         ],
@@ -295,7 +303,9 @@ export const BLOCK_DEFS: BlockDef[] = [
       const rule = block.params.rule || 'required';
       const errMsg = block.params.errorMessage || 'Bitte Eingabe prüfen.';
       const ctxVar = `valCtx_${kIdent(el.id)}_${kIdent(block.id)}`;
-      const inputVar = `input_${targetId}`;
+      // The read expression comes from the binding model, so validating a *bound* field validates the
+      // value the user actually typed into `AppState`.
+      const inputVar = resolveBinding(ctx.byId[targetId], ctx.project, 'String', '""').read;
       const cond =
         rule === 'email'
           ? `!${inputVar}.contains("@") || !${inputVar}.contains(".")`

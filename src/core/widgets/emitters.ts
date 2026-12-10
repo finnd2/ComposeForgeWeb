@@ -5,9 +5,10 @@
  * does not mean editing a thousand-line module. Nothing here is exported individually — the
  * catalog references these functions directly.
  */
-import type { Element, ElementProps } from '../model';
+import { findComponent, type Element, type ElementProps } from '../model';
 import { isExternalHttpUrl } from '../mediaStore';
 import { isPluginEnabled } from '../plugins';
+import { boundStateName, resolveBinding } from '../bindings';
 import {
   emptyFragment,
   kColor,
@@ -24,6 +25,17 @@ import {
 
 function weight(el: Element): string {
   return el.props.bold ? 'FontWeight.Bold' : 'FontWeight.Normal';
+}
+
+
+/**
+ * The only way an emitter may name a state variable.
+ *
+ * `fallback` is the local type used when the element has no binding, so an unbound widget keeps
+ * exactly the behaviour it had before bindings existed.
+ */
+function bind(el: Element, c: EmitContextLike, fallback: 'String' | 'Boolean' | 'Int' | 'Float', seed: string) {
+  return resolveBinding(el, c.project, fallback, seed);
 }
 
 export function emitText(el: Element, c: EmitContextLike): string[] {
@@ -101,11 +113,12 @@ export function emitFab(el: Element, c: EmitContextLike): string[] {
 
 export function emitTextField(el: Element, c: EmitContextLike): string[] {
   const f = el.props;
+  const b = bind(el, c, 'String', '""');
   return [
     'OutlinedTextField(',
-    `    value = input_${el.id},`,
-    ...c.callback(el, 'onValueChange', `input_${el.id} = it`),
-    `    placeholder = { Text(${kstr(f.placeholder)}) },`,
+    `    value = ${b.read},`,
+    ...c.callback(el, 'onValueChange', b.writeExpr('it')),
+    `    placeholder = { Text(${c.stringExpr(String(f.placeholder ?? ''), el, 'placeholder')}) },`,
     '    singleLine = true,',
     `    shape = RoundedCornerShape(${c.d(f.radius, el, 'x')}),`,
     `    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = ${kColor(f.fg)}, unfocusedBorderColor = ${kColor(f.fg)}.copy(alpha = 0.6f)),`,
@@ -115,10 +128,11 @@ export function emitTextField(el: Element, c: EmitContextLike): string[] {
 }
 
 export function emitSwitch(el: Element, c: EmitContextLike): string[] {
+  const b = bind(el, c, 'Boolean', el.props.checked ? 'true' : 'false');
   return [
     'Switch(',
-    `    checked = checked_${el.id},`,
-    ...c.callback(el, 'onCheckedChange', `checked_${el.id} = it`),
+    `    checked = ${b.read},`,
+    ...c.callback(el, 'onCheckedChange', b.writeExpr('it')),
     `    colors = SwitchDefaults.colors(checkedTrackColor = ${kColor(el.props.fg)}),`,
     `    modifier = ${c.modifier(el)}`,
     ')',
@@ -126,10 +140,11 @@ export function emitSwitch(el: Element, c: EmitContextLike): string[] {
 }
 
 export function emitCheckbox(el: Element, c: EmitContextLike): string[] {
+  const b = bind(el, c, 'Boolean', el.props.checked ? 'true' : 'false');
   return [
     'Checkbox(',
-    `    checked = checked_${el.id},`,
-    ...c.callback(el, 'onCheckedChange', `checked_${el.id} = it`),
+    `    checked = ${b.read},`,
+    ...c.callback(el, 'onCheckedChange', b.writeExpr('it')),
     `    colors = CheckboxDefaults.colors(checkedColor = ${kColor(el.props.fg)}),`,
     `    modifier = ${c.modifier(el)}`,
     ')',
@@ -138,10 +153,11 @@ export function emitCheckbox(el: Element, c: EmitContextLike): string[] {
 
 export function emitSlider(el: Element, c: EmitContextLike): string[] {
   const fg = kColor(el.props.fg);
+  const b = bind(el, c, 'Float', `${kNum(el.props.value / 100)}f`);
   return [
     'Slider(',
-    `    value = value_${el.id},`,
-    ...c.callback(el, 'onValueChange', `value_${el.id} = it`),
+    `    value = ${b.read},`,
+    ...c.callback(el, 'onValueChange', b.writeExpr('it')),
     `    colors = SliderDefaults.colors(thumbColor = ${fg}, activeTrackColor = ${fg}),`,
     `    modifier = ${c.modifier(el)}`,
     ')',
@@ -237,7 +253,104 @@ export function emitImage(el: Element, c: EmitContextLike): string[] {
     isExternalHttpUrl(src)
       ? `    // Externe Bild-URL: ${src} – Aktiviere das Plugin "Coil Compose" fuer AsyncImage.`
       : '    // Platzhalter: Bilddatei oder URL im Inspector auswaehlen.',
-    `    Text("Bild", color = ${kColor(f.fg)}, fontSize = 14.sp)`,
+    // Placeholder copy is what the user sees until an image is chosen — translatable like any label.
+    `    Text(${c.stringExpr('Bild', el, 'placeholder')}, color = ${kColor(f.fg)}, fontSize = 14.sp)`,
+    '}',
+  ];
+}
+
+
+/**
+ * A real `LazyColumn` bound to a list state variable.
+ *
+ * Before this, a "list screen" meant N duplicated rows in the document. Now the document stores one
+ * item template and the state holds the collection, so the generated app scrolls and recycles.
+ *
+ * The item template is the widget's own text field (`props.text`), rendered once inside `items()`.
+ * When the element is not bound to a `List<…>` state variable the emitter falls back to a static
+ * column so the export never breaks — validation reports the missing binding as an error.
+ */
+/**
+ * The record fields a list widget may place, and the Kotlin expression for each.
+ *
+ * A `List<Record>` row is rendered from the *element's props* rather than from a nested element
+ * tree: the design surface stays a single widget (so it can be picked up, aligned and animated like
+ * any other), while the emitter still produces a real row layout. The field names are Contract
+ * between the row data and the design — `recordFields` on the catalog entry documents them.
+ */
+const RECORD_FIELDS: Array<{ prop: string; expr: (item: string) => string; kind: 'text' | 'number' }> = [
+  { prop: 'text', expr: (item) => `${item}.title`, kind: 'text' },
+  { prop: 'subtitle', expr: (item) => `${item}.subtitle`, kind: 'text' },
+  { prop: 'trailing', expr: (item) => `${item}.value`, kind: 'text' },
+];
+
+/**
+ * `LazyList` — the one widget where binding changes the emitted *shape*, not just a variable.
+ *
+ * Three states, all legitimate:
+ *   1. bound to `List<String>`         → `LazyColumn { items(...) { Text(item) } }`
+ *   2. bound to `List<Record>`         → keyed `items()`, one row per record, fields from props
+ *   3. bound to `List<Record>` + a component row (`props.itemComponentId`) → keyed `items()` where
+ *      each row is the component composable. This is the Repeater: one master, N rows, no copy.
+ *   4. unbound                         → a static `Column` with the row template, so the designer
+ *      still designs the row. Deliberately *not* a validation error: an empty list is a state the
+ *      app can legitimately start in.
+ */
+export function emitLazyList(el: Element, c: EmitContextLike): string[] {
+  const f = el.props;
+  const stateName = boundStateName(f.bind);
+  const stateVar = stateName ? c.project.sharedState.find((sv) => sv.name === stateName) : undefined;
+  const isStringList = stateVar?.type === 'List<String>';
+  const isRecordList = stateVar?.type === 'List<Record>';
+  const componentId = typeof f.itemComponentId === 'string' ? f.itemComponentId : '';
+  const rowComponent = componentId ? findComponent(c.project, componentId) : undefined;
+
+  if (!isStringList && !isRecordList) {
+    // Unbound: render the template once.
+    return [
+      `Column(modifier = ${c.modifier(el)}, verticalArrangement = Arrangement.spacedBy(${c.d(Number(f.spacing ?? 8), el, 'y')})) {`,
+      `    Text(${c.textExpr(el)}, color = ${kColor(f.fg)}, fontSize = ${c.sp(f.fontSize, el)})`,
+      '}',
+    ];
+  }
+
+  c.extraImports.add('androidx.compose.foundation.lazy.LazyColumn');
+  c.extraImports.add('androidx.compose.foundation.lazy.items');
+
+  const spacing = c.d(Number(f.spacing ?? 8), el, 'y');
+  const row = (indent: string): string[] => {
+    if (isStringList) {
+      return [`${indent}Text(item, color = ${kColor(f.fg)}, fontSize = ${c.sp(f.fontSize, el)})`];
+    }
+    if (rowComponent) {
+      // The row component is instantiated once per record. Its first override parameter receives the
+      // record's title — the same contract the inspector shows, so preview and export cannot disagree.
+      const overrides = rowComponent.overridable ?? [];
+      if (overrides.length === 0) {
+        return [`${indent}CF${kPascal(rowComponent.name)}(modifier = Modifier.fillMaxWidth())`];
+      }
+      return [
+        `${indent}CF${kPascal(rowComponent.name)}(`,
+        `${indent}    ${'text0'} = item.title,`,
+        `${indent}    modifier = Modifier.fillMaxWidth(),`,
+        `${indent})`,
+      ];
+    }
+    return RECORD_FIELDS.filter((field) => String(f[field.prop] ?? '').trim()).flatMap((field) => [
+      `${indent}Text(${field.expr('item')}, color = ${kColor(field.prop === 'text' ? String(f.fg ?? '') : String(f.subtitleFg ?? f.fg ?? ''))}, fontSize = ${c.sp(f.fontSize, el)}, fontWeight = ${field.prop === 'text' ? 'FontWeight.Bold' : 'FontWeight.Normal'})`,
+    ]);
+  };
+
+  return [
+    `LazyColumn(`,
+    `    modifier = ${c.modifier(el)},`,
+    `    verticalArrangement = Arrangement.spacedBy(${spacing})`,
+    ') {',
+    isRecordList
+      ? `    items(appState.${stateName}, key = { it.id }) { item ->`
+      : `    items(appState.${stateName}) { item ->`,
+    ...row('        '),
+    '    }',
     '}',
   ];
 }
@@ -329,6 +442,7 @@ export function emitBottomBar(el: Element, c: EmitContextLike): string[] {
   const f = el.props;
   const items = parseItemList(f.items, ['Home', 'Suche', 'Profil']);
   const ev = c.eventLines(el);
+  const b = bind(el, c, 'Int', String(Math.max(0, Math.round(Number(f.value ?? 0)))));
   return [
     'NavigationBar(',
     `    modifier = ${c.modifier(el)},`,
@@ -336,13 +450,15 @@ export function emitBottomBar(el: Element, c: EmitContextLike): string[] {
     ') {',
     ...items.flatMap((label, idx) => [
       '    NavigationBarItem(',
-      `        selected = selected_${el.id} == ${idx},`,
+      `        selected = ${b.read} == ${idx},`,
       '        onClick = {',
-      `            selected_${el.id} = ${idx}`,
+      `            ${b.writeExpr(String(idx))}`,
       ...ev.map((l) => `            ${l.replace(/\bit\b/g, String(idx))}`),
       '        },',
+      // The icon is the label's initial — a glyph, not language. Registering it produced a resource
+      // per letter and then a second one for the label, because the keys collided.
       `        icon = { Text(${kstr(label.slice(0, 1).toUpperCase())}, fontWeight = FontWeight.Bold) },`,
-      `        label = { Text(${kstr(label)}, fontSize = 11.sp) },`,
+      `        label = { Text(${c.itemExpr(label, el, 'items', idx)}, fontSize = 11.sp) },`,
       `        colors = NavigationBarItemDefaults.colors(selectedIconColor = ${kColor(f.fg)}, selectedTextColor = ${kColor(f.fg)})`,
       '    )',
     ]),
@@ -353,12 +469,13 @@ export function emitBottomBar(el: Element, c: EmitContextLike): string[] {
 export function emitChip(el: Element, c: EmitContextLike): string[] {
   const f = el.props;
   const ev = c.eventLines(el);
+  const b = bind(el, c, 'Boolean', el.props.checked ? 'true' : 'false');
   return [
     'FilterChip(',
-    `    selected = checked_${el.id},`,
+    `    selected = ${b.read},`,
     '    onClick = {',
-    `        val it = !checked_${el.id}`,
-    `        checked_${el.id} = it`,
+    `        val it = !${b.read}`,
+    `        ${b.writeExpr('it')}`,
     ...ev.map((l) => `        ${l}`),
     '    },',
     `    label = { Text(text = ${c.textExpr(el)}, fontSize = ${c.sp(f.fontSize, el)}) },`,
@@ -376,20 +493,21 @@ export function emitRadioGroup(el: Element, c: EmitContextLike): string[] {
   c.extraImports.add('androidx.compose.foundation.layout.Arrangement');
   const items = parseItemList(f.items, ['Option A', 'Option B', 'Option C']);
   const ev = c.eventLines(el);
+  const b = bind(el, c, 'Int', String(Math.max(0, Math.round(Number(f.value ?? 0)))));
   return [
     `Column(modifier = ${c.modifier(el)}, verticalArrangement = Arrangement.spacedBy(4.dp)) {`,
     ...items.flatMap((label, idx) => [
       '    Row(',
       '        verticalAlignment = Alignment.CenterVertically,',
       '        modifier = Modifier.fillMaxWidth().clickable {',
-      `            selected_${el.id} = ${idx}`,
+      `            ${b.writeExpr(String(idx))}`,
       ...ev.map((l) => `            ${l.replace(/\bit\b/g, String(idx))}`),
       '        }',
       '    ) {',
       '        RadioButton(',
-      `            selected = selected_${el.id} == ${idx},`,
+      `            selected = ${b.read} == ${idx},`,
       '            onClick = {',
-      `                selected_${el.id} = ${idx}`,
+      `                ${b.writeExpr(String(idx))}`,
       ...ev.map((l) => `                ${l.replace(/\bit\b/g, String(idx))}`),
       '            },',
       `            colors = RadioButtonDefaults.colors(selectedColor = ${kColor(f.fg)})`,

@@ -18,7 +18,7 @@
 
 import { t } from '../i18n';
 
-export const CURRENT_SCHEMA_VERSION = 2;
+export const CURRENT_SCHEMA_VERSION = 4;
 
 export type RawProject = Record<string, unknown>;
 
@@ -100,7 +100,58 @@ const v1ToV2: Migration = {
   },
 };
 
-const MIGRATIONS: Migration[] = [v0ToV1, v1ToV2];
+/**
+ * v2 → v3: introduce widget bindings.
+ *
+ * Binding is additive — an unbound widget keeps its previous behaviour exactly (`bind: ''` means
+ * local state), so this migration exists mainly to *stamp* the version and to give the upgrade a
+ * tested, named step. Recorded because a migration that does nothing is still a promise that files
+ * claiming v3 are v3.
+ */
+const v2ToV3: Migration = {
+  from: 2,
+  id: 'widget-binding',
+  describe: 'Adds the two-way binding fields to elements (unbound by default)',
+  apply: (raw) => {
+    const screens = asArray(raw.screens).map((screen) => {
+      const rs = asRecord(screen);
+      const elements = asArray(rs.elements).map((element) => {
+        const re = asRecord(element);
+        const props = asRecord(re.props);
+        return {
+          ...re,
+          props: {
+            ...props,
+            bind: typeof props.bind === 'string' ? props.bind : '',
+            bindSaveable: props.bindSaveable !== false,
+          },
+        };
+      });
+      return { ...rs, elements };
+    });
+    return { ...raw, screens, schemaVersion: 3 };
+  },
+};
+
+/**
+ * v3 → v4: components.
+ *
+ * Additive again: a project without components keeps working untouched, so the migration only stamps
+ * the version and the `components` array. Exists because instances resolve masters *by id*, and a file
+ * that claims v4 must be guaranteed to have the field rather than relying on the normaliser.
+ */
+const v3ToV4: Migration = {
+  from: 3,
+  id: 'components',
+  describe: 'Adds the reusable component library (empty for existing projects)',
+  apply: (raw) => ({
+    ...raw,
+    components: Array.isArray(raw.components) ? raw.components : [],
+    schemaVersion: 4,
+  }),
+};
+
+const MIGRATIONS: Migration[] = [v0ToV1, v1ToV2, v2ToV3, v3ToV4];
 
 export const MIGRATION_SUMMARY: ReadonlyArray<{ from: number; to: number; id: string; describe: string }> =
   MIGRATIONS.map((m) => ({ from: m.from, to: m.from + 1, id: m.id, describe: m.describe }));

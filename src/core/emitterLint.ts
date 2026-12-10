@@ -31,7 +31,9 @@ export type LintRule =
   | 'return-label'
   | 'unknown-symbol'
   | 'duplicate-declaration'
-  | 'empty-handler';
+  | 'empty-handler'
+  | 'undeclared-string'
+  | 'invalid-string-name';
 
 /**
  * Replaces string literals and comments with spaces (newlines preserved), so that braces and
@@ -365,7 +367,10 @@ export function checkGeneratedSymbols(
   const stripped = stripStringsAndComments(code);
   const declared = collectDeclaredNames(stripped);
   const issues: LintIssue[] = [];
-  const prefixes = ['visible_', 'text_', 'input_'] as const;
+  // `checked_`/`selected_`/`value_` were the pre-binding names. Kept in the list so a project
+  // exported before P1.1 still lints, and so a hand-written block that still guesses an old
+  // identifier is caught instead of silently producing Kotlin that does not compile.
+  const prefixes = ['visible_', 'text_', 'input_', 'checked_', 'selected_', 'value_'] as const;
 
   for (const prefix of prefixes) {
     for (const id of elementIds) {
@@ -447,6 +452,12 @@ function escapeRe(s: string): string {
 export interface LintOptions {
   /** Element ids that exist in the project, used to validate generated symbol names. */
   elementIds?: string[];
+  /**
+   * Resource names the export declares in `strings.xml`. When given, every `R.string.<name>` reference
+   * is checked against it and every name against Android's rules — the P1.4 equivalent of
+   * `elementIds` for identifiers.
+   */
+  declaredStrings?: string[];
   /** Also return warnings (default: errors only). */
   includeWarnings?: boolean;
   /**
@@ -459,10 +470,60 @@ export interface LintOptions {
     duplicates?: boolean;
     emptyHandlers?: boolean;
     symbols?: boolean;
+    strings?: boolean;
   };
 }
 
 /** Runs every structural rule over a set of emitted files. */
+/**
+ * String-resource rules (P1.4).
+ *
+ * Two failure modes, both silent until the app crashes or shows a raw key:
+ *   - a `R.string.<name>` the export never declares (typo, or a widget that registered into a different
+ *     registry) — `aapt` fails the build, and the message names the file;
+ *   - a declared resource whose name is not Android-legal — `aapt` rejects it at build time with a much
+ *     worse message, and a name starting with a digit is a classic.
+ */
+export function checkStringResources(
+  path: string,
+  code: string,
+  declared: Set<string>,
+): LintIssue[] {
+  const issues: LintIssue[] = [];
+  const referenced = [...code.matchAll(/R\.string\.([A-Za-z0-9_]+)/g)];
+  const seen = new Set<string>();
+  for (const match of referenced) {
+    const name = match[1];
+    if (declared.has(name) || seen.has(name)) continue;
+    seen.add(name);
+    issues.push({
+      file: path,
+      line: lineOf(code, match.index ?? 0),
+      rule: 'undeclared-string',
+      severity: 'error',
+      message: `R.string.${name} is referenced but missing from strings.xml`,
+    });
+  }
+  return issues;
+}
+
+/** Android resource-name rules, checked once per declared string. */
+export function checkStringNames(declared: string[]): LintIssue[] {
+  const issues: LintIssue[] = [];
+  for (const name of declared) {
+    if (!/^[a-z][a-z0-9_]*$/.test(name)) {
+      issues.push({
+        file: 'app/src/main/res/values/strings.xml',
+        line: 1,
+        rule: 'invalid-string-name',
+        severity: 'error',
+        message: `"${name}" is not a valid Android resource name (use [a-z0-9_], starting with a letter)`,
+      });
+    }
+  }
+  return issues;
+}
+
 export function lintEmittedFiles(
   files: EmittedFileLike[],
   options: LintOptions = {},
@@ -473,9 +534,14 @@ export function lintEmittedFiles(
     duplicates: true,
     emptyHandlers: true,
     symbols: true,
+    strings: true,
     ...options.rules,
   };
   const issues: LintIssue[] = [];
+  // The declared set comes from the same export, so "referenced but not declared" is decidable here
+  // without a second run — which is the whole reason `strings.xml` is generated from the registry.
+  const declaredStrings = options.declaredStrings ? new Set(options.declaredStrings) : null;
+  if (declaredStrings) issues.push(...checkStringNames(options.declaredStrings ?? []));
 
   for (const file of files) {
     if (file.binaryBase64) continue;
@@ -487,6 +553,9 @@ export function lintEmittedFiles(
     if (rules.emptyHandlers) issues.push(...checkEmptyHandlers(file.path, file.code));
     if (rules.symbols && options.elementIds && options.elementIds.length > 0) {
       issues.push(...checkGeneratedSymbols(file.path, file.code, options.elementIds));
+    }
+    if (rules.strings && declaredStrings) {
+      issues.push(...checkStringResources(file.path, file.code, declaredStrings));
     }
   }
 

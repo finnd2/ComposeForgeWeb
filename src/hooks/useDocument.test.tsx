@@ -153,3 +153,81 @@ describe('useDocument — happy-path edits', () => {
     await doc.unmount();
   });
 });
+
+describe('useDocument — the P1.2/P1.3 features through the real controller', () => {
+  it('turns a selection into a component and places an instance of it', async () => {
+    const doc = await mountDoc();
+    // Two separate acts: `projectRef` updates after a commit, so two mutations in one tick would both
+    // read the pre-batch screen.
+    await act(async () => {
+      doc.get().addElement('text', 24, 40);
+    });
+    await act(async () => {
+      doc.get().addElement('button', 24, 100);
+    });
+    const elements = doc.get().activeScreen.elements;
+    const selected = elements.slice(-2).map((e) => e.id);
+    expect(selected).toHaveLength(2);
+
+    // Two acts: `addElement` leaves its own selection behind and `selectionRef` settles on commit, so
+    // selecting and creating in one tick would act on the previous selection.
+    await act(async () => {
+      doc.get().setSelection(selected);
+    });
+    await act(async () => {
+      doc.get().createComponentFromSelection('Karte');
+    });
+
+    const after = doc.get();
+    // The selection became one instance, and the master holds the two originals.
+    expect(after.project.components).toHaveLength(1);
+    const master = after.project.components[0];
+    expect(master.elements).toHaveLength(2);
+    expect(after.activeScreen.elements.filter((e) => selected.includes(e.id))).toHaveLength(0);
+    const instance = after.activeScreen.elements.find((e) => e.type === 'component');
+    expect(instance?.props.componentId).toBe(master.id);
+
+    await act(async () => {
+      after.addComponentInstance(master.id);
+    });
+    expect(doc.get().activeScreen.elements.filter((e) => e.type === 'component')).toHaveLength(2);
+    await doc.unmount();
+  });
+
+  it('inserts a JSON snippet from the preset library, with fresh ids each time', async () => {
+    const doc = await mountDoc();
+    const start = doc.get().activeScreen.elements.length;
+    await act(async () => {
+      await doc.get().insertSnippet('hero_gradient');
+    });
+    const first = doc.get().activeScreen.elements.map((e) => e.id);
+    expect(first.length).toBeGreaterThan(start);
+
+    await act(async () => {
+      await doc.get().insertSnippet('hero_gradient');
+    });
+    const all = doc.get().activeScreen.elements.map((e) => e.id);
+    // The same snippet twice: double the elements, and no id appears twice — the property that made
+    // ids templates rather than values.
+    expect(all.length).toBe(start + (first.length - start) * 2);
+    expect(new Set(all).size).toBe(all.length);
+    await doc.unmount();
+  });
+
+  it('exports an Android project whose labels are resources', async () => {
+    const doc = await mountDoc();
+    await act(async () => {
+      await doc.get().insertSnippet('hero_gradient');
+    });
+    const { androidProjectFiles } = await import('../core/androidTemplate');
+    const files = androidProjectFiles(doc.get().project, {});
+    const kotlin = files.filter((f) => f.path.endsWith('.kt')).map((f) => f.code).join('\n');
+    const xml = files.find((f) => f.path.endsWith('values/strings.xml'))!.code;
+    expect(kotlin).toContain('stringResource(R.string.');
+    // Every referenced key is declared — the property the export gate now enforces.
+    for (const [, key] of kotlin.matchAll(/R\.string\.([a-z0-9_]+)/g)) {
+      expect(xml).toContain(`name="${key}"`);
+    }
+    await doc.unmount();
+  });
+});

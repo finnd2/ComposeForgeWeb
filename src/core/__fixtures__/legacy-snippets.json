@@ -1,0 +1,1152 @@
+[
+ {
+  "id": "hero_gradient",
+  "startY": 40,
+  "themeId": "nordic_indigo",
+  "elements": [
+   {
+    "id": "card_4e5e",
+    "type": "card",
+    "name": "Hero-Banner",
+    "x": 16,
+    "y": 40,
+    "w": 328,
+    "h": 136,
+    "actionId": "",
+    "props": {
+     "text": "",
+     "bg": "#4F46E5",
+     "bgEnd": "#0EA5E9",
+     "gradientAngle": 135,
+     "fg": "#FFFFFF",
+     "radius": 20,
+     "elevation": 6,
+     "borderWidth": 0,
+     "borderColor": "",
+     "opacity": 100,
+     "rotation": 0,
+     "fontSize": 16,
+     "bold": false,
+     "align": "left",
+     "placeholder": "",
+     "checked": true,
+     "value": 50,
+     "hidden": false,
+     "src": "",
+     "subtitle": "",
+     "trailing": "",
+     "icon": "★",
+     "items": "Option A,Option B,Option C",
+     "spacing": 8,
+     "padding": 12,
+     "bind": "",
+     "bindSaveable": true
+    },
+    "scaleMode": "inherit",
+    "blocks": [],
+    "animations": {
+     "enter": {
+      "preset": "slideDown",
+      "delayMs": 0,
+      "durationMs": 420,
+      "easing": "easeOut",
+      "distanceDp": 24
+     },
+     "tap": {
+      "preset": "none",
+      "scale": 0.94,
+      "durationMs": 140
+     },
+     "loop": {
+      "preset": "none",
+      "durationMs": 1800,
+      "amplitude": 6
+     }
+    }
+   },
+   {
+    "id": "text_beed",
+    "type": "text",
+    "name": "Hero-Titel",
+    "x": 32,
+    "y": 64,
+    "w": 296,
+    "h": 34,
+    "actionId": "",
+    "props": {
+     "text": "Willkommen zurück",
+     "bg": "#6750A4",
+     "bgEnd": "",
+     "gradientAngle": 135,
+     "fg": "#FFFFFF",
+     "radius": 12,
+     "elevation": 0,
+     "borderWidth": 0,
+     "borderColor": "",
+     "opacity": 100,
+     "rotation": 0,
+     "fontSize": 22,
+     "bold": true,
+     "align": "left",
+     "placeholder": "",
+     "checked": true,
+     "value": 50,
+     "hidden": false,
+     "src": "",
+     "subtitle": "",
+     "trailing": "",
+     "icon": "★",
+     "items": "Option A,Option B,Option C",
+     "spacing": 8,
+     "padding": 12,
+     "bind": "",
+     "bindSaveable": true
+    },
+    "scaleMode": "inherit",
+    "blocks": [],
+    "animations": {
+     "enter": {
+      "preset": "slideUp",
+      "delayMs": 100,
+      "durationMs": 380,
+      "easing": "easeOut",
+      "distanceDp": 24
+     },
+     "tap": {
+      "preset": "none",
+      "scale": 0.94,
+      "durationMs": 140
+     },
+     "loop": {
+      "preset": "none",
+      "durationMs": 1800,
+      "amplitude": 6
+     }
+    }
+   },
+   {
+    "id": "text_16fd",
+    "type": "text",
+    "name": "Hero-Untertitel",
+    "x": 32,
+    "y": 102,
+    "w": 296,
+    "h": 44,
+    "actionId": "",
+    "props": {
+     "text": "Alles auf einen Blick bereit für deinen Tag.",
+     "bg": "#6750A4",
+     "bgEnd": "",
+     "gradientAngle": 135,
+     "fg": "#FFFFFF",
+     "radius": 12,
+     "elevation": 0,
+     "borderWidth": 0,
+     "borderColor": "",
+     "opacity": 88,
+     "rotation": 0,
+     "fontSize": 13,
+     "bold": false,
+     "align": "left",
+     "placeholder": "",
+     "checked": true,
+     "value": 50,
+     "hidden": false,
+     "src": "",
+     "subtitle": "",
+     "trailing": "",
+     "icon": "★",
+     "items": "Option A,Option B,Option C",
+     "spacing": 8,
+     "padding": 12,
+     "bind": "",
+     "bindSaveable": true
+    },
+    "scaleMode": "inherit",
+    "blocks": [],
+    "animations": {
+     "enter": {
+      "preset": "fade",
+      "delayMs": 180,
+      "durationMs": 380,
+      "easing": "easeOut",
+      "distanceDp": 24
+     },
+     "tap": {
+      "preset": "none",
+      "scale": 0.94,
+      "durationMs": 140
+     },
+     "loop": {
+      "preset": "none",
+      "durationMs": 1800,
+      "amplitude": 6
+     }
+    }
+   }
+  ]
+ },
+ {
+  "id": "kpi_duo",
+  "startY": 40,
+  "themeId": "nordic_indigo",
+  "elements": [
+   {
+    "id": "card_4c29",
+    "type": "card",
+    "name": "KPI-Karte Links",
+    "x": 16,
+    "y": 40,
+    "w": 158,
+    "h": 96,
+    "actionId": "",
+    "props": {
+     "text": "",
+     "bg": "#FFFFFF",
+     "bgEnd": "",
+     "gradientAngle": 135,
+     "fg": "#FFFFFF",
+     "radius": 16,
+     "elevation": 2,
+     "borderWidth": 1,
+     "borderColor": "#CBD5E1",
+     "opacity": 100,
+     "rotation": 0,
+     "fontSize": 16,
+     "bold": false,
+     "align": "left",
+     "placeholder": "",
+     "checked": true,
+     "value": 50,
+     "hidden": false,
+     "src": "",
+     "subtitle": "",
+     "trailing": "",
+     "icon": "★",
+     "items": "Option A,Option B,Option C",
+     "spacing": 8,
+     "padding": 12,
+     "bind": "",
+     "bindSaveable": true
+    },
+    "scaleMode": "inherit",
+    "blocks": [],
+    "animations": {
+     "enter": {
+      "preset": "scale",
+      "delayMs": 60,
+      "durationMs": 380,
+      "easing": "easeOut",
+      "distanceDp": 24
+     },
+     "tap": {
+      "preset": "none",
+      "scale": 0.94,
+      "durationMs": 140
+     },
+     "loop": {
+      "preset": "none",
+      "durationMs": 1800,
+      "amplitude": 6
+     }
+    }
+   },
+   {
+    "id": "text_0492",
+    "type": "text",
+    "name": "KPI-Wert Links",
+    "x": 28,
+    "y": 58,
+    "w": 134,
+    "h": 32,
+    "actionId": "",
+    "props": {
+     "text": "24",
+     "bg": "#6750A4",
+     "bgEnd": "",
+     "gradientAngle": 135,
+     "fg": "#4F46E5",
+     "radius": 12,
+     "elevation": 0,
+     "borderWidth": 0,
+     "borderColor": "",
+     "opacity": 100,
+     "rotation": 0,
+     "fontSize": 26,
+     "bold": true,
+     "align": "left",
+     "placeholder": "",
+     "checked": true,
+     "value": 50,
+     "hidden": false,
+     "src": "",
+     "subtitle": "",
+     "trailing": "",
+     "icon": "★",
+     "items": "Option A,Option B,Option C",
+     "spacing": 8,
+     "padding": 12,
+     "bind": "",
+     "bindSaveable": true
+    },
+    "scaleMode": "inherit",
+    "blocks": [],
+    "animations": {
+     "enter": {
+      "preset": "none",
+      "delayMs": 0,
+      "durationMs": 420,
+      "easing": "easeOut",
+      "distanceDp": 24
+     },
+     "tap": {
+      "preset": "none",
+      "scale": 0.94,
+      "durationMs": 140
+     },
+     "loop": {
+      "preset": "none",
+      "durationMs": 1800,
+      "amplitude": 6
+     }
+    }
+   },
+   {
+    "id": "text_bfdf",
+    "type": "text",
+    "name": "KPI-Label Links",
+    "x": 28,
+    "y": 96,
+    "w": 134,
+    "h": 22,
+    "actionId": "",
+    "props": {
+     "text": "Aktive Punkte",
+     "bg": "#6750A4",
+     "bgEnd": "",
+     "gradientAngle": 135,
+     "fg": "#0F172A",
+     "radius": 12,
+     "elevation": 0,
+     "borderWidth": 0,
+     "borderColor": "",
+     "opacity": 75,
+     "rotation": 0,
+     "fontSize": 12,
+     "bold": false,
+     "align": "left",
+     "placeholder": "",
+     "checked": true,
+     "value": 50,
+     "hidden": false,
+     "src": "",
+     "subtitle": "",
+     "trailing": "",
+     "icon": "★",
+     "items": "Option A,Option B,Option C",
+     "spacing": 8,
+     "padding": 12,
+     "bind": "",
+     "bindSaveable": true
+    },
+    "scaleMode": "inherit",
+    "blocks": [],
+    "animations": {
+     "enter": {
+      "preset": "none",
+      "delayMs": 0,
+      "durationMs": 420,
+      "easing": "easeOut",
+      "distanceDp": 24
+     },
+     "tap": {
+      "preset": "none",
+      "scale": 0.94,
+      "durationMs": 140
+     },
+     "loop": {
+      "preset": "none",
+      "durationMs": 1800,
+      "amplitude": 6
+     }
+    }
+   },
+   {
+    "id": "card_df59",
+    "type": "card",
+    "name": "KPI-Karte Rechts",
+    "x": 186,
+    "y": 40,
+    "w": 158,
+    "h": 96,
+    "actionId": "",
+    "props": {
+     "text": "",
+     "bg": "#FFFFFF",
+     "bgEnd": "",
+     "gradientAngle": 135,
+     "fg": "#FFFFFF",
+     "radius": 16,
+     "elevation": 2,
+     "borderWidth": 1,
+     "borderColor": "#CBD5E1",
+     "opacity": 100,
+     "rotation": 0,
+     "fontSize": 16,
+     "bold": false,
+     "align": "left",
+     "placeholder": "",
+     "checked": true,
+     "value": 50,
+     "hidden": false,
+     "src": "",
+     "subtitle": "",
+     "trailing": "",
+     "icon": "★",
+     "items": "Option A,Option B,Option C",
+     "spacing": 8,
+     "padding": 12,
+     "bind": "",
+     "bindSaveable": true
+    },
+    "scaleMode": "inherit",
+    "blocks": [],
+    "animations": {
+     "enter": {
+      "preset": "scale",
+      "delayMs": 140,
+      "durationMs": 380,
+      "easing": "easeOut",
+      "distanceDp": 24
+     },
+     "tap": {
+      "preset": "none",
+      "scale": 0.94,
+      "durationMs": 140
+     },
+     "loop": {
+      "preset": "none",
+      "durationMs": 1800,
+      "amplitude": 6
+     }
+    }
+   },
+   {
+    "id": "text_92fe",
+    "type": "text",
+    "name": "KPI-Wert Rechts",
+    "x": 198,
+    "y": 58,
+    "w": 134,
+    "h": 32,
+    "actionId": "",
+    "props": {
+     "text": "92 %",
+     "bg": "#6750A4",
+     "bgEnd": "",
+     "gradientAngle": 135,
+     "fg": "#0EA5E9",
+     "radius": 12,
+     "elevation": 0,
+     "borderWidth": 0,
+     "borderColor": "",
+     "opacity": 100,
+     "rotation": 0,
+     "fontSize": 26,
+     "bold": true,
+     "align": "left",
+     "placeholder": "",
+     "checked": true,
+     "value": 50,
+     "hidden": false,
+     "src": "",
+     "subtitle": "",
+     "trailing": "",
+     "icon": "★",
+     "items": "Option A,Option B,Option C",
+     "spacing": 8,
+     "padding": 12,
+     "bind": "",
+     "bindSaveable": true
+    },
+    "scaleMode": "inherit",
+    "blocks": [],
+    "animations": {
+     "enter": {
+      "preset": "none",
+      "delayMs": 0,
+      "durationMs": 420,
+      "easing": "easeOut",
+      "distanceDp": 24
+     },
+     "tap": {
+      "preset": "none",
+      "scale": 0.94,
+      "durationMs": 140
+     },
+     "loop": {
+      "preset": "none",
+      "durationMs": 1800,
+      "amplitude": 6
+     }
+    }
+   },
+   {
+    "id": "text_853c",
+    "type": "text",
+    "name": "KPI-Label Rechts",
+    "x": 198,
+    "y": 96,
+    "w": 134,
+    "h": 22,
+    "actionId": "",
+    "props": {
+     "text": "Ziel erreicht",
+     "bg": "#6750A4",
+     "bgEnd": "",
+     "gradientAngle": 135,
+     "fg": "#0F172A",
+     "radius": 12,
+     "elevation": 0,
+     "borderWidth": 0,
+     "borderColor": "",
+     "opacity": 75,
+     "rotation": 0,
+     "fontSize": 12,
+     "bold": false,
+     "align": "left",
+     "placeholder": "",
+     "checked": true,
+     "value": 50,
+     "hidden": false,
+     "src": "",
+     "subtitle": "",
+     "trailing": "",
+     "icon": "★",
+     "items": "Option A,Option B,Option C",
+     "spacing": 8,
+     "padding": 12,
+     "bind": "",
+     "bindSaveable": true
+    },
+    "scaleMode": "inherit",
+    "blocks": [],
+    "animations": {
+     "enter": {
+      "preset": "none",
+      "delayMs": 0,
+      "durationMs": 420,
+      "easing": "easeOut",
+      "distanceDp": 24
+     },
+     "tap": {
+      "preset": "none",
+      "scale": 0.94,
+      "durationMs": 140
+     },
+     "loop": {
+      "preset": "none",
+      "durationMs": 1800,
+      "amplitude": 6
+     }
+    }
+   }
+  ]
+ },
+ {
+  "id": "login_card",
+  "startY": 40,
+  "themeId": "nordic_indigo",
+  "elements": [
+   {
+    "id": "card_f340",
+    "type": "card",
+    "name": "Login-Karte",
+    "x": 16,
+    "y": 40,
+    "w": 328,
+    "h": 228,
+    "actionId": "",
+    "props": {
+     "text": "",
+     "bg": "#FFFFFF",
+     "bgEnd": "",
+     "gradientAngle": 135,
+     "fg": "#FFFFFF",
+     "radius": 16,
+     "elevation": 3,
+     "borderWidth": 1,
+     "borderColor": "#CBD5E1",
+     "opacity": 100,
+     "rotation": 0,
+     "fontSize": 16,
+     "bold": false,
+     "align": "left",
+     "placeholder": "",
+     "checked": true,
+     "value": 50,
+     "hidden": false,
+     "src": "",
+     "subtitle": "",
+     "trailing": "",
+     "icon": "★",
+     "items": "Option A,Option B,Option C",
+     "spacing": 8,
+     "padding": 12,
+     "bind": "",
+     "bindSaveable": true
+    },
+    "scaleMode": "inherit",
+    "blocks": [],
+    "animations": {
+     "enter": {
+      "preset": "slideUp",
+      "delayMs": 40,
+      "durationMs": 400,
+      "easing": "easeOut",
+      "distanceDp": 24
+     },
+     "tap": {
+      "preset": "none",
+      "scale": 0.94,
+      "durationMs": 140
+     },
+     "loop": {
+      "preset": "none",
+      "durationMs": 1800,
+      "amplitude": 6
+     }
+    }
+   },
+   {
+    "id": "textfield_d8d9",
+    "type": "textfield",
+    "name": "E-Mail-Feld",
+    "x": 32,
+    "y": 60,
+    "w": 296,
+    "h": 52,
+    "actionId": "",
+    "props": {
+     "text": "",
+     "bg": "#6750A4",
+     "bgEnd": "",
+     "gradientAngle": 135,
+     "fg": "#CBD5E1",
+     "radius": 12,
+     "elevation": 0,
+     "borderWidth": 0,
+     "borderColor": "",
+     "opacity": 100,
+     "rotation": 0,
+     "fontSize": 16,
+     "bold": false,
+     "align": "left",
+     "placeholder": "E-Mail-Adresse",
+     "checked": true,
+     "value": 50,
+     "hidden": false,
+     "src": "",
+     "subtitle": "",
+     "trailing": "",
+     "icon": "★",
+     "items": "Option A,Option B,Option C",
+     "spacing": 8,
+     "padding": 12,
+     "bind": "",
+     "bindSaveable": true
+    },
+    "scaleMode": "inherit",
+    "blocks": [],
+    "animations": {
+     "enter": {
+      "preset": "none",
+      "delayMs": 0,
+      "durationMs": 420,
+      "easing": "easeOut",
+      "distanceDp": 24
+     },
+     "tap": {
+      "preset": "none",
+      "scale": 0.94,
+      "durationMs": 140
+     },
+     "loop": {
+      "preset": "none",
+      "durationMs": 1800,
+      "amplitude": 6
+     }
+    }
+   },
+   {
+    "id": "textfield_7887",
+    "type": "textfield",
+    "name": "Passwort-Feld",
+    "x": 32,
+    "y": 124,
+    "w": 296,
+    "h": 52,
+    "actionId": "",
+    "props": {
+     "text": "",
+     "bg": "#6750A4",
+     "bgEnd": "",
+     "gradientAngle": 135,
+     "fg": "#CBD5E1",
+     "radius": 12,
+     "elevation": 0,
+     "borderWidth": 0,
+     "borderColor": "",
+     "opacity": 100,
+     "rotation": 0,
+     "fontSize": 16,
+     "bold": false,
+     "align": "left",
+     "placeholder": "Passwort",
+     "checked": true,
+     "value": 50,
+     "hidden": false,
+     "src": "",
+     "subtitle": "",
+     "trailing": "",
+     "icon": "★",
+     "items": "Option A,Option B,Option C",
+     "spacing": 8,
+     "padding": 12,
+     "bind": "",
+     "bindSaveable": true
+    },
+    "scaleMode": "inherit",
+    "blocks": [],
+    "animations": {
+     "enter": {
+      "preset": "none",
+      "delayMs": 0,
+      "durationMs": 420,
+      "easing": "easeOut",
+      "distanceDp": 24
+     },
+     "tap": {
+      "preset": "none",
+      "scale": 0.94,
+      "durationMs": 140
+     },
+     "loop": {
+      "preset": "none",
+      "durationMs": 1800,
+      "amplitude": 6
+     }
+    }
+   },
+   {
+    "id": "button_b26f",
+    "type": "button",
+    "name": "Login-Button",
+    "x": 32,
+    "y": 194,
+    "w": 296,
+    "h": 48,
+    "actionId": "snippet_login_click",
+    "props": {
+     "text": "Anmelden",
+     "bg": "#4F46E5",
+     "bgEnd": "",
+     "gradientAngle": 135,
+     "fg": "#FFFFFF",
+     "radius": 12,
+     "elevation": 0,
+     "borderWidth": 0,
+     "borderColor": "",
+     "opacity": 100,
+     "rotation": 0,
+     "fontSize": 16,
+     "bold": true,
+     "align": "left",
+     "placeholder": "",
+     "checked": true,
+     "value": 50,
+     "hidden": false,
+     "src": "",
+     "subtitle": "",
+     "trailing": "",
+     "icon": "★",
+     "items": "Option A,Option B,Option C",
+     "spacing": 8,
+     "padding": 12,
+     "bind": "",
+     "bindSaveable": true
+    },
+    "scaleMode": "inherit",
+    "blocks": [
+     {
+      "id": "blk_2d80",
+      "kind": "prefab",
+      "type": "validate_input",
+      "comment": "",
+      "enabled": true,
+      "auto": false,
+      "params": {
+       "targetEl": "textfield_d8d9",
+       "rule": "email",
+       "errorMessage": "Gültige E-Mail erforderlich."
+      },
+      "code": "",
+      "imports": [],
+      "locals": [],
+      "state": [],
+      "slot": "event"
+     },
+     {
+      "id": "blk_94a8",
+      "kind": "prefab",
+      "type": "show_snackbar",
+      "comment": "",
+      "enabled": true,
+      "auto": false,
+      "params": {
+       "message": "Eingabe gültig!"
+      },
+      "code": "",
+      "imports": [],
+      "locals": [],
+      "state": [],
+      "slot": "event"
+     }
+    ],
+    "animations": {
+     "enter": {
+      "preset": "none",
+      "delayMs": 0,
+      "durationMs": 420,
+      "easing": "easeOut",
+      "distanceDp": 24
+     },
+     "tap": {
+      "preset": "pressScale",
+      "scale": 0.95,
+      "durationMs": 120
+     },
+     "loop": {
+      "preset": "none",
+      "durationMs": 1800,
+      "amplitude": 6
+     }
+    }
+   }
+  ]
+ },
+ {
+  "id": "profile_header",
+  "startY": 40,
+  "themeId": "nordic_indigo",
+  "elements": [
+   {
+    "id": "card_9dbd",
+    "type": "card",
+    "name": "Profil-Karte",
+    "x": 16,
+    "y": 40,
+    "w": 328,
+    "h": 92,
+    "actionId": "",
+    "props": {
+     "text": "",
+     "bg": "#FFFFFF",
+     "bgEnd": "",
+     "gradientAngle": 135,
+     "fg": "#FFFFFF",
+     "radius": 16,
+     "elevation": 2,
+     "borderWidth": 1,
+     "borderColor": "#CBD5E1",
+     "opacity": 100,
+     "rotation": 0,
+     "fontSize": 16,
+     "bold": false,
+     "align": "left",
+     "placeholder": "",
+     "checked": true,
+     "value": 50,
+     "hidden": false,
+     "src": "",
+     "subtitle": "",
+     "trailing": "",
+     "icon": "★",
+     "items": "Option A,Option B,Option C",
+     "spacing": 8,
+     "padding": 12,
+     "bind": "",
+     "bindSaveable": true
+    },
+    "scaleMode": "inherit",
+    "blocks": [],
+    "animations": {
+     "enter": {
+      "preset": "none",
+      "delayMs": 0,
+      "durationMs": 420,
+      "easing": "easeOut",
+      "distanceDp": 24
+     },
+     "tap": {
+      "preset": "none",
+      "scale": 0.94,
+      "durationMs": 140
+     },
+     "loop": {
+      "preset": "none",
+      "durationMs": 1800,
+      "amplitude": 6
+     }
+    }
+   },
+   {
+    "id": "iconbutton_2f48",
+    "type": "iconbutton",
+    "name": "Avatar",
+    "x": 32,
+    "y": 60,
+    "w": 52,
+    "h": 52,
+    "actionId": "",
+    "props": {
+     "text": "",
+     "bg": "#EEF2FF",
+     "bgEnd": "",
+     "gradientAngle": 135,
+     "fg": "#4F46E5",
+     "radius": 26,
+     "elevation": 0,
+     "borderWidth": 0,
+     "borderColor": "",
+     "opacity": 100,
+     "rotation": 0,
+     "fontSize": 22,
+     "bold": false,
+     "align": "left",
+     "placeholder": "",
+     "checked": true,
+     "value": 50,
+     "hidden": false,
+     "src": "",
+     "subtitle": "",
+     "trailing": "",
+     "icon": "★",
+     "items": "Option A,Option B,Option C",
+     "spacing": 8,
+     "padding": 12,
+     "bind": "",
+     "bindSaveable": true
+    },
+    "scaleMode": "inherit",
+    "blocks": [],
+    "animations": {
+     "enter": {
+      "preset": "none",
+      "delayMs": 0,
+      "durationMs": 420,
+      "easing": "easeOut",
+      "distanceDp": 24
+     },
+     "tap": {
+      "preset": "none",
+      "scale": 0.94,
+      "durationMs": 140
+     },
+     "loop": {
+      "preset": "none",
+      "durationMs": 1800,
+      "amplitude": 6
+     }
+    }
+   },
+   {
+    "id": "text_8928",
+    "type": "text",
+    "name": "Benutzername",
+    "x": 98,
+    "y": 60,
+    "w": 160,
+    "h": 26,
+    "actionId": "",
+    "props": {
+     "text": "Alex Lindner",
+     "bg": "#6750A4",
+     "bgEnd": "",
+     "gradientAngle": 135,
+     "fg": "#0F172A",
+     "radius": 12,
+     "elevation": 0,
+     "borderWidth": 0,
+     "borderColor": "",
+     "opacity": 100,
+     "rotation": 0,
+     "fontSize": 16,
+     "bold": true,
+     "align": "left",
+     "placeholder": "",
+     "checked": true,
+     "value": 50,
+     "hidden": false,
+     "src": "",
+     "subtitle": "",
+     "trailing": "",
+     "icon": "★",
+     "items": "Option A,Option B,Option C",
+     "spacing": 8,
+     "padding": 12,
+     "bind": "",
+     "bindSaveable": true
+    },
+    "scaleMode": "inherit",
+    "blocks": [],
+    "animations": {
+     "enter": {
+      "preset": "none",
+      "delayMs": 0,
+      "durationMs": 420,
+      "easing": "easeOut",
+      "distanceDp": 24
+     },
+     "tap": {
+      "preset": "none",
+      "scale": 0.94,
+      "durationMs": 140
+     },
+     "loop": {
+      "preset": "none",
+      "durationMs": 1800,
+      "amplitude": 6
+     }
+    }
+   },
+   {
+    "id": "badge_e989",
+    "type": "badge",
+    "name": "Pro-Badge",
+    "x": 98,
+    "y": 90,
+    "w": 82,
+    "h": 22,
+    "actionId": "",
+    "props": {
+     "text": "AKTIV",
+     "bg": "#EEF2FF",
+     "bgEnd": "",
+     "gradientAngle": 135,
+     "fg": "#4F46E5",
+     "radius": 11,
+     "elevation": 0,
+     "borderWidth": 0,
+     "borderColor": "",
+     "opacity": 100,
+     "rotation": 0,
+     "fontSize": 10,
+     "bold": true,
+     "align": "left",
+     "placeholder": "",
+     "checked": true,
+     "value": 50,
+     "hidden": false,
+     "src": "",
+     "subtitle": "",
+     "trailing": "",
+     "icon": "★",
+     "items": "Option A,Option B,Option C",
+     "spacing": 8,
+     "padding": 12,
+     "bind": "",
+     "bindSaveable": true
+    },
+    "scaleMode": "inherit",
+    "blocks": [],
+    "animations": {
+     "enter": {
+      "preset": "none",
+      "delayMs": 0,
+      "durationMs": 420,
+      "easing": "easeOut",
+      "distanceDp": 24
+     },
+     "tap": {
+      "preset": "none",
+      "scale": 0.94,
+      "durationMs": 140
+     },
+     "loop": {
+      "preset": "none",
+      "durationMs": 1800,
+      "amplitude": 6
+     }
+    }
+   }
+  ]
+ },
+ {
+  "id": "bottom_nav",
+  "startY": 40,
+  "themeId": "nordic_indigo",
+  "elements": [
+   {
+    "id": "bottombar_f175",
+    "type": "bottombar",
+    "name": "BottomBar",
+    "x": 0,
+    "y": 652,
+    "w": 360,
+    "h": 68,
+    "actionId": "",
+    "props": {
+     "text": "",
+     "bg": "#FFFFFF",
+     "bgEnd": "",
+     "gradientAngle": 135,
+     "fg": "#4F46E5",
+     "radius": 12,
+     "elevation": 0,
+     "borderWidth": 0,
+     "borderColor": "",
+     "opacity": 100,
+     "rotation": 0,
+     "fontSize": 16,
+     "bold": false,
+     "align": "left",
+     "placeholder": "",
+     "checked": true,
+     "value": 0,
+     "hidden": false,
+     "src": "",
+     "subtitle": "",
+     "trailing": "",
+     "icon": "★",
+     "items": "Start,Entdecken,Profil",
+     "spacing": 8,
+     "padding": 12,
+     "bind": "",
+     "bindSaveable": true
+    },
+    "scaleMode": "inherit",
+    "blocks": [],
+    "animations": {
+     "enter": {
+      "preset": "none",
+      "delayMs": 0,
+      "durationMs": 420,
+      "easing": "easeOut",
+      "distanceDp": 24
+     },
+     "tap": {
+      "preset": "none",
+      "scale": 0.94,
+      "durationMs": 140
+     },
+     "loop": {
+      "preset": "none",
+      "durationMs": 1800,
+      "amplitude": 6
+     }
+    }
+   }
+  ]
+ }
+]

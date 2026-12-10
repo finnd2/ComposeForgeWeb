@@ -1,0 +1,97 @@
+{
+  "id": "login_card",
+  "kind": "snippet",
+  "name": "Login-Formular-Block",
+  "category": "Formulare",
+  "description": "Karte mit E-Mail, Passwort und Button inkl. E-Mail-Validierung.",
+  "elements": [
+    {
+      "type": "card",
+      "id": "$uid:login-karte",
+      "name": "Login-Karte",
+      "x": 16,
+      "y": "$y",
+      "w": 328,
+      "h": 228,
+      "props": {
+        "bg": "$theme.surface",
+        "radius": "$theme.defaultRadius",
+        "elevation": 3,
+        "borderWidth": 1,
+        "borderColor": "$theme.outline"
+      },
+      "animations": {
+        "enter": {
+          "preset": "slideUp",
+          "delayMs": 40,
+          "durationMs": 400
+        }
+      }
+    },
+    {
+      "type": "textfield",
+      "id": "$uid:e-mail-feld",
+      "name": "E-Mail-Feld",
+      "x": 32,
+      "y": "$y+20",
+      "w": 296,
+      "h": 52,
+      "props": {
+        "fg": "$theme.outline",
+        "placeholder": "E-Mail-Adresse"
+      }
+    },
+    {
+      "type": "textfield",
+      "id": "$uid:passwort-feld",
+      "name": "Passwort-Feld",
+      "x": 32,
+      "y": "$y+84",
+      "w": 296,
+      "h": 52,
+      "props": {
+        "fg": "$theme.outline",
+        "placeholder": "Passwort"
+      }
+    },
+    {
+      "type": "button",
+      "id": "$uid:login-button",
+      "name": "Login-Button",
+      "x": 32,
+      "y": "$y+154",
+      "w": 296,
+      "h": 48,
+      "props": {
+        "text": "Anmelden",
+        "bg": "$theme.primary",
+        "fg": "$theme.onPrimary",
+        "bold": true
+      },
+      "blocks": [
+        {
+          "type": "validate_input",
+          "params": {
+            "targetEl": "$uid:e-mail-feld",
+            "rule": "email",
+            "errorMessage": "Gültige E-Mail erforderlich."
+          }
+        },
+        {
+          "type": "show_snackbar",
+          "params": {
+            "message": "Eingabe gültig!"
+          }
+        }
+      ],
+      "animations": {
+        "tap": {
+          "preset": "pressScale",
+          "scale": 0.95,
+          "durationMs": 120
+        }
+      },
+      "actionId": "snippet_login_click"
+    }
+  ]
+}

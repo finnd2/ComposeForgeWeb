@@ -1,0 +1,835 @@
+{
+  "id": "nordicshop",
+  "kind": "app",
+  "name": "NordicShop – Showcase",
+  "category": "E-Commerce",
+  "description": "Editorial Produkt-Showcase mit Warenkorb-Zähler, Gesamtsumme im AppState und animiertem Kassen-Screen.",
+  "accent": "#EA580C",
+  "highlights": [
+    "2 Screens",
+    "Warenkorb-State",
+    "Bestell-Dialog",
+    "Slide-Up-Kasse"
+  ],
+  "screens": [
+    {
+      "id": "scr_catalog",
+      "name": "Entdecken",
+      "bg": "#FFFBF7",
+      "statusBarsPadding": null,
+      "scrollable": true,
+      "transition": {
+        "type": "fade",
+        "durationMs": 260
+      },
+      "elements": [
+        {
+          "id": "sh_top",
+          "type": "topbar",
+          "name": "Shop-Header",
+          "x": 0,
+          "y": 24,
+          "w": 360,
+          "h": 58,
+          "actionId": "open_cart_click",
+          "props": {
+            "text": "Nordic Living",
+            "bg": "#FFFFFF",
+            "fg": "#1C1410",
+            "fontSize": 18,
+            "bold": true,
+            "trailing": "Warenkorb (${appState.cartCount})",
+            "icon": "✦"
+          },
+          "scaleMode": "inherit",
+          "blocks": [
+            {
+              "id": "auto_widget",
+              "kind": "prefab",
+              "type": "widget",
+              "comment": "",
+              "enabled": true,
+              "auto": true,
+              "params": {},
+              "code": "",
+              "imports": [],
+              "locals": [],
+              "state": [],
+              "slot": "event"
+            },
+            {
+              "id": "blk_1d29",
+              "kind": "prefab",
+              "type": "dispatch",
+              "comment": "",
+              "enabled": true,
+              "auto": true,
+              "params": {
+                "autoKind": "actionId"
+              },
+              "code": "",
+              "imports": [],
+              "locals": [],
+              "state": [],
+              "slot": "event"
+            },
+            {
+              "id": "blk_cc4c",
+              "kind": "prefab",
+              "type": "navigate",
+              "comment": "",
+              "enabled": true,
+              "auto": true,
+              "params": {
+                "connectionId": "c_sh_2"
+              },
+              "code": "",
+              "imports": [],
+              "locals": [],
+              "state": [],
+              "slot": "event"
+            }
+          ]
+        },
+        {
+          "id": "sh_banner",
+          "type": "card",
+          "name": "Promo-Banner",
+          "x": 16,
+          "y": 96,
+          "w": 328,
+          "h": 168,
+          "actionId": "",
+          "props": {
+            "bg": "#EA580C",
+            "bgEnd": "#E11D48",
+            "gradientAngle": 125,
+            "radius": 24,
+            "elevation": 6
+          },
+          "scaleMode": "inherit",
+          "blocks": [
+            {
+              "id": "auto_widget",
+              "kind": "prefab",
+              "type": "widget",
+              "comment": "",
+              "enabled": true,
+              "auto": true,
+              "params": {},
+              "code": "",
+              "imports": [],
+              "locals": [],
+              "state": [],
+              "slot": "event"
+            }
+          ],
+          "animations": {
+            "enter": {
+              "preset": "scale",
+              "delayMs": 40,
+              "durationMs": 440
+            }
+          }
+        },
+        {
+          "id": "sh_badge",
+          "type": "badge",
+          "name": "Neuheit",
+          "x": 32,
+          "y": 114,
+          "w": 92,
+          "h": 24,
+          "actionId": "",
+          "props": {
+            "text": "EDITION 26",
+            "bg": "#FFF7ED",
+            "fg": "#C2410C",
+            "fontSize": 10,
+            "bold": true
+          },
+          "scaleMode": "inherit",
+          "blocks": [
+            {
+              "id": "auto_widget",
+              "kind": "prefab",
+              "type": "widget",
+              "comment": "",
+              "enabled": true,
+              "auto": true,
+              "params": {},
+              "code": "",
+              "imports": [],
+              "locals": [],
+              "state": [],
+              "slot": "event"
+            }
+          ]
+        },
+        {
+          "id": "sh_hero_t",
+          "type": "text",
+          "name": "Produkt-Titel",
+          "x": 32,
+          "y": 148,
+          "w": 296,
+          "h": 34,
+          "actionId": "",
+          "props": {
+            "text": "Keramik-Lampe Alva",
+            "fontSize": 22,
+            "bold": true
+          },
+          "scaleMode": "inherit",
+          "blocks": [
+            {
+              "id": "auto_widget",
+              "kind": "prefab",
+              "type": "widget",
+              "comment": "",
+              "enabled": true,
+              "auto": true,
+              "params": {},
+              "code": "",
+              "imports": [],
+              "locals": [],
+              "state": [],
+              "slot": "event"
+            }
+          ],
+          "animations": {
+            "enter": {
+              "preset": "slideUp",
+              "delayMs": 120,
+              "durationMs": 400
+            }
+          }
+        },
+        {
+          "id": "sh_hero_sub",
+          "type": "text",
+          "name": "Produkt-Preis",
+          "x": 32,
+          "y": 184,
+          "w": 296,
+          "h": 26,
+          "actionId": "",
+          "props": {
+            "text": "Handgefertigt · 89 € inkl. Versand",
+            "fg": "#FFEDD5",
+            "fontSize": 14
+          },
+          "scaleMode": "inherit",
+          "blocks": [
+            {
+              "id": "auto_widget",
+              "kind": "prefab",
+              "type": "widget",
+              "comment": "",
+              "enabled": true,
+              "auto": true,
+              "params": {},
+              "code": "",
+              "imports": [],
+              "locals": [],
+              "state": [],
+              "slot": "event"
+            }
+          ]
+        },
+        {
+          "id": "sh_add_btn",
+          "type": "button",
+          "name": "In Warenkorb",
+          "x": 32,
+          "y": 218,
+          "w": 168,
+          "h": 34,
+          "actionId": "add_cart_click",
+          "props": {
+            "text": "In den Warenkorb",
+            "bg": "#FFFFFF",
+            "fg": "#C2410C",
+            "fontSize": 13,
+            "bold": true
+          },
+          "scaleMode": "inherit",
+          "blocks": [
+            {
+              "id": "auto_widget",
+              "kind": "prefab",
+              "type": "widget",
+              "comment": "",
+              "enabled": true,
+              "auto": true,
+              "params": {},
+              "code": "",
+              "imports": [],
+              "locals": [],
+              "state": [],
+              "slot": "event"
+            },
+            {
+              "id": "blk_27f0",
+              "kind": "prefab",
+              "type": "mutate_state",
+              "comment": "",
+              "enabled": true,
+              "auto": false,
+              "params": {
+                "name": "cartCount",
+                "op": "increment",
+                "amount": "1"
+              },
+              "code": "",
+              "imports": [],
+              "locals": [],
+              "state": [],
+              "slot": "event"
+            },
+            {
+              "id": "blk_df2d",
+              "kind": "prefab",
+              "type": "mutate_state",
+              "comment": "",
+              "enabled": true,
+              "auto": false,
+              "params": {
+                "name": "cartTotal",
+                "op": "increment",
+                "amount": "89"
+              },
+              "code": "",
+              "imports": [],
+              "locals": [],
+              "state": [],
+              "slot": "event"
+            },
+            {
+              "id": "blk_0b39",
+              "kind": "prefab",
+              "type": "show_snackbar",
+              "comment": "",
+              "enabled": true,
+              "auto": false,
+              "params": {
+                "message": "Keramik-Lampe zum Warenkorb hinzugefügt"
+              },
+              "code": "",
+              "imports": [],
+              "locals": [],
+              "state": [],
+              "slot": "event"
+            },
+            {
+              "id": "blk_c30a",
+              "kind": "prefab",
+              "type": "dispatch",
+              "comment": "",
+              "enabled": true,
+              "auto": true,
+              "params": {
+                "autoKind": "actionId"
+              },
+              "code": "",
+              "imports": [],
+              "locals": [],
+              "state": [],
+              "slot": "event"
+            }
+          ],
+          "animations": {
+            "tap": {
+              "preset": "pressScale",
+              "durationMs": 120
+            }
+          }
+        },
+        {
+          "id": "sh_p1",
+          "type": "listitem",
+          "name": "Produkt 1",
+          "x": 16,
+          "y": 284,
+          "w": 328,
+          "h": 72,
+          "actionId": "",
+          "props": {
+            "text": "Leinen-Kissen Sand",
+            "bg": "#FFFFFF",
+            "fg": "#1C1410",
+            "radius": 16,
+            "elevation": 2,
+            "subtitle": "45×45 cm · Bio-Leinen",
+            "trailing": "39 €",
+            "icon": "●"
+          },
+          "scaleMode": "inherit",
+          "blocks": [
+            {
+              "id": "auto_widget",
+              "kind": "prefab",
+              "type": "widget",
+              "comment": "",
+              "enabled": true,
+              "auto": true,
+              "params": {},
+              "code": "",
+              "imports": [],
+              "locals": [],
+              "state": [],
+              "slot": "event"
+            }
+          ],
+          "animations": {
+            "enter": {
+              "preset": "slideUp",
+              "delayMs": 220
+            }
+          }
+        },
+        {
+          "id": "sh_p2",
+          "type": "listitem",
+          "name": "Produkt 2",
+          "x": 16,
+          "y": 368,
+          "w": 328,
+          "h": 72,
+          "actionId": "",
+          "props": {
+            "text": "Eichenholz-Tablett",
+            "bg": "#FFFFFF",
+            "fg": "#1C1410",
+            "radius": 16,
+            "elevation": 2,
+            "subtitle": "Geölt · Handarbeit",
+            "trailing": "54 €",
+            "icon": "●"
+          },
+          "scaleMode": "inherit",
+          "blocks": [
+            {
+              "id": "auto_widget",
+              "kind": "prefab",
+              "type": "widget",
+              "comment": "",
+              "enabled": true,
+              "auto": true,
+              "params": {},
+              "code": "",
+              "imports": [],
+              "locals": [],
+              "state": [],
+              "slot": "event"
+            }
+          ],
+          "animations": {
+            "enter": {
+              "preset": "slideUp",
+              "delayMs": 300
+            }
+          }
+        },
+        {
+          "id": "sh_go_cart",
+          "type": "button",
+          "name": "Zur Kasse",
+          "x": 16,
+          "y": 464,
+          "w": 328,
+          "h": 48,
+          "actionId": "",
+          "props": {
+            "text": "Warenkorb öffnen (${appState.cartCount} · ${appState.cartTotal} €)",
+            "bg": "#EA580C",
+            "radius": 16,
+            "elevation": 4,
+            "bold": true
+          },
+          "scaleMode": "inherit",
+          "blocks": [
+            {
+              "id": "auto_widget",
+              "kind": "prefab",
+              "type": "widget",
+              "comment": "",
+              "enabled": true,
+              "auto": true,
+              "params": {},
+              "code": "",
+              "imports": [],
+              "locals": [],
+              "state": [],
+              "slot": "event"
+            },
+            {
+              "id": "blk_de51",
+              "kind": "prefab",
+              "type": "navigate",
+              "comment": "",
+              "enabled": true,
+              "auto": true,
+              "params": {
+                "connectionId": "c_sh_1"
+              },
+              "code": "",
+              "imports": [],
+              "locals": [],
+              "state": [],
+              "slot": "event"
+            }
+          ],
+          "animations": {
+            "tap": {
+              "preset": "pressScale",
+              "scale": 0.95,
+              "durationMs": 120
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "scr_checkout",
+      "name": "Kasse",
+      "bg": "#FFFBF7",
+      "statusBarsPadding": null,
+      "scrollable": false,
+      "transition": {
+        "type": "slideUp",
+        "durationMs": 300
+      },
+      "elements": [
+        {
+          "id": "ch_top",
+          "type": "topbar",
+          "name": "Kasse-Header",
+          "x": 0,
+          "y": 24,
+          "w": 360,
+          "h": 58,
+          "actionId": "",
+          "props": {
+            "text": "Warenkorb",
+            "bg": "#FFFFFF",
+            "fg": "#1C1410",
+            "fontSize": 18,
+            "bold": true,
+            "icon": "←"
+          },
+          "scaleMode": "inherit",
+          "blocks": [
+            {
+              "id": "auto_widget",
+              "kind": "prefab",
+              "type": "widget",
+              "comment": "",
+              "enabled": true,
+              "auto": true,
+              "params": {},
+              "code": "",
+              "imports": [],
+              "locals": [],
+              "state": [],
+              "slot": "event"
+            },
+            {
+              "id": "blk_fc8b",
+              "kind": "prefab",
+              "type": "popBackStack",
+              "comment": "",
+              "enabled": true,
+              "auto": true,
+              "params": {
+                "connectionId": "c_sh_3"
+              },
+              "code": "",
+              "imports": [],
+              "locals": [],
+              "state": [],
+              "slot": "event"
+            }
+          ]
+        },
+        {
+          "id": "ch_card",
+          "type": "card",
+          "name": "Summe-Karte",
+          "x": 16,
+          "y": 104,
+          "w": 328,
+          "h": 136,
+          "actionId": "",
+          "props": {
+            "bg": "#FFFFFF",
+            "radius": 20,
+            "elevation": 3,
+            "borderWidth": 1,
+            "borderColor": "#FED7AA"
+          },
+          "scaleMode": "inherit",
+          "blocks": [
+            {
+              "id": "auto_widget",
+              "kind": "prefab",
+              "type": "widget",
+              "comment": "",
+              "enabled": true,
+              "auto": true,
+              "params": {},
+              "code": "",
+              "imports": [],
+              "locals": [],
+              "state": [],
+              "slot": "event"
+            }
+          ]
+        },
+        {
+          "id": "ch_sum_t",
+          "type": "text",
+          "name": "Gesamtsumme",
+          "x": 32,
+          "y": 124,
+          "w": 296,
+          "h": 32,
+          "actionId": "",
+          "props": {
+            "text": "Gesamt: ${appState.cartTotal} €",
+            "fg": "#1C1410",
+            "fontSize": 24,
+            "bold": true
+          },
+          "scaleMode": "inherit",
+          "blocks": [
+            {
+              "id": "auto_widget",
+              "kind": "prefab",
+              "type": "widget",
+              "comment": "",
+              "enabled": true,
+              "auto": true,
+              "params": {},
+              "code": "",
+              "imports": [],
+              "locals": [],
+              "state": [],
+              "slot": "event"
+            }
+          ]
+        },
+        {
+          "id": "ch_sum_sub",
+          "type": "text",
+          "name": "Artikelanzahl",
+          "x": 32,
+          "y": 164,
+          "w": 296,
+          "h": 24,
+          "actionId": "",
+          "props": {
+            "text": "${appState.cartCount} Artikel · Kostenloser Versand",
+            "fg": "#78716C",
+            "fontSize": 13
+          },
+          "scaleMode": "inherit",
+          "blocks": [
+            {
+              "id": "auto_widget",
+              "kind": "prefab",
+              "type": "widget",
+              "comment": "",
+              "enabled": true,
+              "auto": true,
+              "params": {},
+              "code": "",
+              "imports": [],
+              "locals": [],
+              "state": [],
+              "slot": "event"
+            }
+          ]
+        },
+        {
+          "id": "ch_order",
+          "type": "button",
+          "name": "Bestellen",
+          "x": 16,
+          "y": 264,
+          "w": 328,
+          "h": 50,
+          "actionId": "confirm_order_click",
+          "props": {
+            "text": "Jetzt bestellen",
+            "bg": "#EA580C",
+            "bgEnd": "#E11D48",
+            "gradientAngle": 90,
+            "radius": 16,
+            "elevation": 5,
+            "bold": true
+          },
+          "scaleMode": "inherit",
+          "blocks": [
+            {
+              "id": "auto_widget",
+              "kind": "prefab",
+              "type": "widget",
+              "comment": "",
+              "enabled": true,
+              "auto": true,
+              "params": {},
+              "code": "",
+              "imports": [],
+              "locals": [],
+              "state": [],
+              "slot": "event"
+            },
+            {
+              "id": "blk_e55b",
+              "kind": "prefab",
+              "type": "show_dialog",
+              "comment": "",
+              "enabled": true,
+              "auto": false,
+              "params": {
+                "title": "Bestellung bestätigt",
+                "message": "Vielen Dank! Deine Bestellung wird heute noch verpackt.",
+                "confirmLabel": "Fertig",
+                "cancelLabel": "Schließen"
+              },
+              "code": "",
+              "imports": [],
+              "locals": [],
+              "state": [],
+              "slot": "event"
+            },
+            {
+              "id": "blk_8eeb",
+              "kind": "prefab",
+              "type": "set_state",
+              "comment": "",
+              "enabled": true,
+              "auto": false,
+              "params": {
+                "name": "cartCount",
+                "value": "0"
+              },
+              "code": "",
+              "imports": [],
+              "locals": [],
+              "state": [],
+              "slot": "event"
+            },
+            {
+              "id": "blk_4d6b",
+              "kind": "prefab",
+              "type": "set_state",
+              "comment": "",
+              "enabled": true,
+              "auto": false,
+              "params": {
+                "name": "cartTotal",
+                "value": "0"
+              },
+              "code": "",
+              "imports": [],
+              "locals": [],
+              "state": [],
+              "slot": "event"
+            },
+            {
+              "id": "blk_ddc0",
+              "kind": "prefab",
+              "type": "dispatch",
+              "comment": "",
+              "enabled": true,
+              "auto": true,
+              "params": {
+                "autoKind": "actionId"
+              },
+              "code": "",
+              "imports": [],
+              "locals": [],
+              "state": [],
+              "slot": "event"
+            }
+          ],
+          "animations": {
+            "tap": {
+              "preset": "pressScale",
+              "durationMs": 120
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "document": {
+    "schemaVersion": 4,
+    "name": "NordicShop",
+    "packageName": "com.example.nordicshop",
+    "scaleMode": "proportional",
+    "device": {
+      "w": 360,
+      "h": 720
+    },
+    "grid": 8,
+    "startScreen": "scr_catalog",
+    "statusBarsPadding": true,
+    "plugins": {
+      "enabled": [],
+      "custom": []
+    },
+    "theme": {
+      "presetId": "sunset_coral",
+      "darkMode": false,
+      "primary": "#EA580C",
+      "onPrimary": "#FFFFFF",
+      "secondary": "#E11D48",
+      "background": "#FFFBF7",
+      "surface": "#FFFFFF",
+      "surfaceVariant": "#FFEDD5",
+      "onSurface": "#1C1410",
+      "outline": "#FED7AA",
+      "defaultRadius": 20
+    },
+    "sharedState": [
+      {
+        "id": "st_cart",
+        "name": "cartCount",
+        "type": "Int",
+        "initial": "1",
+        "persisted": true
+      },
+      {
+        "id": "st_total",
+        "name": "cartTotal",
+        "type": "Int",
+        "initial": "89",
+        "persisted": true
+      }
+    ],
+    "components": [],
+    "connections": [
+      {
+        "id": "c_sh_1",
+        "from": "sh_go_cart",
+        "action": "navigate",
+        "targetScreen": "scr_checkout"
+      },
+      {
+        "id": "c_sh_2",
+        "from": "sh_top",
+        "action": "navigate",
+        "targetScreen": "scr_checkout"
+      },
+      {
+        "id": "c_sh_3",
+        "from": "ch_top",
+        "action": "popBackStack"
+      }
+    ],
+    "extensions": {}
+  }
+}

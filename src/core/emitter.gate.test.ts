@@ -9,7 +9,7 @@ import { describe, it, expect } from 'vitest';
 import { exportKotlinCompose } from './kotlinExporter';
 import { androidProjectFiles } from './androidTemplate';
 import { formatLintIssues, lintEmittedFiles } from './emitterLint';
-import { allElements } from './model';
+import { allElements, type Project } from './model';
 import { createDemoProject } from './demo';
 import { APP_TEMPLATES } from './templates';
 import { buildWidgetCatalogProject, buildBlockCatalogProjects } from './__fixtures__/catalog';
@@ -18,12 +18,22 @@ import { buildWidgetCatalogProject, buildBlockCatalogProjects } from './__fixtur
 function gate(project: ReturnType<typeof createDemoProject>) {
   const files = [...exportKotlinCompose(project), ...androidProjectFiles(project)];
   const elementIds = allElements(project).map((e) => e.id);
-  const all = lintEmittedFiles(files, { elementIds, includeWarnings: true });
+  // P1.4: the declared resources come from the same export, so "referenced but not declared" is a
+  // blocking check here rather than something that surfaces as an aapt error in Android Studio.
+  const declaredStrings = [
+    ...stringsFileOf(project).matchAll(/<string name="([^"]+)"/g),
+  ].map((m) => m[1]);
+  const all = lintEmittedFiles(files, { elementIds, declaredStrings, includeWarnings: true });
   return {
     blocking: all.filter((i) => i.severity === 'error'),
     advisory: all.filter((i) => i.severity === 'warning'),
     report: formatLintIssues(all),
   };
+}
+
+function stringsFileOf(project: Project): string {
+  const file = androidProjectFiles(project).find((f) => f.path.endsWith('res/values/strings.xml'));
+  return file?.code ?? '';
 }
 
 describe('export gate', () => {
@@ -53,6 +63,19 @@ describe('export gate', () => {
     expect(all.filter((i) => i.severity === 'error')).toHaveLength(0);
     expect(all.filter((i) => i.severity === 'warning')).toHaveLength(1);
     expect(project.screens.length).toBeGreaterThan(0);
+  });
+
+  it('blocks a resource reference that the export never declares', () => {
+    const result = lintEmittedFiles(
+      [{ path: 'A.kt', code: 'Text(stringResource(R.string.ghost_label))' }],
+      { declaredStrings: ['app_name', 'screen_main_el_x_text'] },
+    );
+    expect(result.map((i) => i.rule)).toContain('undeclared-string');
+  });
+
+  it('blocks an Android-illegal resource name', () => {
+    const result = lintEmittedFiles([], { declaredStrings: ['1_starts_with_digit', 'Screen-Upper'] });
+    expect(result.filter((i) => i.rule === 'invalid-string-name')).toHaveLength(2);
   });
 
   it('blocks on the three failure classes that break a real build', () => {

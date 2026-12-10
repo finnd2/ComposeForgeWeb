@@ -18,6 +18,7 @@ import {
   emitSlider,
   emitCard,
   emitImage,
+  emitLazyList,
   emitDivider,
   emitProgress,
   emitTopBar,
@@ -57,7 +58,7 @@ export const WIDGET_DEFS: WidgetDef[] = [
     event: 'change',
     acceptsText: true,
     emit: emitTextField,
-    state: (el) => [`var input_${el.id} by remember { mutableStateOf("") }`],
+    binding: { type: 'String', initial: () => '""' },
   },
   {
     type: 'button',
@@ -106,7 +107,7 @@ export const WIDGET_DEFS: WidgetDef[] = [
     event: 'toggle',
     acceptsText: false,
     emit: emitSwitch,
-    state: (el) => [`var checked_${el.id} by remember { mutableStateOf(${el.props.checked ? 'true' : 'false'}) }`],
+    binding: { type: 'Boolean', initial: (el) => (el.props.checked ? 'true' : 'false') },
   },
   {
     type: 'checkbox',
@@ -119,7 +120,7 @@ export const WIDGET_DEFS: WidgetDef[] = [
     event: 'toggle',
     acceptsText: false,
     emit: emitCheckbox,
-    state: (el) => [`var checked_${el.id} by remember { mutableStateOf(${el.props.checked ? 'true' : 'false'}) }`],
+    binding: { type: 'Boolean', initial: (el) => (el.props.checked ? 'true' : 'false') },
   },
   {
     type: 'slider',
@@ -132,7 +133,7 @@ export const WIDGET_DEFS: WidgetDef[] = [
     event: 'change',
     acceptsText: false,
     emit: emitSlider,
-    state: (el) => [`var value_${el.id} by remember { mutableStateOf(${kNum(el.props.value / 100)}f) }`],
+    binding: { type: 'Float', initial: (el) => `${kNum(el.props.value / 100)}f` },
   },
   {
     type: 'card',
@@ -229,9 +230,10 @@ export const WIDGET_DEFS: WidgetDef[] = [
     event: 'change',
     acceptsText: false,
     emit: emitBottomBar,
-    state: (el) => [
-      `var selected_${el.id} by remember { mutableIntStateOf(${Math.max(0, Math.round(Number(el.props.value ?? 0)))}) }`,
-    ],
+    binding: {
+      type: 'Int',
+      initial: (el) => String(Math.max(0, Math.round(Number(el.props.value ?? 0)))),
+    },
   },
   {
     type: 'chip',
@@ -244,7 +246,7 @@ export const WIDGET_DEFS: WidgetDef[] = [
     event: 'toggle',
     acceptsText: true,
     emit: emitChip,
-    state: (el) => [`var checked_${el.id} by remember { mutableStateOf(${el.props.checked ? 'true' : 'false'}) }`],
+    binding: { type: 'Boolean', initial: (el) => (el.props.checked ? 'true' : 'false') },
   },
   {
     type: 'radiogroup',
@@ -257,9 +259,10 @@ export const WIDGET_DEFS: WidgetDef[] = [
     event: 'change',
     acceptsText: false,
     emit: emitRadioGroup,
-    state: (el) => [
-      `var selected_${el.id} by remember { mutableIntStateOf(${Math.max(0, Math.round(Number(el.props.value ?? 0)))}) }`,
-    ],
+    binding: {
+      type: 'Int',
+      initial: (el) => String(Math.max(0, Math.round(Number(el.props.value ?? 0)))),
+    },
   },
   {
     type: 'badge',
@@ -304,6 +307,22 @@ export const WIDGET_DEFS: WidgetDef[] = [
     event: 'click',
     acceptsText: true,
     emit: emitListItem,
+  },
+  {
+    type: 'lazy-list',
+    label: 'Lazy-Liste',
+    category: 'Container & Medien',
+    w: 320,
+    h: 240,
+    props: { text: 'Eintrag', fg: '#1C1B1F', subtitle: '', fontSize: 14, spacing: 8 },
+    fields: ['text', 'subtitle', 'fontSize', 'spacing', 'fg'],
+    event: '',
+    acceptsText: true,
+    emit: emitLazyList,
+    // No `binding` slot on purpose: a lazy list has no scalar local state. It reads the list state
+    // variable it is bound to, and renders its template once when unbound.
+    // Optional `itemComponentId` (not a field, set from the inspector) turns the list into a
+    // Repeater: every record renders the component master instead of the plain text row.
   },
 ];
 
