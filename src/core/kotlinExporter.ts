@@ -25,7 +25,7 @@ import {
   type ScreenTransition,
 } from './motion';
 import { getEnabledPluginBlocks, getEnabledPluginWidgets } from './plugins';
-import { compileConditionToKotlin } from './previewRuntime';
+import { compileConditionToKotlin } from './visibility';
 import { DATA_HELPERS_FILE, generateDataHelpersKotlin } from './dataHelpers';
 import { generateAppThemeKotlin } from './theme';
 import {
@@ -926,7 +926,7 @@ function generateScreen(
       }
     }
 
-    const condExpr = compileConditionToKotlin(el.visibleWhen, knownStateNames);
+    const condExpr = compileConditionToKotlin(el.visibleWhen);
     const hasVisToggle = visTargets.has(el.id);
     if (hasVisToggle || condExpr) {
       const fullCond =

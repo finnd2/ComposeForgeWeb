@@ -5,6 +5,11 @@
 
 import type { StateVar, StateVarType } from './model';
 import { kIdent } from './registry';
+import {
+  compileConditionToKotlin as compileExpr,
+  isConditionVisible,
+  isValidCondition,
+} from './visibility';
 
 export type RuntimePrimitive = string | boolean | number;
 
@@ -59,122 +64,34 @@ function parseTokenValue(raw: string, state: Record<string, RuntimePrimitive>): 
 }
 
 /**
- * Evaluates a lightweight conditional expression against shared AppState values.
- * Supports:
- * - bare boolean: `isLoggedIn` or `appState.isLoggedIn`
- * - negation: `!isLoading` or `!appState.isLoading`
- * - comparisons: `==`, `!=`, `>=`, `<=`, `>`, `<`
- * - simple conjunction / disjunction: `&&`, `||`
+ * Visibility expressions now live in `core/visibility.ts` — one grammar, one evaluator, one Kotlin
+ * transpiler, with a parity test that compares the two.
+ *
+ * These wrappers remain because the preview and the validator have called these names since P0, and
+ * renaming them would churn every call site for no behavioural gain. They are **delegates**, not
+ * re-exports: the deprecation is visible here, and the old implementations are deleted rather than
+ * left as a tempting alternative.
  */
+
+/** @deprecated Use `evaluateCondition` from `core/visibility`. Kept as a delegating alias. */
 export function evaluateVisibilityCondition(
   expr: string | undefined | null,
   state: Record<string, RuntimePrimitive>,
 ): boolean {
-  const trimmed = (expr ?? '').trim();
-  if (!trimmed) return true;
-
-  // Handle OR (||) lowest precedence
-  if (trimmed.includes('||')) {
-    return trimmed
-      .split('||')
-      .some((part) => evaluateVisibilityCondition(part, state));
-  }
-  // Handle AND (&&)
-  if (trimmed.includes('&&')) {
-    return trimmed
-      .split('&&')
-      .every((part) => evaluateVisibilityCondition(part, state));
-  }
-
-  const cmpMatch = trimmed.match(/^(.+?)\s*(==|!=|>=|<=|>|<)\s*(.+)$/);
-  if (cmpMatch) {
-    const left = parseTokenValue(cmpMatch[1], state);
-    const op = cmpMatch[2];
-    const right = parseTokenValue(cmpMatch[3], state);
-    switch (op) {
-      case '==':
-        return left === right || String(left) === String(right);
-      case '!=':
-        return left !== right && String(left) !== String(right);
-      case '>':
-        return Number(left) > Number(right);
-      case '<':
-        return Number(left) < Number(right);
-      case '>=':
-        return Number(left) >= Number(right);
-      case '<=':
-        return Number(left) <= Number(right);
-      default:
-        return true;
-    }
-  }
-
-  if (trimmed.startsWith('!')) {
-    return !evaluateVisibilityCondition(trimmed.slice(1), state);
-  }
-
-  const val = parseTokenValue(trimmed, state);
-  if (typeof val === 'boolean') return val;
-  if (typeof val === 'number') return val !== 0;
-  return val.length > 0 && val !== 'false' && val !== '0';
+  return isConditionVisible(expr, state);
 }
 
-/**
- * Structural check for a user-entered visibility expression.
- *
- * The evaluator is deliberately forgiving (it falls back to truthiness), which is right for the
- * preview but useless as a gate: `status ==` would silently evaluate. This checks the *grammar* so
- * validation can refuse an expression the exporter cannot translate to Kotlin.
- */
+/** @deprecated Use `isValidCondition` from `core/visibility`. */
 export function isValidVisibleWhen(expr: string | undefined | null): boolean {
-  const trimmed = (expr ?? '').trim();
-  if (!trimmed) return true;
-  // Empty or doubled operands anywhere mean the author stopped typing or mis-typed.
-  if (/(\|\||&&|==|!=|>=|<=|>|<)\s*$/.test(trimmed)) return false;
-  if (/^\s*(\|\||&&|==|!=|>=|<=|>|<)/.test(trimmed)) return false;
-  // Two operators in a row, ignoring a leading negation: `a && &&b`, `count > > 3`.
-  if (/(\|\||&&|==|!=|>=|<=|>|<)\s*(\|\||&&|==|!=|>=|<=|>|<)/.test(trimmed)) return false;
-  // A quoted string must be closed.
-  const quotes = (trimmed.match(/"/g) ?? []).length;
-  if (quotes % 2 !== 0) return false;
-  // Parens must balance.
-  let depth = 0;
-  for (const ch of trimmed) {
-    if (ch === '(') depth += 1;
-    if (ch === ')') { depth -= 1; if (depth < 0) return false; }
-  }
-  if (depth !== 0) return false;
-  // Any identifier-like token must be a plain identifier (optionally negated).
-  const tokens = trimmed.replace(/"[^"]*"/g, '""').match(/[A-Za-z_][A-Za-z0-9_]*/g) ?? [];
-  return tokens.every((token) => IDENT_TOKEN_RE.test(token) && !RESERVED.has(token));
+  return isValidCondition(expr);
 }
 
-const IDENT_TOKEN_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
-const RESERVED = new Set(['true', 'false', 'null', 'let', 'fun']);
-
-/**
- * Rewrites a user-entered visibility expression into valid Kotlin referencing `appState.<ident>`.
- * Example: `status == "aktiv" && !isHidden` -> `appState.status == "aktiv" && !appState.isHidden`
- */
+/** @deprecated Use `compileConditionToKotlin` from `core/visibility` (no state list needed). */
 export function compileConditionToKotlin(
   expr: string | undefined | null,
-  knownStateNames: string[],
+  _knownStateNames?: string[],
 ): string | null {
-  const trimmed = (expr ?? '').trim();
-  if (!trimmed) return null;
-  const known = new Set(knownStateNames.map((n) => kIdent(n)));
-  if (known.size === 0) return trimmed;
-
-  // Replace identifiers outside of double-quoted strings with appState.<ident> when not already prefixed
-  const parts = trimmed.split(/("(?:\\.|[^"\\])*")/g);
-  return parts
-    .map((segment, idx) => {
-      if (idx % 2 === 1) return segment; // string literal
-      return segment.replace(/(?<!appState\.)\b([A-Za-z_][A-Za-z0-9_]*)\b/g, (match) =>
-        known.has(match) ? `appState.${match}` : match,
-      );
-    })
-    .join('');
+  return compileExpr(expr);
 }
 
 /**

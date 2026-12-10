@@ -15,9 +15,9 @@ import {
   type Project,
   type Screen,
 } from './model';
-import { BLOCK_MAP } from './registry';
+import { BLOCK_MAP, kIdent } from './registry';
 import { getEnabledPluginBlocks } from './plugins';
-import { isValidVisibleWhen } from './previewRuntime';
+import { conditionIdentifiers, isValidCondition } from './visibility';
 import { resolveBinding } from './bindings';
 import { findComponent } from './model';
 
@@ -35,7 +35,9 @@ export type ValidationCode =
   | 'block-target-missing'
   | 'block-unknown-type'
   | 'block-unknown-state'
+  | 'block-op-type-mismatch'
   | 'invalid-visible-when'
+  | 'unknown-state-in-condition'
   | 'element-out-of-bounds'
   | 'container-cycle'
   | 'invalid-package-name'
@@ -70,7 +72,7 @@ export interface ValidateOptions {
 
 export function validateProject(project: Project, options: ValidateOptions = {}): ValidationIssue[] {
   const issues: ValidationIssue[] = [];
-  const isExpressionValid = options.isExpressionValid ?? isValidVisibleWhen;
+  const isExpressionValid = options.isExpressionValid ?? isValidCondition;
 
   // ── identity ───────────────────────────────────────────────────────────────
   const seenIds = new Map<string, string>();
@@ -118,6 +120,8 @@ export function validateProject(project: Project, options: ValidateOptions = {})
 
   // ── shared state ──────────────────────────────────────────────────────────
   const stateNames = new Set<string>();
+  // Conditions reference `appState.<ident>`, so compare against the *sanitised* names.
+  const declaredStateNames = new Set(project.sharedState.map((sv) => kIdent(sv.name)));
   for (const sv of project.sharedState) {
     if (!sv.name.trim()) {
       issues.push({
@@ -200,6 +204,19 @@ export function validateProject(project: Project, options: ValidateOptions = {})
           screenId: screen.id,
           elementId: el.id,
         });
+      } else if (el.visibleWhen && el.visibleWhen.trim()) {
+        // A condition that reads a name the project never declared cannot compile: Kotlin would see
+        // `appState.<name>` on an AppState without that property. Catching it here names the element.
+        for (const name of conditionIdentifiers(el.visibleWhen)) {
+          if (declaredStateNames.has(kIdent(name))) continue;
+          issues.push({
+            severity: 'error',
+            code: 'unknown-state-in-condition',
+            message: `The visibility condition on "${el.name}" reads "${name}", which is not a declared shared state.`,
+            screenId: screen.id,
+            elementId: el.id,
+          });
+        }
       }
 
       // Binding problems are errors, not warnings: a text field bound to a Boolean compiles fine and
@@ -276,6 +293,22 @@ export function validateProject(project: Project, options: ValidateOptions = {})
               elementId: el.id,
               blockId: block.id,
             });
+          }
+          // `mutate_state` with `op: toggle` emits `appState.x = !appState.x`. For an Int or String
+          // that is a Kotlin compile error, and the preview used to "helpfully" turn the value into a
+          // Boolean — so the studio showed a toggle that the app could never compile.
+          if (block.type === 'mutate_state' && (block.params.op ?? 'increment') === 'toggle') {
+            const decl = project.sharedState.find((sv) => kIdent(sv.name) === kIdent(name));
+            if (decl && decl.type !== 'Boolean') {
+              issues.push({
+                severity: 'error',
+                code: 'block-op-type-mismatch',
+                message: `Block "mutate_state" on "${el.name}" toggles "${decl.name}", which is ${decl.type}. Toggle needs Boolean — use +1/-1 or clear instead.`,
+                screenId: screen.id,
+                elementId: el.id,
+                blockId: block.id,
+              });
+            }
           }
         }
       }

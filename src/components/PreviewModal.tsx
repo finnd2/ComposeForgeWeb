@@ -13,12 +13,18 @@ import {
   getScreenTimelineDuration,
   hasAnyAnimation,
 } from '../core/motion';
+import { isConditionVisible } from '../core/visibility';
+import {
+  applyNav,
+  isElementActionable,
+  runTransition,
+  type RuntimeState,
+} from '../core/previewExecutor';
 import {
   applyStateMutation,
   createInitialSharedStateMap,
   evaluateInputValidation,
   evaluateStateAssignment,
-  evaluateVisibilityCondition,
   formatRuntimeValueForDisplay,
   interpolateAppStateText,
   type RuntimePrimitive,
@@ -32,13 +38,6 @@ interface PreviewModalProps {
   project: Project;
   mediaVersion?: number;
   onClose: () => void;
-}
-
-interface RuntimeState {
-  hidden?: boolean;
-  text?: string;
-  checked?: boolean;
-  value?: number;
 }
 
 interface ActiveDialog {
@@ -220,7 +219,9 @@ export const PreviewModal: React.FC<PreviewModalProps> = ({
       rt[el.id]?.hidden !== undefined ? Boolean(rt[el.id].hidden) : Boolean(el.props.hidden);
     if (manualHidden) return true;
     if (el.visibleWhen && el.visibleWhen.trim()) {
-      return !evaluateVisibilityCondition(el.visibleWhen, st);
+      // Same evaluator the exporter's Kotlin is proven against (see visibility.parity.test.ts).
+      // An undecidable condition shows the element: hiding content on a typo is worse than showing it.
+      return !isConditionVisible(el.visibleWhen, st);
     }
     return false;
   };
@@ -271,224 +272,95 @@ export const PreviewModal: React.FC<PreviewModalProps> = ({
     setRuntime((prev) => ({ ...prev, [el.id]: { ...(prev[el.id] ?? {}), [key]: val } }));
   };
 
-  const isActionable = (el: Element) =>
-    Boolean(
-      el.actionId ||
-        el.type === 'switch' ||
-        el.type === 'checkbox' ||
-        el.type === 'chip' ||
-        el.type === 'bottombar' ||
-        el.type === 'radiogroup' ||
-        el.animations?.tap.preset !== 'none' ||
-        project.connections.some((c) => c.from === el.id) ||
-        el.blocks.some((b) => b.enabled && !b.auto && b.type !== 'widget'),
-    );
+  const isActionable = (el: Element) => isElementActionable(project, el);
 
-  const executeBlocksAndNav = (
+  /**
+   * Runs one element's logic through the shared interpreter.
+   *
+   * All the *behaviour* moved to `core/previewExecutor.ts` (one implementation, covered by
+   * `block.parity.test.ts`). What stays here is React plumbing: pushing the resulting state into
+   * component state and performing the side effects that need the outside world.
+   *
+   * This closure is re-created every render, so `applyResult` must never be called from an async
+   * continuation — the `http_get` handler does its own `setSharedState` for that reason.
+   */
+  const runLogic = (
     el: Element,
     blocksToRun: Block[],
     runConnections: boolean,
     baseRt: Record<string, RuntimeState>,
     baseShared: Record<string, RuntimePrimitive>,
   ) => {
-    const messages: string[] = [];
-    const nextRt: Record<string, RuntimeState> = { ...baseRt };
-    const nextShared: Record<string, RuntimePrimitive> = { ...baseShared };
-    let sharedChanged = false;
-    let navEffect:
-      | { mode: 'navigate'; targetId: string }
-      | { mode: 'popBackStack' }
-      | { mode: 'navigateAndClear'; targetId: string }
-      | null = null;
+    const result = runTransition({
+      project,
+      element: el,
+      blocks: blocksToRun,
+      runConnections,
+      runtime: baseRt,
+      shared: baseShared,
+      backStack,
+      textOf: (e, rt) => textFor(e, rt),
+      checkedOf: (e, rt) => checkedFor(e, rt),
+      isActionable: (e) => isActionable(e),
+    });
 
-    if (runConnections && el.actionId) {
-      messages.push(`actions.dispatch("${el.actionId}")`);
+    if (result.runtimeChanged) setRuntime(result.runtime);
+    if (result.sharedChanged) setSharedState(result.shared);
+    if (result.nav) {
+      const nav = result.nav;
+      setBackStack((prev) => applyNav(prev, nav));
     }
+    if (result.messages.length > 0) appendLog(result.messages);
 
-    // 1. Evaluate enabled non-auto blocks in exact sequence
-    for (let i = 0; i < blocksToRun.length; i++) {
-      const blk = blocksToRun[i];
-      if (blk.type === 'validate_input') {
-        const target = findElement(project, blk.params.targetEl || '');
-        const rawVal = target ? textFor(target, nextRt) : '';
-        const rule = (blk.params.rule || 'required') as 'required' | 'email' | 'min6' | 'number';
-        const res = evaluateInputValidation(rawVal, rule);
-        if (!res.valid) {
-          const errMsg = blk.params.errorMessage || res.defaultMessage;
-          messages.push(`validate_input(${target?.name ?? '?'}): FEHLER – ${errMsg}`);
-          triggerTapFx(el.id, 'shake', 320);
-          showSnackbarMsg(errMsg, true);
-          appendLog(messages);
-          return;
-        }
-        messages.push(`validate_input(${target?.name ?? '?'}): OK`);
-      } else if (blk.type === 'show_dialog') {
-        const remaining = blocksToRun.slice(i + 1);
-        const title = interpolateAppStateText(blk.params.title || 'Bestätigen', nextShared);
-        const message = interpolateAppStateText(blk.params.message || 'Möchtest du fortfahren?', nextShared);
-        const confirmLabel = blk.params.confirmLabel || 'OK';
-        const cancelLabel = blk.params.cancelLabel || 'Abbrechen';
-        messages.push(`AlertDialog("${title}")`);
-        setRuntime(nextRt);
-        if (sharedChanged) setSharedState(nextShared);
-        appendLog(messages);
+    let dialogShown = false;
+    for (const effect of result.sideEffects) {
+      if (effect.kind === 'snackbar') {
+        showSnackbarMsg(effect.message, effect.isError);
+        continue;
+      }
+      if (effect.kind === 'validation-failed') {
+        triggerTapFx(effect.shakeElementId, 'shake', 320);
+        showSnackbarMsg(effect.message, true);
+        continue;
+      }
+      if (effect.kind === 'dialog') {
+        dialogShown = true;
         setActiveDialog({
-          title,
-          message,
-          confirmLabel,
-          cancelLabel,
+          title: effect.title,
+          message: effect.message,
+          confirmLabel: effect.confirmLabel,
+          cancelLabel: effect.cancelLabel,
           onConfirm: () => {
             setActiveDialog(null);
-            executeBlocksAndNav(el, remaining, runConnections, nextRt, nextShared);
+            runLogic(el, effect.remaining, runConnections, result.runtime, result.shared);
           },
         });
-        return;
-      } else if (blk.type === 'log') {
-        messages.push(`Log.d("${interpolateAppStateText(blk.params.message ?? el.name, nextShared)}")`);
-      } else if (blk.type === 'toast') {
-        const txt = interpolateAppStateText(blk.params.message ?? el.name, nextShared);
-        messages.push(`Toast("${txt}")`);
-        showSnackbarMsg(txt);
-      } else if (blk.type === 'show_snackbar') {
-        const txt = interpolateAppStateText(blk.params.message ?? 'Gespeichert', nextShared);
-        messages.push(`Snackbar("${txt}")`);
-        showSnackbarMsg(txt);
-      } else if (blk.type === 'set_state' && blk.params.name) {
-        const key = kIdent(blk.params.name);
-        const decl = project.sharedState.find((sv) => kIdent(sv.name) === key);
-        const targetType = decl?.type ?? 'String';
-        const evaluated = evaluateStateAssignment(targetType, blk.params.value ?? '', nextShared);
-        nextShared[key] = evaluated;
-        sharedChanged = true;
-        messages.push(`appState.${key} = ${formatRuntimeValueForDisplay(evaluated)}`);
-      } else if (blk.type === 'mutate_state' && blk.params.name) {
-        const key = kIdent(blk.params.name);
-        const decl = project.sharedState.find((sv) => kIdent(sv.name) === key);
-        const targetType = decl?.type ?? 'Int';
-        const op = (blk.params.op || 'increment') as 'increment' | 'decrement' | 'toggle' | 'clear';
-        const nextVal = applyStateMutation(nextShared[key], targetType, op, blk.params.amount ?? '1');
-        nextShared[key] = nextVal;
-        sharedChanged = true;
-        messages.push(`appState.${key} → ${formatRuntimeValueForDisplay(nextVal)}`);
-      } else if (blk.type === 'http_get') {
-        const url = (blk.params.url || '').trim();
-        const targetKey = blk.params.targetState ? kIdent(blk.params.targetState) : '';
-        const fallback = blk.params.fallback || 'Offline';
-        messages.push(`HTTP GET ${url || '(leer)'}`);
-        if (url && targetKey) {
-          const controller = new AbortController();
-          const tid = window.setTimeout(() => controller.abort(), 5000);
-          fetch(url, { signal: controller.signal })
-            .then(async (res) => {
-              window.clearTimeout(tid);
-              const txt = (await res.text()).slice(0, 120);
-              const clean = txt || fallback;
-              setSharedState((prev) => ({ ...prev, [targetKey]: clean }));
-              appendLog([`HTTP ${res.status} → appState.${targetKey} = "${clean.slice(0, 48)}"`]);
-            })
-            .catch(() => {
-              window.clearTimeout(tid);
-              setSharedState((prev) => ({ ...prev, [targetKey]: fallback }));
-              appendLog([`HTTP Fallback → appState.${targetKey} = "${fallback}"`]);
-            });
-        }
-      } else if (blk.type === 'navigate' && blk.params.targetScreen) {
-        const target = findScreen(project, blk.params.targetScreen);
-        if (target) {
-          messages.push(`onNavigate("${target.name}")`);
-          navEffect = { mode: 'navigate', targetId: target.id };
-        }
-      } else if (blk.type === 'popBackStack') {
-        const prevId = backStack.length > 1 ? backStack[backStack.length - 2] : null;
-        const prevName = prevId ? findScreen(project, prevId)?.name : null;
-        messages.push(
-          prevName ? `onNavigateBack() → "${prevName}"` : 'onNavigateBack() (Start-Screen erreicht)',
-        );
-        navEffect = { mode: 'popBackStack' };
-      } else if (blk.type === 'navigateAndClear' && blk.params.targetScreen) {
-        const target = findScreen(project, blk.params.targetScreen);
-        if (target) {
-          messages.push(`onNavigateAndClear("${target.name}") [Back-Stack geleert]`);
-          navEffect = { mode: 'navigateAndClear', targetId: target.id };
-        }
+        continue;
+      }
+      if (effect.kind === 'http') {
+        const { url, targetKey, fallback } = effect;
+        const controller = new AbortController();
+        const tid = window.setTimeout(() => controller.abort(), 5000);
+        fetch(url, { signal: controller.signal })
+          .then(async (res) => {
+            window.clearTimeout(tid);
+            const text = (await res.text()).slice(0, 120);
+            const clean = text || fallback;
+            setSharedState((prev) => ({ ...prev, [targetKey]: clean }));
+            appendLog([`HTTP ${res.status} → appState.${targetKey} = "${clean.slice(0, 48)}"`]);
+          })
+          .catch(() => {
+            window.clearTimeout(tid);
+            setSharedState((prev) => ({ ...prev, [targetKey]: fallback }));
+            appendLog([`HTTP Fallback → appState.${targetKey} = "${fallback}"`]);
+          });
       }
     }
-
-    // 2. Connections
-    if (runConnections) {
-      for (const conn of project.connections.filter((c) => c.from === el.id)) {
-        if (conn.action === 'navigate') {
-          const target = findScreen(project, conn.targetScreen || '');
-          messages.push(`onNavigate("${target?.name ?? '?'}")`);
-          if (target) navEffect = { mode: 'navigate', targetId: target.id };
-          continue;
-        }
-        if (conn.action === 'popBackStack') {
-          const prevId = backStack.length > 1 ? backStack[backStack.length - 2] : null;
-          const prevName = prevId ? findScreen(project, prevId)?.name : null;
-          messages.push(
-            prevName ? `onNavigateBack() → "${prevName}"` : 'onNavigateBack() (Start-Screen erreicht)',
-          );
-          navEffect = { mode: 'popBackStack' };
-          continue;
-        }
-        if (conn.action === 'navigateAndClear') {
-          const target = findScreen(project, conn.targetScreen || '');
-          messages.push(`onNavigateAndClear("${target?.name ?? '?'}") [Back-Stack geleert]`);
-          if (target) navEffect = { mode: 'navigateAndClear', targetId: target.id };
-          continue;
-        }
-        const target = findElement(project, conn.targetEl || '');
-        if (!target) continue;
-        const st: RuntimeState = { ...(nextRt[target.id] ?? {}) };
-        if (conn.action === 'toggle') {
-          const prevManual =
-            nextRt[target.id]?.hidden !== undefined
-              ? Boolean(nextRt[target.id].hidden)
-              : Boolean(target.props.hidden);
-          st.hidden = !prevManual;
-          messages.push(`toggle(${target.name})`);
-        } else if (conn.action === 'show') {
-          st.hidden = false;
-          messages.push(`show(${target.name})`);
-        } else if (conn.action === 'hide') {
-          st.hidden = true;
-          messages.push(`hide(${target.name})`);
-        } else if (conn.action === 'setText') {
-          st.text = conn.param ?? '';
-          messages.push(`setText(${target.name}, "${conn.param ?? ''}")`);
-        }
-        nextRt[target.id] = st;
-      }
-
-      if (el.type === 'switch' || el.type === 'checkbox' || el.type === 'chip') {
-        const st: RuntimeState = { ...(nextRt[el.id] ?? {}) };
-        st.checked = !checkedFor(el, nextRt);
-        nextRt[el.id] = st;
-        messages.push(`${el.name}: ${st.checked ? 'aktiv' : 'inaktiv'}`);
-      }
-    }
-
-    setRuntime(nextRt);
-    if (sharedChanged) setSharedState(nextShared);
-    if (navEffect) {
-      const effect = navEffect;
-      setBackStack((prev) => {
-        if (effect.mode === 'popBackStack') {
-          return prev.length > 1 ? prev.slice(0, -1) : prev;
-        }
-        if (effect.mode === 'navigateAndClear') {
-          return [effect.targetId];
-        }
-        if (prev[prev.length - 1] === effect.targetId) return prev;
-        return [...prev, effect.targetId];
-      });
-    }
-    appendLog(messages);
+    void dialogShown;
   };
 
   /**
-   * Runs an element's logic.
+   * Runs an element's logic from a user gesture.
    *
    * User-configured logic (and `http_get` fetches) execute here, so a malformed block or a failed
    * request must never take the studio down with it. Failures are surfaced inside the preview, not
@@ -500,8 +372,7 @@ export const PreviewModal: React.FC<PreviewModalProps> = ({
       if (tapPreset !== 'none') {
         triggerTapFx(el.id, tapPreset, el.animations?.tap.durationMs ?? 180);
       }
-      const enabledBlocks = el.blocks.filter((b) => b.enabled && !b.auto);
-      executeBlocksAndNav(el, enabledBlocks, true, runtime, sharedState);
+      runLogic(el, el.blocks.filter((b) => b.enabled && !b.auto), true, runtime, sharedState);
     } catch (error) {
       recordError({
         kind: 'error',
@@ -509,10 +380,7 @@ export const PreviewModal: React.FC<PreviewModalProps> = ({
         stack: error instanceof Error ? error.stack : undefined,
         context: { elementId: el.id, elementType: el.type },
       });
-      showSnackbarMsg(
-        `Logik-Fehler in „${el.name}“ – siehe Diagnose-Export.`,
-        true,
-      );
+      showSnackbarMsg(`Logik-Fehler in „${el.name}“ – siehe Diagnose-Export.`, true);
     }
   };
 

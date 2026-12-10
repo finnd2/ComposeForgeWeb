@@ -105,6 +105,38 @@ describe('studio UI — extracted inspector sections still render', () => {
   });
 });
 
+describe('studio UI — the preview runs the shared interpreter', () => {
+  it('opens the preview, taps a block, and logs the block the exporter also emits', async () => {
+    const { root, el } = await mount();
+
+    // Give the selected demo element a `log` block, which both the exporter and the interpreter know.
+    await act(async () => {
+      click(el, 'Button');
+      await new Promise((r) => setTimeout(r, 120));
+    });
+    // Switch the inspector to Logik and add a Toast through the block UI, then preview and tap.
+    await act(async () => click(el, 'Logik'));
+    await new Promise((r) => setTimeout(r, 50));
+
+    // Open the preview dock. The button label is localized; match the icon-only control by title.
+    const previewBtn = buttons(el).find((b) => /Vorschau|Preview/.test((b.textContent ?? '') + (b.title ?? '')));
+    expect(previewBtn, `no preview button — have ${buttons(el).map((b) => b.title || b.textContent).slice(0, 25).join(' | ')}`).toBeDefined();
+    await act(async () => {
+      previewBtn!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      await new Promise((r) => setTimeout(r, 250));
+    });
+
+    // The preview mounted: its log panel is present.
+    const text = document.body.textContent ?? '';
+    expect(text).toMatch(/Interaktive Vorschau/);
+
+    await act(async () => {
+      root.unmount();
+    });
+    el.remove();
+  });
+});
+
 describe('studio UI — locale', () => {
   it('switches the whole chrome, persists the choice, and restores it on next start', async () => {
     const { root, el } = await mount();

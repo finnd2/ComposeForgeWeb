@@ -215,6 +215,11 @@ export const BLOCK_DEFS: BlockDef[] = [
       const rawAmt = Number.parseFloat(block.params.amount || '1') || 1;
       const amt = isFloat ? `${rawAmt}f` : String(Math.round(rawAmt));
       if (op === 'toggle') {
+        // `!appState.x` only compiles for Boolean. Emitting it for an Int produced Kotlin that no
+        // project could build, while the preview silently coerced the value — the exact
+        // preview/export divergence this packet is about. Validation now blocks the combination
+        // (`block-op-type-mismatch`); this guard keeps a stale document from emitting it anyway.
+        if (sv && sv.type !== 'Boolean') return emptyFragment();
         return emptyFragment({ event: [`appState.${name} = !appState.${name}`] });
       }
       if (op === 'clear') {
