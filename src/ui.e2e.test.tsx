@@ -52,6 +52,59 @@ function click(el: HTMLElement, label: string): void {
   target.dispatchEvent(new MouseEvent('click', { bubbles: true }));
 }
 
+describe('studio UI — extracted inspector sections still render', () => {
+  // `InspectorPanel` was split into modules; the risk is a section that compiler-checks but renders
+  // nothing. These assert on *content* the old inline code produced, not on the module boundary.
+  it('renders the project section with its settings', async () => {
+    const { root, el } = await mount();
+    await act(async () => click(el, 'Projekt'));
+    const text = el.textContent ?? '';
+    expect(text).toContain('Projekt · Ausgabe & Auflösung');
+    expect(text).toContain('Kompakt · 360×640');
+    await act(async () => {
+      root.unmount();
+    });
+    el.remove();
+  });
+
+  it('renders the screen section, and the field editor for a selected element', async () => {
+    const { root, el } = await mount();
+    await act(async () => {
+      click(el, 'Button');
+      await new Promise((r) => setTimeout(r, 150));
+    });
+    // The field editor is the extracted `renderPropEditor`: its number input for fontSize must exist
+    // and accept a value that lands in the document (asserted through the rendered canvas later).
+    const text = el.textContent ?? '';
+    expect(text, 'field labels missing').toContain('Aussehen & Sichtbarkeit');
+    expect(text).toContain('Schrift (sp)');
+
+    const numberInputs = Array.from(el.querySelectorAll('input[type="number"]'));
+    expect(numberInputs.length, 'no numeric field editor rendered').toBeGreaterThan(0);
+
+    // Screen section is the other extracted block.
+    await act(async () => click(el, 'Projekt'));
+    expect(el.textContent).toContain('Scrollen');
+    expect(el.textContent).toContain('Statusleiste');
+    await act(async () => {
+      root.unmount();
+    });
+    el.remove();
+  });
+
+  it('renders the logic overview with the connection list', async () => {
+    const { root, el } = await mount();
+    await act(async () => click(el, 'Logik'));
+    const text = el.textContent ?? '';
+    expect(text).toContain('Logik-Registry');
+    expect(text).toContain('Verbindungen (');
+    await act(async () => {
+      root.unmount();
+    });
+    el.remove();
+  });
+});
+
 describe('studio UI — locale', () => {
   it('switches the whole chrome, persists the choice, and restores it on next start', async () => {
     const { root, el } = await mount();

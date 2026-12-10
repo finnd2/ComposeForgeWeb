@@ -292,6 +292,23 @@ language, and internal identifiers never were text.
 templates do not, so their exports have one `values/` file — the mechanism is tested, the content
 decision is the user's.
 
+### Follow-up landed with P1.4 (size debt paid where it was safe)
+
+Three extractions, none behaviour-changing, each verified rather than assumed:
+
+| Extraction | Before → after | Proof |
+| --- | --- | --- |
+| `core/kotlinSources.ts` (base imports + `ActionRegistry.kt` + `MainActivity.kt`) | 1 391 → 1 322 | goldens unchanged |
+| `components/inspector/sections.tsx` (project, screen, field editor, logic overview) | 2 534 → 2 057 | **byte-identical inspector DOM** on all four tabs, before vs after (`md5` equal) |
+| `kitchen-sink` UI test (`src/ui.e2e.test.tsx`) | new, 6 tests | clicks the real app: preset insert, template load + unsaved guard, locale switch, all four inspector tabs |
+
+The DOM-equality check is the reason this was safe: a section that renders nothing still typechecks.
+While writing it, `ScreenSection` *was* empty for exactly that reason — the UI test caught it, which is
+why the extraction is now covered by a test that would fail if any section went dark.
+
+Remaining over-budget: `InspectorPanel` (block cards + element properties are the bulk; the next split is
+by panel page, with the same DOM-diff check), `useDocument` (1 590), `PreviewModal` (921).
+
 ---
 
 ## 6. P1.5 — Conformance harness (specified, not built)

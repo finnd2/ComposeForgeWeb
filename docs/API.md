@@ -84,6 +84,9 @@ Ignore list (exported for barrelling, not part of the documented surface): `WIDG
 | `ExportFile` | interface | `src/core/kotlinExporter.ts` |
 | `collectStrings` | function | `src/core/kotlinExporter.ts` |
 | `exportKotlinCompose` | function | `src/core/kotlinExporter.ts` |
+| `BASE_IMPORTS` | const | `src/core/kotlinSources.ts` |
+| `actionRegistrySource` | function | `src/core/kotlinSources.ts` |
+| `mainActivitySource` | function | `src/core/kotlinSources.ts` |
 | `MediaAsset` | interface | `src/core/mediaStore.ts` |
 | `isIdbMediaRef` | function | `src/core/mediaStore.ts` |
 | `extractIdbAssetId` | function | `src/core/mediaStore.ts` |
