@@ -55,6 +55,19 @@ export interface EmitContextLike {
   sp(n: number, el?: Element | null): string;
   modifier(el: Element): string;
   textExpr(el: Element): string;
+  /**
+   * A user-visible string as a Kotlin *string* expression: `stringResource(R.string.…)` when the value
+   * can live in `strings.xml`, otherwise the literal. The exporter decides once, so no widget has to
+   * know about resources — and a widget added later cannot forget to.
+   */
+  stringExpr(value: string, el?: Element | null, field?: string): string;
+  /** A string list entry (`items` on a nav bar, chips, radio group) as a Kotlin string expression. */
+  itemExpr(value: string, el: Element | null, field: string, index: number): string;
+  /**
+   * The export's string registry, for the rare block that needs a shared key rather than a
+   * per-element one (a fixed "OK" action label). Blocks should prefer `stringExpr`.
+   */
+  stringRegistry: { registerShared(value: string, comment: string): string };
   eventLines(el: Element): string[];
   clickLines(el: Element, indent?: string): string[];
   callback(el: Element, name: string, assign: string): string[];

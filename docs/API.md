@@ -35,6 +35,8 @@ Ignore list (exported for barrelling, not part of the documented surface): `WIDG
 | `stateVarDeclaration` | function | `src/core/bindings.ts` |
 | `bindingProblems` | function | `src/core/bindings.ts` |
 | `BLOCK_DEFS` | const | `src/core/blocks/catalog.ts` |
+| `registryForExport` | function | `src/core/collectStrings.ts` |
+| `StringsRegistry` | re-export | `src/core/collectStrings.ts` |
 | `DATA_HELPERS_FILE` | const | `src/core/dataHelpers.ts` |
 | `projectNeedsDataHelpers` | function | `src/core/dataHelpers.ts` |
 | `generateDataHelpersKotlin` | function | `src/core/dataHelpers.ts` |
@@ -59,6 +61,8 @@ Ignore list (exported for barrelling, not part of the documented surface): `WIDG
 | `checkDuplicateDeclarations` | function | `src/core/emitterLint.ts` |
 | `checkEmptyHandlers` | function | `src/core/emitterLint.ts` |
 | `LintOptions` | interface | `src/core/emitterLint.ts` |
+| `checkStringResources` | function | `src/core/emitterLint.ts` |
+| `checkStringNames` | function | `src/core/emitterLint.ts` |
 | `lintEmittedFiles` | function | `src/core/emitterLint.ts` |
 | `formatLintIssues` | function | `src/core/emitterLint.ts` |
 | `FileDiffStatus` | type | `src/core/exportDiff.ts` |
@@ -78,6 +82,7 @@ Ignore list (exported for barrelling, not part of the documented surface): `WIDG
 | `snapMove` | function | `src/core/geometry.ts` |
 | `hitTestArea` | function | `src/core/geometry.ts` |
 | `ExportFile` | interface | `src/core/kotlinExporter.ts` |
+| `collectStrings` | function | `src/core/kotlinExporter.ts` |
 | `exportKotlinCompose` | function | `src/core/kotlinExporter.ts` |
 | `MediaAsset` | interface | `src/core/mediaStore.ts` |
 | `isIdbMediaRef` | function | `src/core/mediaStore.ts` |
@@ -285,6 +290,17 @@ Ignore list (exported for barrelling, not part of the documented surface): `WIDG
 | `evaluateInputValidation` | function | `src/core/previewRuntime.ts` |
 | `WIDGET_DEFS` | re-export | `src/core/registry.ts` |
 | `getWidgetDef` | re-export | `src/core/registry.ts` |
+| `StringEntry` | interface | `src/core/strings.ts` |
+| `LIST_LABEL_WIDGETS` | const | `src/core/strings.ts` |
+| `Locales` | interface | `src/core/strings.ts` |
+| `defaultLocales` | function | `src/core/strings.ts` |
+| `localeDir` | function | `src/core/strings.ts` |
+| `stringKey` | function | `src/core/strings.ts` |
+| `isResourceCandidate` | function | `src/core/strings.ts` |
+| `escapeStringXml` | function | `src/core/strings.ts` |
+| `stringsXml` | function | `src/core/strings.ts` |
+| `translationsOf` | function | `src/core/strings.ts` |
+| `collectProjectStrings` | function | `src/core/strings.ts` |
 | `AppTemplateMeta` | interface | `src/core/templates.ts` |
 | `ScreenSnippetMeta` | interface | `src/core/templates.ts` |
 | `APP_TEMPLATES` | const | `src/core/templates.ts` |

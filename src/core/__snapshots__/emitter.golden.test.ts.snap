@@ -1107,6 +1107,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.res.stringResource
 
 /** Generiert von ComposeForge – Screen "Home". Nicht manuell bearbeiten. */
 @Composable
@@ -1118,7 +1119,7 @@ fun HomeScreen(
     onNavigateAndClear: (String) -> Unit = {}
 ) {
     // [State] Begrüßung
-    var text_home_greeting by remember { mutableStateOf("Hallo Welt") }
+    var text_home_greeting by remember { mutableStateOf(stringResource(R.string.screen_home_home_greeting_text)) }
     // [State] Info-Karte
     var visible_home_card by remember { mutableStateOf(true) }
     // [State] Info-Text
@@ -1141,7 +1142,7 @@ fun HomeScreen(
         // [Widget] Titel (text)
         Box(modifier = Modifier.offset(x = (24f * s).dp, y = (22f * s).dp).size(width = (312f * s).dp, height = (32f * s).dp), contentAlignment = Alignment.CenterStart) {
             Text(
-                text = "Dashboard",
+                text = stringResource(R.string.screen_home_home_title_text),
                 color = Color(0xFFFFFFFF),
                 fontSize = (20f * s).sp,
                 fontWeight = FontWeight.Bold,
@@ -1177,7 +1178,7 @@ fun HomeScreen(
             // [Widget] Info-Text (text)
             Box(modifier = Modifier.offset(x = (44f * s).dp, y = (172f * s).dp).size(width = (272f * s).dp, height = (48f * s).dp), contentAlignment = Alignment.CenterStart) {
                 Text(
-                    text = "Diese Karte wird per Verbindung ein- und ausgeblendet.",
+                    text = stringResource(R.string.screen_home_home_card_text_text),
                     color = Color(0xFF1E293B),
                     fontSize = (15f * s).sp,
                     fontWeight = FontWeight.Normal,
@@ -1222,7 +1223,7 @@ fun HomeScreen(
             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF4F46E5), contentColor = Color(0xFFFFFFFF)),
         ) {
-            Text(text = "Karte ein/aus", fontSize = (16f * s).sp, fontWeight = FontWeight.Bold)
+            Text(text = stringResource(R.string.screen_home_home_toggle_text), fontSize = (16f * s).sp, fontWeight = FontWeight.Bold)
         }
 
         // [Widget] Status setzen (button)
@@ -1238,7 +1239,7 @@ fun HomeScreen(
             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0EA5E9), contentColor = Color(0xFFFFFFFF)),
         ) {
-            Text(text = "Status setzen", fontSize = (16f * s).sp, fontWeight = FontWeight.Bold)
+            Text(text = stringResource(R.string.screen_home_home_status_text), fontSize = (16f * s).sp, fontWeight = FontWeight.Bold)
         }
 
         // [Widget] Abmelden (outlined)
@@ -1255,7 +1256,7 @@ fun HomeScreen(
             border = BorderStroke(1.dp, Color(0xFF4F46E5)),
             colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF4F46E5))
         ) {
-            Text(text = "Abmelden", fontSize = (16f * s).sp, fontWeight = FontWeight.Bold)
+            Text(text = stringResource(R.string.screen_home_home_logout_text), fontSize = (16f * s).sp, fontWeight = FontWeight.Bold)
         }
 
         // [Widget] Neue Aktion (fab)
@@ -1300,6 +1301,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.res.stringResource
 
 /** Generiert von ComposeForge – Screen "Login". Nicht manuell bearbeiten. */
 @Composable
@@ -1332,7 +1334,7 @@ fun LoginScreen(
         // [Widget] Titel (text)
         Box(modifier = Modifier.offset(x = (24f * s).dp, y = (22f * s).dp).size(width = (312f * s).dp, height = (32f * s).dp), contentAlignment = Alignment.CenterStart) {
             Text(
-                text = "ComposeForge Demo",
+                text = stringResource(R.string.screen_login_login_title_text),
                 color = Color(0xFFFFFFFF),
                 fontSize = (20f * s).sp,
                 fontWeight = FontWeight.Bold,
@@ -1344,7 +1346,7 @@ fun LoginScreen(
         // [Widget] Willkommen (text)
         Box(modifier = Modifier.offset(x = (24f * s).dp, y = (100f * s).dp).size(width = (312f * s).dp, height = (40f * s).dp).cfEnterMotion(preset = "slideUp", delayMs = 40, durationMs = 420, easing = "easeOut", distanceDp = 24f), contentAlignment = Alignment.CenterStart) {
             Text(
-                text = "Willkommen zurück",
+                text = stringResource(R.string.screen_login_login_welcome_text),
                 color = Color(0xFF0F172A),
                 fontSize = (28f * s).sp,
                 fontWeight = FontWeight.Bold,
@@ -1356,7 +1358,7 @@ fun LoginScreen(
         // [Widget] Hinweis (text)
         Box(modifier = Modifier.offset(x = (24f * s).dp, y = (144f * s).dp).size(width = (312f * s).dp, height = (24f * s).dp).cfEnterMotion(preset = "fade", delayMs = 110, durationMs = 420, easing = "easeOut", distanceDp = 24f), contentAlignment = Alignment.CenterStart) {
             Text(
-                text = "Melde dich an, um fortzufahren.",
+                text = stringResource(R.string.screen_login_login_hint_text),
                 color = Color(0xFF475569),
                 fontSize = (14f * s).sp,
                 fontWeight = FontWeight.Normal,
@@ -1371,7 +1373,7 @@ fun LoginScreen(
             onValueChange = {
                 input_login_mail = it
             },
-            placeholder = { Text("E-Mail") },
+            placeholder = { Text(stringResource(R.string.screen_login_login_mail_placeholder)) },
             singleLine = true,
             shape = RoundedCornerShape((14f * s).dp),
             colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Color(0xFF64748B), unfocusedBorderColor = Color(0xFF64748B).copy(alpha = 0.6f)),
@@ -1384,7 +1386,7 @@ fun LoginScreen(
             onValueChange = {
                 input_login_pw = it
             },
-            placeholder = { Text("Passwort") },
+            placeholder = { Text(stringResource(R.string.screen_login_login_pw_placeholder)) },
             singleLine = true,
             shape = RoundedCornerShape((14f * s).dp),
             colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Color(0xFF64748B), unfocusedBorderColor = Color(0xFF64748B).copy(alpha = 0.6f)),
@@ -1404,7 +1406,7 @@ fun LoginScreen(
         // [Widget] Schalter-Label (text)
         Box(modifier = Modifier.offset(x = (88f * s).dp, y = (352f * s).dp).size(width = (220f * s).dp, height = (32f * s).dp), contentAlignment = Alignment.CenterStart) {
             Text(
-                text = "Angemeldet bleiben",
+                text = stringResource(R.string.screen_login_login_remember_text_text),
                 color = Color(0xFF0F172A),
                 fontSize = (14f * s).sp,
                 fontWeight = FontWeight.Normal,
@@ -1427,7 +1429,7 @@ fun LoginScreen(
             colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent, contentColor = Color(0xFFFFFFFF)),
             elevation = ButtonDefaults.buttonElevation(defaultElevation = 4.dp)
         ) {
-            Text(text = "Anmelden", fontSize = (16f * s).sp, fontWeight = FontWeight.Bold)
+            Text(text = stringResource(R.string.screen_login_login_button_text), fontSize = (16f * s).sp, fontWeight = FontWeight.Bold)
         }
 
         // [Widget] Registrieren (outlined)
@@ -1442,7 +1444,7 @@ fun LoginScreen(
             border = BorderStroke(1.dp, Color(0xFF4F46E5)),
             colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF4F46E5))
         ) {
-            Text(text = "Registrieren", fontSize = (16f * s).sp, fontWeight = FontWeight.Bold)
+            Text(text = stringResource(R.string.screen_login_login_register_text), fontSize = (16f * s).sp, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -1652,6 +1654,20 @@ object UiActions {
 ===== app/src/main/res/values/strings.xml =====
 <resources>
     <string name="app_name">Demo-App</string>
+    <string name="screen_home_home_card_text_text">Diese Karte wird per Verbindung ein- und ausgeblendet.</string>
+    <string name="screen_home_home_greeting_text">Hallo Welt</string>
+    <string name="screen_home_home_logout_text">Abmelden</string>
+    <string name="screen_home_home_status_text">Status setzen</string>
+    <string name="screen_home_home_title_text">Dashboard</string>
+    <string name="screen_home_home_toggle_text">Karte ein/aus</string>
+    <string name="screen_login_login_button_text">Anmelden</string>
+    <string name="screen_login_login_hint_text">Melde dich an, um fortzufahren.</string>
+    <string name="screen_login_login_mail_placeholder">E-Mail</string>
+    <string name="screen_login_login_pw_placeholder">Passwort</string>
+    <string name="screen_login_login_register_text">Registrieren</string>
+    <string name="screen_login_login_remember_text_text">Angemeldet bleiben</string>
+    <string name="screen_login_login_title_text">ComposeForge Demo</string>
+    <string name="screen_login_login_welcome_text">Willkommen zurück</string>
 </resources>
 
 
@@ -2251,6 +2267,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.ui.res.stringResource
 
 /** Generiert von ComposeForge – Screen "Main". Nicht manuell bearbeiten. */
 @Composable
@@ -2279,7 +2296,7 @@ fun MainScreen(
             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF6750A4), contentColor = Color(0xFFFFFFFF)),
         ) {
-            Text(text = "Button", fontSize = (16f * s).sp, fontWeight = FontWeight.Bold)
+            Text(text = stringResource(R.string.scr_main_host_btn_text), fontSize = (16f * s).sp, fontWeight = FontWeight.Bold)
         }
 
         // [Widget] E-Mail (textfield)
@@ -2288,7 +2305,7 @@ fun MainScreen(
             onValueChange = {
                 input_w_textfield = it
             },
-            placeholder = { Text("Eingabe…") },
+            placeholder = { Text(stringResource(R.string.scr_main_w_textfield_placeholder)) },
             singleLine = true,
             shape = RoundedCornerShape((12f * s).dp),
             colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Color(0xFF49454F), unfocusedBorderColor = Color(0xFF49454F).copy(alpha = 0.6f)),
@@ -2298,7 +2315,7 @@ fun MainScreen(
         // [Widget] Label (text)
         Box(modifier = Modifier.offset(x = (16f * s).dp, y = (16f * s).dp).size(width = (160f * s).dp, height = (32f * s).dp), contentAlignment = Alignment.CenterStart) {
             Text(
-                text = "Start",
+                text = stringResource(R.string.scr_main_w_label_text),
                 color = Color(0xFF1C1B1F),
                 fontSize = (16f * s).sp,
                 fontWeight = FontWeight.Normal,
@@ -2593,6 +2610,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.ui.res.stringResource
 
 /** Generiert von ComposeForge – Screen "Main". Nicht manuell bearbeiten. */
 @Composable
@@ -2619,7 +2637,7 @@ fun MainScreen(
             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF6750A4), contentColor = Color(0xFFFFFFFF)),
         ) {
-            Text(text = "Button", fontSize = (16f * s).sp, fontWeight = FontWeight.Bold)
+            Text(text = stringResource(R.string.scr_main_host_btn_text), fontSize = (16f * s).sp, fontWeight = FontWeight.Bold)
         }
 
         // [Widget] E-Mail (textfield)
@@ -2628,7 +2646,7 @@ fun MainScreen(
             onValueChange = {
                 input_w_textfield = it
             },
-            placeholder = { Text("Eingabe…") },
+            placeholder = { Text(stringResource(R.string.scr_main_w_textfield_placeholder)) },
             singleLine = true,
             shape = RoundedCornerShape((12f * s).dp),
             colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Color(0xFF49454F), unfocusedBorderColor = Color(0xFF49454F).copy(alpha = 0.6f)),
@@ -2638,7 +2656,7 @@ fun MainScreen(
         // [Widget] Label (text)
         Box(modifier = Modifier.offset(x = (16f * s).dp, y = (16f * s).dp).size(width = (160f * s).dp, height = (32f * s).dp), contentAlignment = Alignment.CenterStart) {
             Text(
-                text = "Start",
+                text = stringResource(R.string.scr_main_w_label_text),
                 color = Color(0xFF1C1B1F),
                 fontSize = (16f * s).sp,
                 fontWeight = FontWeight.Normal,
@@ -3001,6 +3019,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.ui.res.stringResource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -3047,7 +3066,7 @@ fun MainScreen(
             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF6750A4), contentColor = Color(0xFFFFFFFF)),
         ) {
-            Text(text = "Button", fontSize = (16f * s).sp, fontWeight = FontWeight.Bold)
+            Text(text = stringResource(R.string.scr_main_host_btn_text), fontSize = (16f * s).sp, fontWeight = FontWeight.Bold)
         }
 
         // [Widget] E-Mail (textfield)
@@ -3056,7 +3075,7 @@ fun MainScreen(
             onValueChange = {
                 input_w_textfield = it
             },
-            placeholder = { Text("Eingabe…") },
+            placeholder = { Text(stringResource(R.string.scr_main_w_textfield_placeholder)) },
             singleLine = true,
             shape = RoundedCornerShape((12f * s).dp),
             colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Color(0xFF49454F), unfocusedBorderColor = Color(0xFF49454F).copy(alpha = 0.6f)),
@@ -3066,7 +3085,7 @@ fun MainScreen(
         // [Widget] Label (text)
         Box(modifier = Modifier.offset(x = (16f * s).dp, y = (16f * s).dp).size(width = (160f * s).dp, height = (32f * s).dp), contentAlignment = Alignment.CenterStart) {
             Text(
-                text = "Start",
+                text = stringResource(R.string.scr_main_w_label_text),
                 color = Color(0xFF1C1B1F),
                 fontSize = (16f * s).sp,
                 fontWeight = FontWeight.Normal,
@@ -3361,6 +3380,7 @@ import androidx.compose.ui.unit.sp
 import android.util.Log
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.ui.res.stringResource
 
 /** Generiert von ComposeForge – Screen "Main". Nicht manuell bearbeiten. */
 @Composable
@@ -3389,7 +3409,7 @@ fun MainScreen(
             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF6750A4), contentColor = Color(0xFFFFFFFF)),
         ) {
-            Text(text = "Button", fontSize = (16f * s).sp, fontWeight = FontWeight.Bold)
+            Text(text = stringResource(R.string.scr_main_host_btn_text), fontSize = (16f * s).sp, fontWeight = FontWeight.Bold)
         }
 
         // [Widget] E-Mail (textfield)
@@ -3398,7 +3418,7 @@ fun MainScreen(
             onValueChange = {
                 input_w_textfield = it
             },
-            placeholder = { Text("Eingabe…") },
+            placeholder = { Text(stringResource(R.string.scr_main_w_textfield_placeholder)) },
             singleLine = true,
             shape = RoundedCornerShape((12f * s).dp),
             colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Color(0xFF49454F), unfocusedBorderColor = Color(0xFF49454F).copy(alpha = 0.6f)),
@@ -3408,7 +3428,7 @@ fun MainScreen(
         // [Widget] Label (text)
         Box(modifier = Modifier.offset(x = (16f * s).dp, y = (16f * s).dp).size(width = (160f * s).dp, height = (32f * s).dp), contentAlignment = Alignment.CenterStart) {
             Text(
-                text = "Start",
+                text = stringResource(R.string.scr_main_w_label_text),
                 color = Color(0xFF1C1B1F),
                 fontSize = (16f * s).sp,
                 fontWeight = FontWeight.Normal,
@@ -3702,6 +3722,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.ui.res.stringResource
 
 /** Generiert von ComposeForge – Screen "Main". Nicht manuell bearbeiten. */
 @Composable
@@ -3730,7 +3751,7 @@ fun MainScreen(
             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF6750A4), contentColor = Color(0xFFFFFFFF)),
         ) {
-            Text(text = "Button", fontSize = (16f * s).sp, fontWeight = FontWeight.Bold)
+            Text(text = stringResource(R.string.scr_main_host_btn_text), fontSize = (16f * s).sp, fontWeight = FontWeight.Bold)
         }
 
         // [Widget] E-Mail (textfield)
@@ -3739,7 +3760,7 @@ fun MainScreen(
             onValueChange = {
                 input_w_textfield = it
             },
-            placeholder = { Text("Eingabe…") },
+            placeholder = { Text(stringResource(R.string.scr_main_w_textfield_placeholder)) },
             singleLine = true,
             shape = RoundedCornerShape((12f * s).dp),
             colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Color(0xFF49454F), unfocusedBorderColor = Color(0xFF49454F).copy(alpha = 0.6f)),
@@ -3749,7 +3770,7 @@ fun MainScreen(
         // [Widget] Label (text)
         Box(modifier = Modifier.offset(x = (16f * s).dp, y = (16f * s).dp).size(width = (160f * s).dp, height = (32f * s).dp), contentAlignment = Alignment.CenterStart) {
             Text(
-                text = "Start",
+                text = stringResource(R.string.scr_main_w_label_text),
                 color = Color(0xFF1C1B1F),
                 fontSize = (16f * s).sp,
                 fontWeight = FontWeight.Normal,
@@ -4043,6 +4064,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.ui.res.stringResource
 
 /** Generiert von ComposeForge – Screen "Main". Nicht manuell bearbeiten. */
 @Composable
@@ -4071,7 +4093,7 @@ fun MainScreen(
             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF6750A4), contentColor = Color(0xFFFFFFFF)),
         ) {
-            Text(text = "Button", fontSize = (16f * s).sp, fontWeight = FontWeight.Bold)
+            Text(text = stringResource(R.string.scr_main_host_btn_text), fontSize = (16f * s).sp, fontWeight = FontWeight.Bold)
         }
 
         // [Widget] E-Mail (textfield)
@@ -4080,7 +4102,7 @@ fun MainScreen(
             onValueChange = {
                 input_w_textfield = it
             },
-            placeholder = { Text("Eingabe…") },
+            placeholder = { Text(stringResource(R.string.scr_main_w_textfield_placeholder)) },
             singleLine = true,
             shape = RoundedCornerShape((12f * s).dp),
             colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Color(0xFF49454F), unfocusedBorderColor = Color(0xFF49454F).copy(alpha = 0.6f)),
@@ -4090,7 +4112,7 @@ fun MainScreen(
         // [Widget] Label (text)
         Box(modifier = Modifier.offset(x = (16f * s).dp, y = (16f * s).dp).size(width = (160f * s).dp, height = (32f * s).dp), contentAlignment = Alignment.CenterStart) {
             Text(
-                text = "Start",
+                text = stringResource(R.string.scr_main_w_label_text),
                 color = Color(0xFF1C1B1F),
                 fontSize = (16f * s).sp,
                 fontWeight = FontWeight.Normal,
@@ -4384,6 +4406,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.ui.res.stringResource
 
 /** Generiert von ComposeForge – Screen "Main". Nicht manuell bearbeiten. */
 @Composable
@@ -4412,7 +4435,7 @@ fun MainScreen(
             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF6750A4), contentColor = Color(0xFFFFFFFF)),
         ) {
-            Text(text = "Button", fontSize = (16f * s).sp, fontWeight = FontWeight.Bold)
+            Text(text = stringResource(R.string.scr_main_host_btn_text), fontSize = (16f * s).sp, fontWeight = FontWeight.Bold)
         }
 
         // [Widget] E-Mail (textfield)
@@ -4421,7 +4444,7 @@ fun MainScreen(
             onValueChange = {
                 input_w_textfield = it
             },
-            placeholder = { Text("Eingabe…") },
+            placeholder = { Text(stringResource(R.string.scr_main_w_textfield_placeholder)) },
             singleLine = true,
             shape = RoundedCornerShape((12f * s).dp),
             colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Color(0xFF49454F), unfocusedBorderColor = Color(0xFF49454F).copy(alpha = 0.6f)),
@@ -4431,7 +4454,7 @@ fun MainScreen(
         // [Widget] Label (text)
         Box(modifier = Modifier.offset(x = (16f * s).dp, y = (16f * s).dp).size(width = (160f * s).dp, height = (32f * s).dp), contentAlignment = Alignment.CenterStart) {
             Text(
-                text = "Start",
+                text = stringResource(R.string.scr_main_w_label_text),
                 color = Color(0xFF1C1B1F),
                 fontSize = (16f * s).sp,
                 fontWeight = FontWeight.Normal,
@@ -4725,6 +4748,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.ui.res.stringResource
 
 /** Generiert von ComposeForge – Screen "Main". Nicht manuell bearbeiten. */
 @Composable
@@ -4753,7 +4777,7 @@ fun MainScreen(
             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF6750A4), contentColor = Color(0xFFFFFFFF)),
         ) {
-            Text(text = "Button", fontSize = (16f * s).sp, fontWeight = FontWeight.Bold)
+            Text(text = stringResource(R.string.scr_main_host_btn_text), fontSize = (16f * s).sp, fontWeight = FontWeight.Bold)
         }
 
         // [Widget] E-Mail (textfield)
@@ -4762,7 +4786,7 @@ fun MainScreen(
             onValueChange = {
                 input_w_textfield = it
             },
-            placeholder = { Text("Eingabe…") },
+            placeholder = { Text(stringResource(R.string.scr_main_w_textfield_placeholder)) },
             singleLine = true,
             shape = RoundedCornerShape((12f * s).dp),
             colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Color(0xFF49454F), unfocusedBorderColor = Color(0xFF49454F).copy(alpha = 0.6f)),
@@ -4772,7 +4796,7 @@ fun MainScreen(
         // [Widget] Label (text)
         Box(modifier = Modifier.offset(x = (16f * s).dp, y = (16f * s).dp).size(width = (160f * s).dp, height = (32f * s).dp), contentAlignment = Alignment.CenterStart) {
             Text(
-                text = "Start",
+                text = stringResource(R.string.scr_main_w_label_text),
                 color = Color(0xFF1C1B1F),
                 fontSize = (16f * s).sp,
                 fontWeight = FontWeight.Normal,
@@ -5066,6 +5090,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.ui.res.stringResource
 
 /** Generiert von ComposeForge – Screen "Main". Nicht manuell bearbeiten. */
 @Composable
@@ -5094,7 +5119,7 @@ fun MainScreen(
             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF6750A4), contentColor = Color(0xFFFFFFFF)),
         ) {
-            Text(text = "Button", fontSize = (16f * s).sp, fontWeight = FontWeight.Bold)
+            Text(text = stringResource(R.string.scr_main_host_btn_text), fontSize = (16f * s).sp, fontWeight = FontWeight.Bold)
         }
 
         // [Widget] E-Mail (textfield)
@@ -5103,7 +5128,7 @@ fun MainScreen(
             onValueChange = {
                 input_w_textfield = it
             },
-            placeholder = { Text("Eingabe…") },
+            placeholder = { Text(stringResource(R.string.scr_main_w_textfield_placeholder)) },
             singleLine = true,
             shape = RoundedCornerShape((12f * s).dp),
             colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Color(0xFF49454F), unfocusedBorderColor = Color(0xFF49454F).copy(alpha = 0.6f)),
@@ -5113,7 +5138,7 @@ fun MainScreen(
         // [Widget] Label (text)
         Box(modifier = Modifier.offset(x = (16f * s).dp, y = (16f * s).dp).size(width = (160f * s).dp, height = (32f * s).dp), contentAlignment = Alignment.CenterStart) {
             Text(
-                text = "Start",
+                text = stringResource(R.string.scr_main_w_label_text),
                 color = Color(0xFF1C1B1F),
                 fontSize = (16f * s).sp,
                 fontWeight = FontWeight.Normal,
@@ -5407,6 +5432,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.ui.res.stringResource
 
 /** Generiert von ComposeForge – Screen "Main". Nicht manuell bearbeiten. */
 @Composable
@@ -5433,7 +5459,7 @@ fun MainScreen(
             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF6750A4), contentColor = Color(0xFFFFFFFF)),
         ) {
-            Text(text = "Button", fontSize = (16f * s).sp, fontWeight = FontWeight.Bold)
+            Text(text = stringResource(R.string.scr_main_host_btn_text), fontSize = (16f * s).sp, fontWeight = FontWeight.Bold)
         }
 
         // [Widget] E-Mail (textfield)
@@ -5442,7 +5468,7 @@ fun MainScreen(
             onValueChange = {
                 input_w_textfield = it
             },
-            placeholder = { Text("Eingabe…") },
+            placeholder = { Text(stringResource(R.string.scr_main_w_textfield_placeholder)) },
             singleLine = true,
             shape = RoundedCornerShape((12f * s).dp),
             colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Color(0xFF49454F), unfocusedBorderColor = Color(0xFF49454F).copy(alpha = 0.6f)),
@@ -5452,7 +5478,7 @@ fun MainScreen(
         // [Widget] Label (text)
         Box(modifier = Modifier.offset(x = (16f * s).dp, y = (16f * s).dp).size(width = (160f * s).dp, height = (32f * s).dp), contentAlignment = Alignment.CenterStart) {
             Text(
-                text = "Start",
+                text = stringResource(R.string.scr_main_w_label_text),
                 color = Color(0xFF1C1B1F),
                 fontSize = (16f * s).sp,
                 fontWeight = FontWeight.Normal,
@@ -5746,6 +5772,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.ui.res.stringResource
 
 /** Generiert von ComposeForge – Screen "Main". Nicht manuell bearbeiten. */
 @Composable
@@ -5772,7 +5799,7 @@ fun MainScreen(
             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF6750A4), contentColor = Color(0xFFFFFFFF)),
         ) {
-            Text(text = "Button", fontSize = (16f * s).sp, fontWeight = FontWeight.Bold)
+            Text(text = stringResource(R.string.scr_main_host_btn_text), fontSize = (16f * s).sp, fontWeight = FontWeight.Bold)
         }
 
         // [Widget] E-Mail (textfield)
@@ -5781,7 +5808,7 @@ fun MainScreen(
             onValueChange = {
                 input_w_textfield = it
             },
-            placeholder = { Text("Eingabe…") },
+            placeholder = { Text(stringResource(R.string.scr_main_w_textfield_placeholder)) },
             singleLine = true,
             shape = RoundedCornerShape((12f * s).dp),
             colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Color(0xFF49454F), unfocusedBorderColor = Color(0xFF49454F).copy(alpha = 0.6f)),
@@ -5791,7 +5818,7 @@ fun MainScreen(
         // [Widget] Label (text)
         Box(modifier = Modifier.offset(x = (16f * s).dp, y = (16f * s).dp).size(width = (160f * s).dp, height = (32f * s).dp), contentAlignment = Alignment.CenterStart) {
             Text(
-                text = "Start",
+                text = stringResource(R.string.scr_main_w_label_text),
                 color = Color(0xFF1C1B1F),
                 fontSize = (16f * s).sp,
                 fontWeight = FontWeight.Normal,
@@ -6085,6 +6112,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.ui.res.stringResource
 
 /** Generiert von ComposeForge – Screen "Main". Nicht manuell bearbeiten. */
 @Composable
@@ -6115,16 +6143,16 @@ fun MainScreen(
             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF6750A4), contentColor = Color(0xFFFFFFFF)),
         ) {
-            Text(text = "Button", fontSize = (16f * s).sp, fontWeight = FontWeight.Bold)
+            Text(text = stringResource(R.string.scr_main_host_btn_text), fontSize = (16f * s).sp, fontWeight = FontWeight.Bold)
         }
         // [Dialog anzeigen]
         if (showDialog_host_btn_blk_9191) {
             AlertDialog(
                 onDismissRequest = { showDialog_host_btn_blk_9191 = false },
-                title = { Text("Sicher?") },
-                text = { Text("Wirklich löschen?") },
-                confirmButton = { TextButton(onClick = { showDialog_host_btn_blk_9191 = false }) { Text("OK") } },
-                dismissButton = { TextButton(onClick = { showDialog_host_btn_blk_9191 = false }) { Text("Abbrechen") } }
+                title = { Text(stringResource(R.string.scr_main_host_btn_dialog_title_blk_9191)) },
+                text = { Text(stringResource(R.string.scr_main_host_btn_dialog_message_blk_9191)) },
+                confirmButton = { TextButton(onClick = { showDialog_host_btn_blk_9191 = false }) { Text(stringResource(R.string.scr_main_host_btn_dialog_confirm_blk_9191)) } },
+                dismissButton = { TextButton(onClick = { showDialog_host_btn_blk_9191 = false }) { Text(stringResource(R.string.scr_main_host_btn_dialog_cancel_blk_9191)) } }
             )
         }
 
@@ -6134,7 +6162,7 @@ fun MainScreen(
             onValueChange = {
                 input_w_textfield = it
             },
-            placeholder = { Text("Eingabe…") },
+            placeholder = { Text(stringResource(R.string.scr_main_w_textfield_placeholder)) },
             singleLine = true,
             shape = RoundedCornerShape((12f * s).dp),
             colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Color(0xFF49454F), unfocusedBorderColor = Color(0xFF49454F).copy(alpha = 0.6f)),
@@ -6144,7 +6172,7 @@ fun MainScreen(
         // [Widget] Label (text)
         Box(modifier = Modifier.offset(x = (16f * s).dp, y = (16f * s).dp).size(width = (160f * s).dp, height = (32f * s).dp), contentAlignment = Alignment.CenterStart) {
             Text(
-                text = "Start",
+                text = stringResource(R.string.scr_main_w_label_text),
                 color = Color(0xFF1C1B1F),
                 fontSize = (16f * s).sp,
                 fontWeight = FontWeight.Normal,
@@ -6439,6 +6467,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.ui.res.stringResource
 
 /** Generiert von ComposeForge – Screen "Main". Nicht manuell bearbeiten. */
 @Composable
@@ -6460,7 +6489,7 @@ fun MainScreen(
         Button(
             onClick = {
                 // [Snackbar anzeigen]
-                snackbar_host_btn_blk_f345 = "Erledigt"
+                snackbar_host_btn_blk_f345 = stringResource(R.string.scr_main_host_btn_snackbar_blk_f345)
                 // [Action] host_action
                 actions.dispatch(UiActions.HOST_ACTION)
             },
@@ -6469,13 +6498,13 @@ fun MainScreen(
             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF6750A4), contentColor = Color(0xFFFFFFFF)),
         ) {
-            Text(text = "Button", fontSize = (16f * s).sp, fontWeight = FontWeight.Bold)
+            Text(text = stringResource(R.string.scr_main_host_btn_text), fontSize = (16f * s).sp, fontWeight = FontWeight.Bold)
         }
         // [Snackbar anzeigen]
         snackbar_host_btn_blk_f345?.let { msg ->
             Snackbar(
                 modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp),
-                action = { TextButton(onClick = { snackbar_host_btn_blk_f345 = null }) { Text("OK") } }
+                action = { TextButton(onClick = { snackbar_host_btn_blk_f345 = null }) { Text(stringResource(R.string.shared_ok)) } }
             ) { Text(msg) }
         }
 
@@ -6485,7 +6514,7 @@ fun MainScreen(
             onValueChange = {
                 input_w_textfield = it
             },
-            placeholder = { Text("Eingabe…") },
+            placeholder = { Text(stringResource(R.string.scr_main_w_textfield_placeholder)) },
             singleLine = true,
             shape = RoundedCornerShape((12f * s).dp),
             colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Color(0xFF49454F), unfocusedBorderColor = Color(0xFF49454F).copy(alpha = 0.6f)),
@@ -6495,7 +6524,7 @@ fun MainScreen(
         // [Widget] Label (text)
         Box(modifier = Modifier.offset(x = (16f * s).dp, y = (16f * s).dp).size(width = (160f * s).dp, height = (32f * s).dp), contentAlignment = Alignment.CenterStart) {
             Text(
-                text = "Start",
+                text = stringResource(R.string.scr_main_w_label_text),
                 color = Color(0xFF1C1B1F),
                 fontSize = (16f * s).sp,
                 fontWeight = FontWeight.Normal,
@@ -6791,6 +6820,7 @@ import android.widget.Toast
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 
 /** Generiert von ComposeForge – Screen "Main". Nicht manuell bearbeiten. */
 @Composable
@@ -6822,7 +6852,7 @@ fun MainScreen(
             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF6750A4), contentColor = Color(0xFFFFFFFF)),
         ) {
-            Text(text = "Button", fontSize = (16f * s).sp, fontWeight = FontWeight.Bold)
+            Text(text = stringResource(R.string.scr_main_host_btn_text), fontSize = (16f * s).sp, fontWeight = FontWeight.Bold)
         }
 
         // [Widget] E-Mail (textfield)
@@ -6831,7 +6861,7 @@ fun MainScreen(
             onValueChange = {
                 input_w_textfield = it
             },
-            placeholder = { Text("Eingabe…") },
+            placeholder = { Text(stringResource(R.string.scr_main_w_textfield_placeholder)) },
             singleLine = true,
             shape = RoundedCornerShape((12f * s).dp),
             colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Color(0xFF49454F), unfocusedBorderColor = Color(0xFF49454F).copy(alpha = 0.6f)),
@@ -6841,7 +6871,7 @@ fun MainScreen(
         // [Widget] Label (text)
         Box(modifier = Modifier.offset(x = (16f * s).dp, y = (16f * s).dp).size(width = (160f * s).dp, height = (32f * s).dp), contentAlignment = Alignment.CenterStart) {
             Text(
-                text = "Start",
+                text = stringResource(R.string.scr_main_w_label_text),
                 color = Color(0xFF1C1B1F),
                 fontSize = (16f * s).sp,
                 fontWeight = FontWeight.Normal,
@@ -7135,6 +7165,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.ui.res.stringResource
 
 /** Generiert von ComposeForge – Screen "Main". Nicht manuell bearbeiten. */
 @Composable
@@ -7161,7 +7192,7 @@ fun MainScreen(
             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF6750A4), contentColor = Color(0xFFFFFFFF)),
         ) {
-            Text(text = "Button", fontSize = (16f * s).sp, fontWeight = FontWeight.Bold)
+            Text(text = stringResource(R.string.scr_main_host_btn_text), fontSize = (16f * s).sp, fontWeight = FontWeight.Bold)
         }
 
         // [Widget] E-Mail (textfield)
@@ -7170,7 +7201,7 @@ fun MainScreen(
             onValueChange = {
                 input_w_textfield = it
             },
-            placeholder = { Text("Eingabe…") },
+            placeholder = { Text(stringResource(R.string.scr_main_w_textfield_placeholder)) },
             singleLine = true,
             shape = RoundedCornerShape((12f * s).dp),
             colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Color(0xFF49454F), unfocusedBorderColor = Color(0xFF49454F).copy(alpha = 0.6f)),
@@ -7180,7 +7211,7 @@ fun MainScreen(
         // [Widget] Label (text)
         Box(modifier = Modifier.offset(x = (16f * s).dp, y = (16f * s).dp).size(width = (160f * s).dp, height = (32f * s).dp), contentAlignment = Alignment.CenterStart) {
             Text(
-                text = "Start",
+                text = stringResource(R.string.scr_main_w_label_text),
                 color = Color(0xFF1C1B1F),
                 fontSize = (16f * s).sp,
                 fontWeight = FontWeight.Normal,
@@ -7476,6 +7507,7 @@ import android.widget.Toast
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 
 /** Generiert von ComposeForge – Screen "Main". Nicht manuell bearbeiten. */
 @Composable
@@ -7512,7 +7544,7 @@ fun MainScreen(
             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF6750A4), contentColor = Color(0xFFFFFFFF)),
         ) {
-            Text(text = "Button", fontSize = (16f * s).sp, fontWeight = FontWeight.Bold)
+            Text(text = stringResource(R.string.scr_main_host_btn_text), fontSize = (16f * s).sp, fontWeight = FontWeight.Bold)
         }
 
         // [Widget] E-Mail (textfield)
@@ -7521,7 +7553,7 @@ fun MainScreen(
             onValueChange = {
                 input_w_textfield = it
             },
-            placeholder = { Text("Eingabe…") },
+            placeholder = { Text(stringResource(R.string.scr_main_w_textfield_placeholder)) },
             singleLine = true,
             shape = RoundedCornerShape((12f * s).dp),
             colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Color(0xFF49454F), unfocusedBorderColor = Color(0xFF49454F).copy(alpha = 0.6f)),
@@ -7531,7 +7563,7 @@ fun MainScreen(
         // [Widget] Label (text)
         Box(modifier = Modifier.offset(x = (16f * s).dp, y = (16f * s).dp).size(width = (160f * s).dp, height = (32f * s).dp), contentAlignment = Alignment.CenterStart) {
             Text(
-                text = "Start",
+                text = stringResource(R.string.scr_main_w_label_text),
                 color = Color(0xFF1C1B1F),
                 fontSize = (16f * s).sp,
                 fontWeight = FontWeight.Normal,
@@ -7772,6 +7804,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.res.stringResource
 
 /** Generiert von ComposeForge – Screen "Aufgaben". Nicht manuell bearbeiten. */
 @Composable
@@ -7826,7 +7859,7 @@ fun AufgabenScreen(
                     onValueChange = {
                         input_fl_search = it
                     },
-                    placeholder = { Text("Aufgaben durchsuchen …") },
+                    placeholder = { Text(stringResource(R.string.scr_tasks_fl_search_placeholder)) },
                     singleLine = true,
                     shape = RoundedCornerShape((14f * s).dp),
                     colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Color(0xFF64748B), unfocusedBorderColor = Color(0xFF64748B).copy(alpha = 0.6f)),
@@ -7842,7 +7875,7 @@ fun AufgabenScreen(
                         // [Gemeinsamen State setzen]
                         appState.onlyPriority = false
                     },
-                    label = { Text(text = "Alle", fontSize = (16f * s).sp) },
+                    label = { Text(text = stringResource(R.string.scr_tasks_fl_chip_all_text), fontSize = (16f * s).sp) },
                     shape = RoundedCornerShape((10f * s).dp),
                     colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Color(0xFFEEF2FF), selectedLabelColor = Color(0xFF4F46E5)),
                     modifier = Modifier.offset(x = (16f * s).dp, y = (164f * s).dp).size(width = (96f * s).dp, height = (34f * s).dp)
@@ -7857,7 +7890,7 @@ fun AufgabenScreen(
                         // [State ändern (+1 / Toggle)]
                         appState.onlyPriority = !appState.onlyPriority
                     },
-                    label = { Text(text = "Nur Priorität", fontSize = (16f * s).sp) },
+                    label = { Text(text = stringResource(R.string.scr_tasks_fl_chip_prio_text), fontSize = (16f * s).sp) },
                     shape = RoundedCornerShape((10f * s).dp),
                     colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Color(0xFFEEF2FF), selectedLabelColor = Color(0xFF4F46E5)),
                     modifier = Modifier.offset(x = (120f * s).dp, y = (164f * s).dp).size(width = (136f * s).dp, height = (34f * s).dp)
@@ -7871,7 +7904,7 @@ fun AufgabenScreen(
                     shadowElevation = 1.dp
                 ) {
                     ListItem(
-                        headlineContent = { Text(text = "Android Release-Build prüfen", fontSize = (16f * s).sp, color = Color(0xFF0F172A)) },
+                        headlineContent = { Text(text = stringResource(R.string.scr_tasks_fl_t1_text), fontSize = (16f * s).sp, color = Color(0xFF0F172A)) },
                         supportingContent = { Text(text = "Priorität Hoch · Heute 16:00", fontSize = 13.sp) },
                         trailingContent = { Text(text = "Hoch", fontSize = 14.sp, color = Color(0xFF0F172A)) },
                         colors = ListItemDefaults.colors(containerColor = Color(0xFFFFFFFF))
@@ -7887,7 +7920,7 @@ fun AufgabenScreen(
                         shadowElevation = 1.dp
                     ) {
                         ListItem(
-                            headlineContent = { Text(text = "Compose Animationen verfeinern", fontSize = (16f * s).sp, color = Color(0xFF0F172A)) },
+                            headlineContent = { Text(text = stringResource(R.string.scr_tasks_fl_t2_text), fontSize = (16f * s).sp, color = Color(0xFF0F172A)) },
                             supportingContent = { Text(text = "Design · Morgen", fontSize = 13.sp) },
                             trailingContent = { Text(text = "Offen", fontSize = 14.sp, color = Color(0xFF0F172A)) },
                             colors = ListItemDefaults.colors(containerColor = Color(0xFFFFFFFF))
@@ -7904,7 +7937,7 @@ fun AufgabenScreen(
                         shadowElevation = 1.dp
                     ) {
                         ListItem(
-                            headlineContent = { Text(text = "Changelog & Screenshots aktualisieren", fontSize = (16f * s).sp, color = Color(0xFF0F172A)) },
+                            headlineContent = { Text(text = stringResource(R.string.scr_tasks_fl_t3_text), fontSize = (16f * s).sp, color = Color(0xFF0F172A)) },
                             supportingContent = { Text(text = "Doku · Freitag", fontSize = 13.sp) },
                             trailingContent = { Text(text = "Offen", fontSize = 14.sp, color = Color(0xFF0F172A)) },
                             colors = ListItemDefaults.colors(containerColor = Color(0xFFFFFFFF))
@@ -7918,7 +7951,7 @@ fun AufgabenScreen(
                         // [State ändern (+1 / Toggle)]
                         appState.openCount += 1
                         // [Snackbar anzeigen]
-                        snackbar_fl_fab_blk_90a6 = "Neue Aufgabe hinzugefügt"
+                        snackbar_fl_fab_blk_90a6 = stringResource(R.string.scr_tasks_fl_fab_snackbar_blk_90a6)
                         // [Action] add_task_click
                         actions.dispatch(UiActions.ADD_TASK_CLICK)
                     },
@@ -7933,7 +7966,7 @@ fun AufgabenScreen(
                 snackbar_fl_fab_blk_90a6?.let { msg ->
                     Snackbar(
                         modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp),
-                        action = { TextButton(onClick = { snackbar_fl_fab_blk_90a6 = null }) { Text("OK") } }
+                        action = { TextButton(onClick = { snackbar_fl_fab_blk_90a6 = null }) { Text(stringResource(R.string.shared_ok)) } }
                     ) { Text(msg) }
                 }
             }
@@ -8393,6 +8426,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.res.stringResource
 
 /** Generiert von ComposeForge – Screen "Entdecken". Nicht manuell bearbeiten. */
 @Composable
@@ -8430,7 +8464,7 @@ fun EntdeckenScreen(
                             }
                             Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "Nordic Living",
+                            text = stringResource(R.string.scr_catalog_sh_top_text),
                             color = Color(0xFF1C1410),
                             fontSize = (18f * s).sp,
                             fontWeight = FontWeight.Bold,
@@ -8458,7 +8492,7 @@ fun EntdeckenScreen(
                 ) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Text(
-                            text = "EDITION 26",
+                            text = stringResource(R.string.scr_catalog_sh_badge_text),
                             color = Color(0xFFC2410C),
                             fontSize = (10f * s).sp,
                             fontWeight = FontWeight.Bold
@@ -8469,7 +8503,7 @@ fun EntdeckenScreen(
                 // [Widget] Produkt-Titel (text)
                 Box(modifier = Modifier.offset(x = (32f * s).dp, y = (148f * s).dp).size(width = (296f * s).dp, height = (34f * s).dp).cfEnterMotion(preset = "slideUp", delayMs = 120, durationMs = 400, easing = "easeOut", distanceDp = 24f), contentAlignment = Alignment.CenterStart) {
                     Text(
-                        text = "Keramik-Lampe Alva",
+                        text = stringResource(R.string.scr_catalog_sh_hero_t_text),
                         color = Color(0xFFFFFFFF),
                         fontSize = (22f * s).sp,
                         fontWeight = FontWeight.Bold,
@@ -8481,7 +8515,7 @@ fun EntdeckenScreen(
                 // [Widget] Produkt-Preis (text)
                 Box(modifier = Modifier.offset(x = (32f * s).dp, y = (184f * s).dp).size(width = (296f * s).dp, height = (26f * s).dp), contentAlignment = Alignment.CenterStart) {
                     Text(
-                        text = "Handgefertigt · 89 € inkl. Versand",
+                        text = stringResource(R.string.scr_catalog_sh_hero_sub_text),
                         color = Color(0xFFFFEDD5),
                         fontSize = (14f * s).sp,
                         fontWeight = FontWeight.Normal,
@@ -8498,7 +8532,7 @@ fun EntdeckenScreen(
                         // [State ändern (+1 / Toggle)]
                         appState.cartTotal += 89
                         // [Snackbar anzeigen]
-                        snackbar_sh_add_btn_blk_0b39 = "Keramik-Lampe zum Warenkorb hinzugefügt"
+                        snackbar_sh_add_btn_blk_0b39 = stringResource(R.string.scr_catalog_sh_add_btn_snackbar_blk_0b39)
                         // [Action] add_cart_click
                         actions.dispatch(UiActions.ADD_CART_CLICK)
                     },
@@ -8507,13 +8541,13 @@ fun EntdeckenScreen(
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFFFFFF), contentColor = Color(0xFFC2410C)),
                 ) {
-                    Text(text = "In den Warenkorb", fontSize = (13f * s).sp, fontWeight = FontWeight.Bold)
+                    Text(text = stringResource(R.string.scr_catalog_sh_add_btn_text), fontSize = (13f * s).sp, fontWeight = FontWeight.Bold)
                 }
                 // [Snackbar anzeigen]
                 snackbar_sh_add_btn_blk_0b39?.let { msg ->
                     Snackbar(
                         modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp),
-                        action = { TextButton(onClick = { snackbar_sh_add_btn_blk_0b39 = null }) { Text("OK") } }
+                        action = { TextButton(onClick = { snackbar_sh_add_btn_blk_0b39 = null }) { Text(stringResource(R.string.shared_ok)) } }
                     ) { Text(msg) }
                 }
 
@@ -8525,7 +8559,7 @@ fun EntdeckenScreen(
                     shadowElevation = 1.dp
                 ) {
                     ListItem(
-                        headlineContent = { Text(text = "Leinen-Kissen Sand", fontSize = (16f * s).sp, color = Color(0xFF1C1410)) },
+                        headlineContent = { Text(text = stringResource(R.string.scr_catalog_sh_p1_text), fontSize = (16f * s).sp, color = Color(0xFF1C1410)) },
                         supportingContent = { Text(text = "45×45 cm · Bio-Leinen", fontSize = 13.sp) },
                         trailingContent = { Text(text = "39 €", fontSize = 14.sp, color = Color(0xFF1C1410)) },
                         colors = ListItemDefaults.colors(containerColor = Color(0xFFFFFFFF))
@@ -8540,7 +8574,7 @@ fun EntdeckenScreen(
                     shadowElevation = 1.dp
                 ) {
                     ListItem(
-                        headlineContent = { Text(text = "Eichenholz-Tablett", fontSize = (16f * s).sp, color = Color(0xFF1C1410)) },
+                        headlineContent = { Text(text = stringResource(R.string.scr_catalog_sh_p2_text), fontSize = (16f * s).sp, color = Color(0xFF1C1410)) },
                         supportingContent = { Text(text = "Geölt · Handarbeit", fontSize = 13.sp) },
                         trailingContent = { Text(text = "54 €", fontSize = 14.sp, color = Color(0xFF1C1410)) },
                         colors = ListItemDefaults.colors(containerColor = Color(0xFFFFFFFF))
@@ -8597,6 +8631,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.res.stringResource
 
 /** Generiert von ComposeForge – Screen "Kasse". Nicht manuell bearbeiten. */
 @Composable
@@ -8630,7 +8665,7 @@ fun KasseScreen(
                     }
                     Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "Warenkorb",
+                    text = stringResource(R.string.scr_checkout_ch_top_text),
                     color = Color(0xFF1C1410),
                     fontSize = (18f * s).sp,
                     fontWeight = FontWeight.Bold,
@@ -8690,16 +8725,16 @@ fun KasseScreen(
             colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent, contentColor = Color(0xFFFFFFFF)),
             elevation = ButtonDefaults.buttonElevation(defaultElevation = 5.dp)
         ) {
-            Text(text = "Jetzt bestellen", fontSize = (16f * s).sp, fontWeight = FontWeight.Bold)
+            Text(text = stringResource(R.string.scr_checkout_ch_order_text), fontSize = (16f * s).sp, fontWeight = FontWeight.Bold)
         }
         // [Dialog anzeigen]
         if (showDialog_ch_order_blk_e55b) {
             AlertDialog(
                 onDismissRequest = { showDialog_ch_order_blk_e55b = false },
-                title = { Text("Bestellung bestätigt") },
-                text = { Text("Vielen Dank! Deine Bestellung wird heute noch verpackt.") },
-                confirmButton = { TextButton(onClick = { showDialog_ch_order_blk_e55b = false }) { Text("Fertig") } },
-                dismissButton = { TextButton(onClick = { showDialog_ch_order_blk_e55b = false }) { Text("Schließen") } }
+                title = { Text(stringResource(R.string.scr_checkout_ch_order_dialog_title_blk_e55b)) },
+                text = { Text(stringResource(R.string.scr_checkout_ch_order_dialog_message_blk_e55b)) },
+                confirmButton = { TextButton(onClick = { showDialog_ch_order_blk_e55b = false }) { Text(stringResource(R.string.scr_checkout_ch_order_dialog_confirm_blk_e55b)) } },
+                dismissButton = { TextButton(onClick = { showDialog_ch_order_blk_e55b = false }) { Text(stringResource(R.string.scr_checkout_ch_order_dialog_cancel_blk_e55b)) } }
             )
         }
     }
@@ -8967,6 +9002,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 
 /** Generiert von ComposeForge – Screen "Anmelden". Nicht manuell bearbeiten. */
 @Composable
@@ -9007,7 +9043,7 @@ fun AnmeldenScreen(
                     }
                     Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "Anmelden",
+                    text = stringResource(R.string.scr_login_lg_top_text),
                     color = Color(0xFFF1F5F9),
                     fontSize = (18f * s).sp,
                     fontWeight = FontWeight.Bold,
@@ -9031,7 +9067,7 @@ fun AnmeldenScreen(
             onValueChange = {
                 input_lg_email = it
             },
-            placeholder = { Text("name@beispiel.de") },
+            placeholder = { Text(stringResource(R.string.scr_login_lg_email_placeholder)) },
             singleLine = true,
             shape = RoundedCornerShape((12f * s).dp),
             colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Color(0xFF94A3B8), unfocusedBorderColor = Color(0xFF94A3B8).copy(alpha = 0.6f)),
@@ -9044,7 +9080,7 @@ fun AnmeldenScreen(
             onValueChange = {
                 input_lg_pass = it
             },
-            placeholder = { Text("Passwort (mind. 6 Zeichen)") },
+            placeholder = { Text(stringResource(R.string.scr_login_lg_pass_placeholder)) },
             singleLine = true,
             shape = RoundedCornerShape((12f * s).dp),
             colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Color(0xFF94A3B8), unfocusedBorderColor = Color(0xFF94A3B8).copy(alpha = 0.6f)),
@@ -9063,7 +9099,7 @@ fun AnmeldenScreen(
                     // [Gemeinsamen State setzen]
                     appState.isSignedIn = true
                     // [Snackbar anzeigen]
-                    snackbar_lg_submit_blk_9749 = "Erfolgreich angemeldet"
+                    snackbar_lg_submit_blk_9749 = stringResource(R.string.scr_login_lg_submit_snackbar_blk_9749)
                     // [Action] login_submit_click
                     actions.dispatch(UiActions.LOGIN_SUBMIT_CLICK)
                     // [Verbindung] Navigation & Stack leeren → Dashboard
@@ -9075,13 +9111,13 @@ fun AnmeldenScreen(
             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF7C5CFF), contentColor = Color(0xFFFFFFFF)),
         ) {
-            Text(text = "Weiter zum Dashboard", fontSize = (16f * s).sp, fontWeight = FontWeight.Bold)
+            Text(text = stringResource(R.string.scr_login_lg_submit_text), fontSize = (16f * s).sp, fontWeight = FontWeight.Bold)
         }
         // [Snackbar anzeigen]
         snackbar_lg_submit_blk_9749?.let { msg ->
             Snackbar(
                 modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp),
-                action = { TextButton(onClick = { snackbar_lg_submit_blk_9749 = null }) { Text("OK") } }
+                action = { TextButton(onClick = { snackbar_lg_submit_blk_9749 = null }) { Text(stringResource(R.string.shared_ok)) } }
             ) { Text(msg) }
         }
     }
@@ -9323,6 +9359,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.res.stringResource
 
 /** Generiert von ComposeForge – Screen "Dashboard". Nicht manuell bearbeiten. */
 @Composable
@@ -9348,7 +9385,7 @@ fun DashboardScreen(
         // [Widget] Willkommen-Text (text)
         Box(modifier = Modifier.offset(x = (32f * s).dp, y = (92f * s).dp).size(width = (296f * s).dp, height = (36f * s).dp), contentAlignment = Alignment.CenterStart) {
             Text(
-                text = "Du bist eingeloggt",
+                text = stringResource(R.string.scr_home_hm_t_text),
                 color = Color(0xFFFFFFFF),
                 fontSize = (24f * s).sp,
                 fontWeight = FontWeight.Bold,
@@ -9360,7 +9397,7 @@ fun DashboardScreen(
         // [Widget] Status-Sub (text)
         Box(modifier = Modifier.offset(x = (32f * s).dp, y = (136f * s).dp).size(width = (296f * s).dp, height = (48f * s).dp), contentAlignment = Alignment.CenterStart) {
             Text(
-                text = "Der Login-Screen wurde über navigateAndClear sauber aus dem Back-Stack entfernt.",
+                text = stringResource(R.string.scr_home_hm_s_text),
                 color = Color(0xFFE0E7FF),
                 fontSize = (13f * s).sp,
                 fontWeight = FontWeight.Normal,
@@ -9383,7 +9420,7 @@ fun DashboardScreen(
             border = BorderStroke(1.dp, Color(0xFFA78BFA)),
             colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFA78BFA))
         ) {
-            Text(text = "Abmelden", fontSize = (16f * s).sp, fontWeight = FontWeight.Bold)
+            Text(text = stringResource(R.string.scr_home_hm_logout_text), fontSize = (16f * s).sp, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -9610,6 +9647,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.res.stringResource
 
 /** Generiert von ComposeForge – Screen "Willkommen". Nicht manuell bearbeiten. */
 @Composable
@@ -9647,7 +9685,7 @@ fun WillkommenScreen(
         // [Widget] Titel (text)
         Box(modifier = Modifier.offset(x = (24f * s).dp, y = (252f * s).dp).size(width = (312f * s).dp, height = (72f * s).dp).cfEnterMotion(preset = "slideUp", delayMs = 200, durationMs = 460, easing = "easeOut", distanceDp = 24f), contentAlignment = Alignment.Center) {
             Text(
-                text = "Schneller starten mit deiner App",
+                text = stringResource(R.string.scr_welcome_ob_h1_text),
                 color = Color(0xFFF8FAFC),
                 fontSize = (28f * s).sp,
                 fontWeight = FontWeight.Bold,
@@ -9659,7 +9697,7 @@ fun WillkommenScreen(
         // [Widget] Untertitel (text)
         Box(modifier = Modifier.offset(x = (32f * s).dp, y = (336f * s).dp).size(width = (296f * s).dp, height = (52f * s).dp).cfEnterMotion(preset = "fade", delayMs = 320, durationMs = 460, easing = "easeOut", distanceDp = 24f), contentAlignment = Alignment.Center) {
             Text(
-                text = "Animierte Übergänge, Validierung und geschützter Back-Stack direkt einsatzbereit.",
+                text = stringResource(R.string.scr_welcome_ob_sub_text),
                 color = Color(0xFF94A3B8),
                 fontSize = (14f * s).sp,
                 fontWeight = FontWeight.Normal,
@@ -9680,7 +9718,7 @@ fun WillkommenScreen(
             colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent, contentColor = Color(0xFFFFFFFF)),
             elevation = ButtonDefaults.buttonElevation(defaultElevation = 6.dp)
         ) {
-            Text(text = "Konto anmelden", fontSize = (15f * s).sp, fontWeight = FontWeight.Bold)
+            Text(text = stringResource(R.string.scr_welcome_ob_cta_text), fontSize = (15f * s).sp, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -9748,6 +9786,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.ui.res.stringResource
 
 /** Generiert von ComposeForge – Screen "Aktivität". Nicht manuell bearbeiten. */
 @Composable
@@ -9783,7 +9822,7 @@ fun AktivitTScreen(
                     }
                     Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "Morgenlauf 5 km",
+                    text = stringResource(R.string.scr_detail_el_d_top_text),
                     color = Color(0xFFFFFFFF),
                     fontSize = (18f * s).sp,
                     fontWeight = FontWeight.Bold,
@@ -9805,7 +9844,7 @@ fun AktivitTScreen(
         // [Widget] Distanz (text)
         Box(modifier = Modifier.offset(x = (32f * s).dp, y = (124f * s).dp).size(width = (296f * s).dp, height = (40f * s).dp).cfEnterMotion(preset = "slideUp", delayMs = 140, durationMs = 400, easing = "easeOut", distanceDp = 24f), contentAlignment = Alignment.CenterStart) {
             Text(
-                text = "5,04 km",
+                text = stringResource(R.string.scr_detail_el_d_metric_text),
                 color = Color(0xFF059669),
                 fontSize = (32f * s).sp,
                 fontWeight = FontWeight.Bold,
@@ -9832,7 +9871,7 @@ fun AktivitTScreen(
                 // [State ändern (+1 / Toggle)]
                 appState.streakDays += 1
                 // [Snackbar anzeigen]
-                snackbar_el_d_done_blk_0675 = "Serie erhöht! Weiter so."
+                snackbar_el_d_done_blk_0675 = stringResource(R.string.scr_detail_el_d_done_snackbar_blk_0675)
                 // [Action] complete_run_click
                 actions.dispatch(UiActions.COMPLETE_RUN_CLICK)
             },
@@ -9842,13 +9881,13 @@ fun AktivitTScreen(
             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF059669), contentColor = Color(0xFFFFFFFF)),
             elevation = ButtonDefaults.buttonElevation(defaultElevation = 3.dp)
         ) {
-            Text(text = "Einheit abschließen (+1 Tag)", fontSize = (16f * s).sp, fontWeight = FontWeight.Bold)
+            Text(text = stringResource(R.string.scr_detail_el_d_done_text), fontSize = (16f * s).sp, fontWeight = FontWeight.Bold)
         }
         // [Snackbar anzeigen]
         snackbar_el_d_done_blk_0675?.let { msg ->
             Snackbar(
                 modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp),
-                action = { TextButton(onClick = { snackbar_el_d_done_blk_0675 = null }) { Text("OK") } }
+                action = { TextButton(onClick = { snackbar_el_d_done_blk_0675 = null }) { Text(stringResource(R.string.shared_ok)) } }
             ) { Text(msg) }
         }
     }
@@ -10160,6 +10199,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.res.stringResource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -10218,7 +10258,7 @@ fun HeuteScreen(
                 // [Widget] Begrüßung (text)
                 Box(modifier = Modifier.offset(x = (32f * s).dp, y = (88f * s).dp).size(width = (296f * s).dp, height = (34f * s).dp).cfEnterMotion(preset = "slideUp", delayMs = 120, durationMs = 420, easing = "easeOut", distanceDp = 24f), contentAlignment = Alignment.CenterStart) {
                     Text(
-                        text = "Dein Tagesfokus",
+                        text = stringResource(R.string.scr_dash_el_title_text),
                         color = Color(0xFFFFFFFF),
                         fontSize = (24f * s).sp,
                         fontWeight = FontWeight.Bold,
@@ -10274,7 +10314,7 @@ fun HeuteScreen(
                         // [State ändern (+1 / Toggle)]
                         appState.waterGlasses += 1
                         // [Snackbar anzeigen]
-                        snackbar_el_add_water_blk_5ab0 = "Super! Ein weiteres Glas protokolliert."
+                        snackbar_el_add_water_blk_5ab0 = stringResource(R.string.scr_dash_el_add_water_snackbar_blk_5ab0)
                         // [Action] add_water_click
                         actions.dispatch(UiActions.ADD_WATER_CLICK)
                     },
@@ -10284,13 +10324,13 @@ fun HeuteScreen(
                     colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent, contentColor = Color(0xFFFFFFFF)),
                     elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp)
                 ) {
-                    Text(text = "+ 1 Glas trinken", fontSize = (13f * s).sp, fontWeight = FontWeight.Bold)
+                    Text(text = stringResource(R.string.scr_dash_el_add_water_text), fontSize = (13f * s).sp, fontWeight = FontWeight.Bold)
                 }
                 // [Snackbar anzeigen]
                 snackbar_el_add_water_blk_5ab0?.let { msg ->
                     Snackbar(
                         modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp),
-                        action = { TextButton(onClick = { snackbar_el_add_water_blk_5ab0 = null }) { Text("OK") } }
+                        action = { TextButton(onClick = { snackbar_el_add_water_blk_5ab0 = null }) { Text(stringResource(R.string.shared_ok)) } }
                     ) { Text(msg) }
                 }
 
@@ -10310,16 +10350,16 @@ fun HeuteScreen(
                     border = BorderStroke(1.dp, Color(0xFF059669)),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF059669))
                 ) {
-                    Text(text = "Zurücksetzen", fontSize = (12f * s).sp, fontWeight = FontWeight.Bold)
+                    Text(text = stringResource(R.string.scr_dash_el_reset_btn_text), fontSize = (12f * s).sp, fontWeight = FontWeight.Bold)
                 }
                 // [Dialog anzeigen]
                 if (showDialog_el_reset_btn_blk_32e4) {
                     AlertDialog(
                         onDismissRequest = { showDialog_el_reset_btn_blk_32e4 = false },
-                        title = { Text("Tageszähler leeren?") },
-                        text = { Text("Möchtest du den Wasser-Zähler für heute wieder auf 0 setzen?") },
-                        confirmButton = { TextButton(onClick = { showDialog_el_reset_btn_blk_32e4 = false }) { Text("Zurücksetzen") } },
-                        dismissButton = { TextButton(onClick = { showDialog_el_reset_btn_blk_32e4 = false }) { Text("Abbrechen") } }
+                        title = { Text(stringResource(R.string.scr_dash_el_reset_btn_dialog_title_blk_32e4)) },
+                        text = { Text(stringResource(R.string.scr_dash_el_reset_btn_dialog_message_blk_32e4)) },
+                        confirmButton = { TextButton(onClick = { showDialog_el_reset_btn_blk_32e4 = false }) { Text(stringResource(R.string.scr_dash_el_reset_btn_dialog_confirm_blk_32e4)) } },
+                        dismissButton = { TextButton(onClick = { showDialog_el_reset_btn_blk_32e4 = false }) { Text(stringResource(R.string.scr_dash_el_reset_btn_dialog_cancel_blk_32e4)) } }
                     )
                 }
 
@@ -10338,7 +10378,7 @@ fun HeuteScreen(
                     shadowElevation = 1.dp
                 ) {
                     ListItem(
-                        headlineContent = { Text(text = "Morgenlauf 5 km", fontSize = (16f * s).sp, color = Color(0xFF0B251E)) },
+                        headlineContent = { Text(text = stringResource(R.string.scr_dash_el_item_1_text), fontSize = (16f * s).sp, color = Color(0xFF0B251E)) },
                         supportingContent = { Text(text = "Tempo 5:18 /km · 26 Min", fontSize = 13.sp) },
                         trailingContent = { Text(text = "›", fontSize = 14.sp, color = Color(0xFF0B251E)) },
                         colors = ListItemDefaults.colors(containerColor = Color(0xFFFFFFFF))
@@ -10353,7 +10393,7 @@ fun HeuteScreen(
                     shadowElevation = 1.dp
                 ) {
                     ListItem(
-                        headlineContent = { Text(text = "Mobilität & Dehnen", fontSize = (16f * s).sp, color = Color(0xFF0B251E)) },
+                        headlineContent = { Text(text = stringResource(R.string.scr_dash_el_item_2_text), fontSize = (16f * s).sp, color = Color(0xFF0B251E)) },
                         supportingContent = { Text(text = "15 Min Abendroutine", fontSize = 13.sp) },
                         trailingContent = { Text(text = "›", fontSize = 14.sp, color = Color(0xFF0B251E)) },
                         colors = ListItemDefaults.colors(containerColor = Color(0xFFFFFFFF))
@@ -10380,7 +10420,7 @@ fun HeuteScreen(
                                 )
                             }
                             // [Snackbar anzeigen]
-                            snackbar_el_item_3_blk_3474 = "Coach-Tipp aktualisiert"
+                            snackbar_el_item_3_blk_3474 = stringResource(R.string.scr_dash_el_item_3_snackbar_blk_3474)
                             // [Action] fetch_tip_click
                             actions.dispatch(UiActions.FETCH_TIP_CLICK)
                         },
@@ -10389,7 +10429,7 @@ fun HeuteScreen(
                     shadowElevation = 1.dp
                 ) {
                     ListItem(
-                        headlineContent = { Text(text = "Neuen Motivations-Tipp laden", fontSize = (16f * s).sp, color = Color(0xFF065F46)) },
+                        headlineContent = { Text(text = stringResource(R.string.scr_dash_el_item_3_text), fontSize = (16f * s).sp, color = Color(0xFF065F46)) },
                         supportingContent = { Text(text = "Live-Abruf per HTTP-Baustein", fontSize = 13.sp) },
                         trailingContent = { Text(text = "Sync", fontSize = 14.sp, color = Color(0xFF065F46)) },
                         colors = ListItemDefaults.colors(containerColor = Color(0xFFE6F7F0))
@@ -10399,7 +10439,7 @@ fun HeuteScreen(
                 snackbar_el_item_3_blk_3474?.let { msg ->
                     Snackbar(
                         modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp),
-                        action = { TextButton(onClick = { snackbar_el_item_3_blk_3474 = null }) { Text("OK") } }
+                        action = { TextButton(onClick = { snackbar_el_item_3_blk_3474 = null }) { Text(stringResource(R.string.shared_ok)) } }
                     ) { Text(msg) }
                 }
 
@@ -10414,7 +10454,7 @@ fun HeuteScreen(
                             input_el_bottom = 0
                         },
                         icon = { Text("H", fontWeight = FontWeight.Bold) },
-                        label = { Text("Heute", fontSize = 11.sp) },
+                        label = { Text(stringResource(R.string.scr_dash_el_bottom_items_0), fontSize = 11.sp) },
                         colors = NavigationBarItemDefaults.colors(selectedIconColor = Color(0xFF059669), selectedTextColor = Color(0xFF059669))
                     )
                     NavigationBarItem(
@@ -10423,7 +10463,7 @@ fun HeuteScreen(
                             input_el_bottom = 1
                         },
                         icon = { Text("S", fontWeight = FontWeight.Bold) },
-                        label = { Text("Statistik", fontSize = 11.sp) },
+                        label = { Text(stringResource(R.string.scr_dash_el_bottom_items_1), fontSize = 11.sp) },
                         colors = NavigationBarItemDefaults.colors(selectedIconColor = Color(0xFF059669), selectedTextColor = Color(0xFF059669))
                     )
                     NavigationBarItem(
@@ -10432,7 +10472,7 @@ fun HeuteScreen(
                             input_el_bottom = 2
                         },
                         icon = { Text("P", fontWeight = FontWeight.Bold) },
-                        label = { Text("Profil", fontSize = 11.sp) },
+                        label = { Text(stringResource(R.string.scr_dash_el_bottom_items_2), fontSize = 11.sp) },
                         colors = NavigationBarItemDefaults.colors(selectedIconColor = Color(0xFF059669), selectedTextColor = Color(0xFF059669))
                     )
                 }
@@ -10946,6 +10986,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.ui.res.stringResource
 
 /** Generiert von ComposeForge – Screen "Main". Nicht manuell bearbeiten. */
 @Composable
@@ -10976,7 +11017,7 @@ fun MainScreen(
         // [Widget] Text (text)
         Box(modifier = Modifier.offset(x = (8f * s).dp, y = (8f * s).dp).size(width = (160f * s).dp, height = (32f * s).dp), contentAlignment = Alignment.CenterStart) {
             Text(
-                text = "Wert für Text",
+                text = stringResource(R.string.scr_main_w_text_text),
                 color = Color(0xFF1C1B1F),
                 fontSize = (16f * s).sp,
                 fontWeight = FontWeight.Normal,
@@ -10991,7 +11032,7 @@ fun MainScreen(
             onValueChange = {
                 input_w_textfield = it
             },
-            placeholder = { Text("Eingabe…") },
+            placeholder = { Text(stringResource(R.string.scr_main_w_textfield_placeholder)) },
             singleLine = true,
             shape = RoundedCornerShape((12f * s).dp),
             colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Color(0xFF49454F), unfocusedBorderColor = Color(0xFF49454F).copy(alpha = 0.6f)),
@@ -11009,7 +11050,7 @@ fun MainScreen(
             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF6750A4), contentColor = Color(0xFFFFFFFF)),
         ) {
-            Text(text = "Wert für Button", fontSize = (16f * s).sp, fontWeight = FontWeight.Bold)
+            Text(text = stringResource(R.string.scr_main_w_button_text), fontSize = (16f * s).sp, fontWeight = FontWeight.Bold)
         }
 
         // [Widget] Outline-Button (outlined)
@@ -11024,7 +11065,7 @@ fun MainScreen(
             border = BorderStroke(1.dp, Color(0xFF6750A4)),
             colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF6750A4))
         ) {
-            Text(text = "Wert für Outline-Button", fontSize = (16f * s).sp, fontWeight = FontWeight.Bold)
+            Text(text = stringResource(R.string.scr_main_w_outlined_text), fontSize = (16f * s).sp, fontWeight = FontWeight.Bold)
         }
 
         // [Widget] FAB (fab)
@@ -11091,7 +11132,7 @@ fun MainScreen(
             contentAlignment = Alignment.Center
         ) {
             // Platzhalter: Bilddatei oder URL im Inspector auswaehlen.
-            Text("Bild", color = Color(0xFF79747E), fontSize = 14.sp)
+            Text(stringResource(R.string.scr_main_w_image_placeholder), color = Color(0xFF79747E), fontSize = 14.sp)
         }
 
         // [Widget] Trennlinie (divider)
@@ -11145,7 +11186,7 @@ fun MainScreen(
                     }
                     Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "Wert für TopAppBar",
+                    text = stringResource(R.string.scr_main_w_topbar_text),
                     color = Color(0xFFFFFFFF),
                     fontSize = (20f * s).sp,
                     fontWeight = FontWeight.Bold,
@@ -11166,7 +11207,7 @@ fun MainScreen(
                     input_w_bottombar = 0
                 },
                 icon = { Text("H", fontWeight = FontWeight.Bold) },
-                label = { Text("Home", fontSize = 11.sp) },
+                label = { Text(stringResource(R.string.scr_main_w_bottombar_items_0), fontSize = 11.sp) },
                 colors = NavigationBarItemDefaults.colors(selectedIconColor = Color(0xFF6750A4), selectedTextColor = Color(0xFF6750A4))
             )
             NavigationBarItem(
@@ -11175,7 +11216,7 @@ fun MainScreen(
                     input_w_bottombar = 1
                 },
                 icon = { Text("S", fontWeight = FontWeight.Bold) },
-                label = { Text("Suche", fontSize = 11.sp) },
+                label = { Text(stringResource(R.string.scr_main_w_bottombar_items_1), fontSize = 11.sp) },
                 colors = NavigationBarItemDefaults.colors(selectedIconColor = Color(0xFF6750A4), selectedTextColor = Color(0xFF6750A4))
             )
             NavigationBarItem(
@@ -11184,7 +11225,7 @@ fun MainScreen(
                     input_w_bottombar = 2
                 },
                 icon = { Text("P", fontWeight = FontWeight.Bold) },
-                label = { Text("Profil", fontSize = 11.sp) },
+                label = { Text(stringResource(R.string.scr_main_w_bottombar_items_2), fontSize = 11.sp) },
                 colors = NavigationBarItemDefaults.colors(selectedIconColor = Color(0xFF6750A4), selectedTextColor = Color(0xFF6750A4))
             )
         }
@@ -11196,7 +11237,7 @@ fun MainScreen(
                 val it = !input_w_chip
                 input_w_chip = it
             },
-            label = { Text(text = "Wert für Filter-Chip", fontSize = (13f * s).sp) },
+            label = { Text(text = stringResource(R.string.scr_main_w_chip_text), fontSize = (13f * s).sp) },
             shape = RoundedCornerShape((8f * s).dp),
             colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Color(0xFFE8DEF8), selectedLabelColor = Color(0xFF1D192B)),
             modifier = Modifier.offset(x = (126f * s).dp, y = (908f * s).dp).size(width = (128f * s).dp, height = (36f * s).dp)
@@ -11259,7 +11300,7 @@ fun MainScreen(
         ) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(
-                    text = "Wert für Badge / Tag",
+                    text = stringResource(R.string.scr_main_w_badge_text),
                     color = Color(0xFF21005D),
                     fontSize = (12f * s).sp,
                     fontWeight = FontWeight.Bold
@@ -11293,7 +11334,7 @@ fun MainScreen(
             shadowElevation = 1.dp
         ) {
             ListItem(
-                headlineContent = { Text(text = "Wert für Listen-Zeile", fontSize = (15f * s).sp, color = Color(0xFF1C1B1F)) },
+                headlineContent = { Text(text = stringResource(R.string.scr_main_w_listitem_text), fontSize = (15f * s).sp, color = Color(0xFF1C1B1F)) },
                 supportingContent = { Text(text = "Beschreibungstext", fontSize = 13.sp) },
                 trailingContent = { Text(text = "›", fontSize = 14.sp, color = Color(0xFF1C1B1F)) },
                 colors = ListItemDefaults.colors(containerColor = Color(0xFFFFFFFF))
@@ -11302,7 +11343,7 @@ fun MainScreen(
 
         // [Widget] Lazy-Liste (lazy-list)
         Column(modifier = Modifier.offset(x = (8f * s).dp, y = (1268f * s).dp).size(width = (320f * s).dp, height = (240f * s).dp), verticalArrangement = Arrangement.spacedBy((8f * s).dp)) {
-            Text("Wert für Lazy-Liste", color = Color(0xFF1C1B1F), fontSize = (14f * s).sp)
+            Text(stringResource(R.string.scr_main_w_lazy_list_text), color = Color(0xFF1C1B1F), fontSize = (14f * s).sp)
         }
     }
 }

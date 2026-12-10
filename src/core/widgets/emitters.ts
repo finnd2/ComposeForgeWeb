@@ -118,7 +118,7 @@ export function emitTextField(el: Element, c: EmitContextLike): string[] {
     'OutlinedTextField(',
     `    value = ${b.read},`,
     ...c.callback(el, 'onValueChange', b.writeExpr('it')),
-    `    placeholder = { Text(${kstr(f.placeholder)}) },`,
+    `    placeholder = { Text(${c.stringExpr(String(f.placeholder ?? ''), el, 'placeholder')}) },`,
     '    singleLine = true,',
     `    shape = RoundedCornerShape(${c.d(f.radius, el, 'x')}),`,
     `    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = ${kColor(f.fg)}, unfocusedBorderColor = ${kColor(f.fg)}.copy(alpha = 0.6f)),`,
@@ -253,7 +253,8 @@ export function emitImage(el: Element, c: EmitContextLike): string[] {
     isExternalHttpUrl(src)
       ? `    // Externe Bild-URL: ${src} – Aktiviere das Plugin "Coil Compose" fuer AsyncImage.`
       : '    // Platzhalter: Bilddatei oder URL im Inspector auswaehlen.',
-    `    Text("Bild", color = ${kColor(f.fg)}, fontSize = 14.sp)`,
+    // Placeholder copy is what the user sees until an image is chosen — translatable like any label.
+    `    Text(${c.stringExpr('Bild', el, 'placeholder')}, color = ${kColor(f.fg)}, fontSize = 14.sp)`,
     '}',
   ];
 }
@@ -454,8 +455,10 @@ export function emitBottomBar(el: Element, c: EmitContextLike): string[] {
       `            ${b.writeExpr(String(idx))}`,
       ...ev.map((l) => `            ${l.replace(/\bit\b/g, String(idx))}`),
       '        },',
+      // The icon is the label's initial — a glyph, not language. Registering it produced a resource
+      // per letter and then a second one for the label, because the keys collided.
       `        icon = { Text(${kstr(label.slice(0, 1).toUpperCase())}, fontWeight = FontWeight.Bold) },`,
-      `        label = { Text(${kstr(label)}, fontSize = 11.sp) },`,
+      `        label = { Text(${c.itemExpr(label, el, 'items', idx)}, fontSize = 11.sp) },`,
       `        colors = NavigationBarItemDefaults.colors(selectedIconColor = ${kColor(f.fg)}, selectedTextColor = ${kColor(f.fg)})`,
       '    )',
     ]),

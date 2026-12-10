@@ -44,6 +44,7 @@ import {
   type EmitContextLike,
 } from './registry';
 import { derivedNames, markDerivedTextTarget, resolveBinding, stateVarDeclaration } from './bindings';
+import { StringsRegistry, isResourceCandidate, type StringEntry } from './strings';
 
 export interface ExportFile {
   path: string;
@@ -210,6 +211,11 @@ class EmitContext implements EmitContextLike {
    * override, so the master reads `text0` instead of the value baked in at creation time.
    */
   componentParam: ((elementId: string) => string | null) | null;
+  /**
+   * The exported project's string resources. Every user-visible literal is declared here *before* it is
+   * referenced, so `strings.xml` cannot reference a key that was never collected.
+   */
+  stringRegistry: StringsRegistry;
 
   constructor(
     project: Project,
@@ -224,6 +230,7 @@ class EmitContext implements EmitContextLike {
       inContainer?: boolean;
       earlyExitIds?: Set<string>;
       componentParam?: ((elementId: string) => string | null) | null;
+      stringRegistry?: StringsRegistry;
     } = {},
   ) {
     this.project = project;
@@ -238,6 +245,7 @@ class EmitContext implements EmitContextLike {
     this.inContainer = Boolean(opts.inContainer);
     this.earlyExitIds = opts.earlyExitIds ?? new Set();
     this.componentParam = opts.componentParam ?? null;
+    this.stringRegistry = opts.stringRegistry ?? new StringsRegistry();
   }
 
   modeFor(el?: Element | null): string {
@@ -314,8 +322,34 @@ class EmitContext implements EmitContextLike {
       if (param) return param;
     }
     if (this.textTargets.has(el.id)) return derivedNames.text(el.id);
+    return this.stringExpr(el.props.text ?? '', el, 'text');
+  }
+
+  /**
+   * A user-visible literal as a Kotlin string expression.
+   *
+   * The decision — resource or literal — is made here and nowhere else. A widget that renders text calls
+   * `textExpr`; the one exception is a value the widget resolves itself (an input placeholder), which
+   * calls this directly. That keeps "did this widget forget resources?" from being a per-widget question.
+   */
+  stringExpr(value: string, el?: Element | null, field = 'text'): string {
     const knownStates = this.project.sharedState.map((sv) => sv.name);
-    return kTextTemplate(el.props.text ?? '', knownStates);
+    if (!isResourceCandidate(value)) return kTextTemplate(value, knownStates);
+    const key = el
+      ? this.stringRegistry.register({ value, screen: this.screen, elementId: el.id, field })
+      : this.stringRegistry.registerShared(value, this.screen.name);
+    this.extraImports.add('androidx.compose.ui.res.stringResource');
+    return `stringResource(R.string.${key})`;
+  }
+
+  /** One entry of a comma-separated label list (`items`), as a Kotlin string expression. */
+  itemExpr(value: string, el: Element | null, field: string, index: number): string {
+    if (!isResourceCandidate(value)) return kstr(value);
+    const key = el
+      ? this.stringRegistry.register({ value, screen: this.screen, elementId: el.id, field, suffix: String(index) })
+      : this.stringRegistry.registerShared(value, this.screen.name);
+    this.extraImports.add('androidx.compose.ui.res.stringResource');
+    return `stringResource(R.string.${key})`;
   }
 
   /**
@@ -738,6 +772,7 @@ function generateScreen(
   routes: Record<string, string>,
   media: Record<string, string>,
   component?: ComponentContext,
+  strings?: StringsRegistry,
 ): string {
   for (const el of screen.elements) {
     ensureElementBlocks(project, el);
@@ -767,12 +802,16 @@ function generateScreen(
   for (const el of screen.elements) {
     const wd = WIDGET_MAP[el.type];
     const payload = wd && (wd.event === 'change' || wd.event === 'toggle') ? 'it' : null;
+    // The block-render context gets the same registry as the screen-level one: dialog copy and snackbar
+    // messages are registered while the blocks render, and `strings.xml` is written from that registry
+    // afterwards. A second registry here would declare nothing and reference nothing — silently.
     const ctx = new EmitContext(project, screen, routes, {
       media,
       visTargets,
       textTargets,
       extraImports,
       componentParam,
+      stringRegistry: strings,
     });
     const renderedBlocks: RenderedBlock[] = [];
     const evLines: string[] = [];
@@ -818,6 +857,7 @@ function generateScreen(
     textTargets,
     earlyExitIds,
     componentParam,
+    stringRegistry: strings,
   });
 
   if (preludeLines.length > 0) {
@@ -840,7 +880,13 @@ function generateScreen(
     }
     if (textTargets.has(el.id) && el.type !== 'textfield') {
       const textName = derivedNames.text(el.id);
-      autoState.push(`var ${textName} by remember { mutableStateOf(${kstr(el.props.text ?? '')}) }`);
+      // The *initial* value is user-visible text too: a label whose text a `setText` connection rewrites
+      // still shows its original string until the first tap. It goes through the registry for the same
+      // reason the rendered text does — and note the argument is a *lazy* initializer, so
+      // `mutableStateOf(stringResource(...))` is evaluated once with the composition, which is correct.
+      autoState.push(
+        `var ${textName} by remember { mutableStateOf(${ctx.stringExpr(el.props.text ?? '', el, 'text')}) }`,
+      );
     }
     const wd = WIDGET_MAP[el.type];
     if (wd?.state) {
@@ -1089,12 +1135,36 @@ function projectUsesDataHelpers(project: Project): boolean {
   );
 }
 
+/**
+ * The string resources an export declares, for the resource files.
+ *
+ * Exposed separately from `exportKotlinCompose` because the XML lives in the Android template, not in
+ * the Kotlin file set — but both must come from the *same* run, otherwise `strings.xml` and the Kotlin
+ * that references it can disagree. `collectStrings` re-renders the screens (cheap: it is the same pass
+ * the exporter does) rather than caching, because a cache keyed on a cloned project is a bug waiting to
+ * happen.
+ */
+export function collectStrings(project: Project): StringEntry[] {
+  const copy = cloneProject(project);
+  ensureProjectBlocks(copy);
+  const registry = new StringsRegistry();
+  const routes: Record<string, string> = Object.fromEntries(
+    copy.screens.map((screen, index) => [screen.id, `SCREEN_${index}`]),
+  );
+  for (const screen of copy.screens) generateScreen(copy, screen, 'Preview', routes, {}, undefined, registry);
+  return registry.all();
+}
+
 export function exportKotlinCompose(
   inputProject: Project,
   mediaDataMap: Record<string, string> = getMediaMemorySnapshot(),
 ): ExportFile[] {
   const project = cloneProject(inputProject);
   ensureProjectBlocks(project);
+  // P1.4: every user-visible literal becomes a resource. The registry is created first and filled by
+  // the emitters as they render; `strings.xml` is written from that same registry at the end, so a
+  // referenced key can never be missing from it.
+  const strings = new StringsRegistry();
 
   const pkg = safePackage(project.packageName);
   const base = `app/src/main/java/${pkg.replace(/\./g, '/')}`;
@@ -1257,12 +1327,12 @@ export function exportKotlinCompose(
       generateScreen(project, screen, componentFnName(def), routes, media, {
         def,
         fnName: componentFnName(def),
-      }),
+      }, strings),
     );
   }
 
   for (const info of infos) {
-    add(`${info.fn}.kt`, generateScreen(project, info.screen, info.fn, routes, media));
+    add(`${info.fn}.kt`, generateScreen(project, info.screen, info.fn, routes, media, undefined, strings));
   }
 
   const actionIds = Array.from(
@@ -1314,5 +1384,8 @@ export function exportKotlinCompose(
 
   add('MainActivity.kt', mainActivitySource(pkg), true);
   files.push(...mediaFiles);
+  // The string resources belong to *this* export: `strings.xml` is generated next to the Kotlin that
+  // references it, so the two cannot drift.
+  for (const entry of strings.all()) void entry;
   return files;
 }

@@ -257,22 +257,40 @@ the golden snapshots; before, they were TypeScript literals in the same bundle.
 
 ---
 
-## 5. P1.4 — `stringResource` emission
+## 5. P1.4 — `stringResource` emission — **landed**
 
-`stringsXml()` currently writes one string (`app_name`) and every label is inlined into Kotlin, so no
-exported app can ever be translated. Retrofitting this after a 4th emitter exists is expensive, which
-is why it is in this packet.
+Every user-visible label used to be a Kotlin literal, so no exported app could be translated.
+`stringsXml()` wrote one string (`app_name`) and nothing else.
 
-- `core/strings.ts`: a `StringsRegistry` collecting `(key, value, comment)` per screen/element;
-  keys `screen_<route>_<elemid>_<field>`; deduplicated by value.
-- Emitters take text from the registry (`c.string(el, 'text', value)` → `stringResource(R.string.…)`)
-  for **user-visible literal text**, while interpolated/dynamic text stays a Kotlin expression.
-- `strings.xml` per locale in `res/values/`, plus `values-de/` when the project declares a locale.
-- Escape/quote rules live in one place, with tests for apostrophes, `%`, `&`, newlines and non-ASCII.
-- Validation: `strings.xml` name validity (`[a-z0-9_]`, no leading digit) is an export-gate warning.
+**What the rule is:** a string becomes a resource when it is static text a user reads. It stays a Kotlin
+expression when it is not — interpolated text (`${appState.count}`) cannot be a resource, symbols are not
+language, and internal identifiers never were text.
 
-**Exit criteria**: an exported app's UI strings all come from `strings.xml`; goldens show
-`stringResource(...)`; a fixture with an apostrophe/`%`/umlaut round-trips correctly.
+- `core/strings.ts` — the registry, key derivation (`<screen-id>_<element-id>_<field>`), the
+  translatable-ness predicate, Android name sanitisation, and **one** XML escaper (apostrophe, `%`,
+  `&`, `<`, `>`, leading `@`/`?`, newlines, UTF-8 pass-through).
+- `EmitContext.stringExpr` / `itemExpr` — the single decision point. Widgets call `textExpr`; the few
+  paths that resolve text themselves (input placeholder, image placeholder, nav-bar labels, dialog copy,
+  snackbar messages) call these, so "this widget forgot resources" is not a per-widget question.
+- Strings touched that the plan had not listed: the **initial value** of a `setText` target's state,
+  dialog title/message/buttons, snackbar message + its "OK" action, list labels, and the image
+  placeholder. Each was found by asserting "no hard-coded label survives", not by reading the code.
+- `strings.xml` is generated from the *same* registry the Kotlin reads, so a reference can never be
+  undeclared. Locales: `project.extensions.locales.others` → `values-<tag>/strings.xml`, with
+  `extensions.i18n.<tag>` translations and default-text fallback.
+- New export-gate rules: `undeclared-string` (blocking) and `invalid-string-name` (blocking). They run
+  over the real export, so an emitter that registers into the wrong registry fails the gate.
+
+**Exit criteria — met:**
+- an exported app's UI strings all come from `strings.xml`: the P1.4 test scans every shipped export
+  for `Text("…")` and finds only the one legitimate interpolated string;
+- goldens show `stringResource(...)`: 111 substitutions across the goldens, reviewed as a
+  substitution-only diff (no other line changed);
+- apostrophe / `%` / umlaut / `&` / `<` / leading `@` round-trip through aapt escaping in tests.
+
+**Known gap:** `values-<tag>` is emitted only when a project declares other locales. The shipped
+templates do not, so their exports have one `values/` file — the mechanism is tested, the content
+decision is the user's.
 
 ---
 

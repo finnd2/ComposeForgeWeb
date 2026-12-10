@@ -1,6 +1,7 @@
 import JSZip from 'jszip';
 import { allElements, type Project } from './model';
-import { exportKotlinCompose, type ExportFile } from './kotlinExporter';
+import { collectStrings, exportKotlinCompose, type ExportFile } from './kotlinExporter';
+import { localeDir, stringsXml, translationsOf } from './strings';
 import { getMediaMemorySnapshot, isExternalHttpUrl, resolveAllMediaDataUrls } from './mediaStore';
 import { collectPluginGradleLines, collectPluginPermissions, isPluginEnabled } from './plugins';
 import { safePackage } from './registry';
@@ -165,13 +166,6 @@ ${permLines.length > 0 ? permLines.join('\n') + '\n' : ''}    <application
 `;
 }
 
-function stringsXml(appName: string): string {
-  return `<resources>
-    <string name="app_name">${escapeXml(appName)}</string>
-</resources>
-`;
-}
-
 function themesXml(): string {
   return `<resources>
     <style name="Theme.ComposeForge" parent="android:style/Theme.Material.Light.NoActionBar">
@@ -308,6 +302,21 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 `;
 }
 
+/**
+ * The project's declared locales.
+ *
+ * Read from `extensions.locales` when present (the studio will write it), otherwise derived: a
+ * project whose UI language is German gets a `values-de/` file even before anyone declares it, because
+ * the alternative is shipping a German app with no German resource file.
+ */
+function projectLocales(project: Project): { default: string; others: string[] } {
+  const declared = project.extensions?.locales as { default?: string; others?: string[] } | undefined;
+  if (declared?.others?.length) {
+    return { default: declared.default ?? 'en', others: declared.others };
+  }
+  return { default: 'en', others: [] };
+}
+
 export function androidProjectFiles(
   project: Project,
   mediaDataMap: Record<string, string> = getMediaMemorySnapshot(),
@@ -321,7 +330,19 @@ export function androidProjectFiles(
     { path: 'app/build.gradle.kts', code: appBuildGradle(pkg, project) },
     { path: 'app/proguard-rules.pro', code: '# ComposeForge: keine zusätzlichen Regeln nötig.\n' },
     { path: 'app/src/main/AndroidManifest.xml', code: androidManifest(project) },
-    { path: 'app/src/main/res/values/strings.xml', code: stringsXml(project.name) },
+    { path: 'app/src/main/res/values/strings.xml', code: stringsXml(project.name, collectStrings(project)) },
+    // One file per declared locale. Untranslated keys are emitted with the default text, so the file
+    // is immediately editable instead of being a list of missing strings.
+    ...projectLocales(project).others.map((tag) => ({
+      path: `app/src/main/res/${localeDir(tag)}/strings.xml`,
+      code: stringsXml(
+        project.name,
+        collectStrings(project).map((entry) => ({
+          ...entry,
+          value: translationsOf(project, tag)[entry.key] ?? entry.value,
+        })),
+      ),
+    })),
     { path: 'app/src/main/res/values/themes.xml', code: themesXml() },
     { path: 'gradle/wrapper/gradle-wrapper.properties', code: wrapperProperties() },
     { path: 'setup-gradle-wrapper.sh', code: setupWrapperShell() },
