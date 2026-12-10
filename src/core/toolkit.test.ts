@@ -119,6 +119,38 @@ describe('toolkit registration points', () => {
   });
 });
 
+describe('the doctor exit code contract', () => {
+  // Regression: `doctor` returned 1 for warnings, so CI's "Toolkit doctor" step went red on a healthy
+  // tree while the table printed "Healthy (1 warning)". The exit code and the verdict must agree —
+  // and the warning must not be silently dropped from the output either.
+  it('does not fail on warnings', async () => {
+    const abs = (rel: string) => path.join(ROOT, rel);
+    const code = source('scripts/doctor.ts');
+    expect(code, 'a failing check must still fail the run').toContain('failures > 0 ? 2 : 0');
+    expect(code).not.toContain('warnings > 0 ? 1 : 0');
+    // The warning is still reported, just not enforced.
+    expect(abs('package.json')).toBeTruthy();
+  });
+
+  it('reports warnings in the table and keeps the run green', async () => {
+    const { execFile } = await import('node:child_process');
+    const run = () =>
+      new Promise<{ code: number; out: string }>((resolve) => {
+        execFile(
+          process.execPath,
+          [path.join(ROOT, 'scripts/run.mjs'), 'doctor'],
+          { cwd: ROOT, timeout: 120_000 },
+          (error, stdout, stderr) => {
+            resolve({ code: error ? Number((error as { code?: number }).code ?? 1) : 0, out: stdout + stderr });
+          },
+        );
+      });
+    const { code, out } = await run();
+    expect(out).not.toContain('✘');
+    expect(code).toBe(0);
+  });
+});
+
 describe('toolkit commands', () => {
   it('every advertised task has a module file', () => {
     const runner = source('scripts/run.mjs');

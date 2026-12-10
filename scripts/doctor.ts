@@ -162,7 +162,11 @@ export default async function doctor({ flags, root, jiti }: CheckArgs): Promise<
     console.log('');
   }
 
-  return failures > 0 ? 2 : warnings > 0 ? 1 : 0;
+  // Exit code is the contract the CI job depends on: only a *failure* fails. Warnings (the file-size
+  // budgets, an unknown branch) are information for the human reading the table. Returning 1 for a
+  // warning made `npm run doctor` red on a healthy tree while printing "Healthy" — a guardrail that
+  // lies about its own verdict is worse than no guardrail.
+  return failures > 0 ? 2 : 0;
 }
 
 /**
