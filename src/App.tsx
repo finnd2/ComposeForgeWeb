@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import {
   Blocks,
   Code2,
@@ -37,7 +37,15 @@ import { DesignCanvas } from './components/DesignCanvas';
 import { InspectorPanel } from './components/InspectorPanel';
 import { LeftPanel } from './components/LeftPanel';
 import { PluginsModal } from './components/PluginsModal';
-import { PreviewModal } from './components/PreviewModal';
+/**
+ * The preview is a modal that most sessions never open, and it pulls in the whole runtime interpreter
+ * (`previewExecutor`, `previewRuntime`, `visibility`) plus every renderer's interactive behaviour.
+ * Loading it on demand keeps that out of the startup path; the `<Suspense>` boundary below covers the
+ * one-frame gap so the click never looks like it did nothing.
+ */
+const PreviewModal = lazy(() =>
+  import('./components/PreviewModal').then((m) => ({ default: m.PreviewModal })),
+);
 import { TemplatesModal } from './components/TemplatesModal';
 import { ThemeStudioModal } from './components/ThemeStudioModal';
 import { useDocument } from './hooks/useDocument';
@@ -50,6 +58,21 @@ import { useConfirm } from './hooks/useConfirm';
 import { SaveStatus } from './components/SaveStatus';
 import { useLocale } from './hooks/useLocale';
 import { LOCALE_LABELS } from './i18n';
+
+/**
+ * Shown for the frame or two while the preview chunk loads.
+ *
+ * Deliberately the same shape as the modal itself (dark scrim, centred panel) so the transition does
+ * not flash the editor behind it. The preview is local, so this is usually not visible at all.
+ */
+const PreviewLoading: React.FC = () => (
+  <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4">
+    <div className="w-full max-w-md bg-[#161b29] border border-[#242c40] rounded-xl p-6 text-center space-y-2">
+      <div className="text-sm font-medium text-white">Interaktive Vorschau</div>
+      <div className="text-xs text-[#8e96aa]">wird geladen …</div>
+    </div>
+  </div>
+);
 
 export const App: React.FC = () => {
   const doc = useDocument();
@@ -647,11 +670,13 @@ export const App: React.FC = () => {
       {/* Interactive Preview Simulator */}
       {showPreview && (
         <ErrorBoundary label="Vorschau" variant="modal" resetKeys={[showPreview]}>
-          <PreviewModal
-            project={doc.project}
-            mediaVersion={doc.mediaVersion}
-            onClose={() => setShowPreview(false)}
-          />
+          <Suspense fallback={<PreviewLoading />}>
+            <PreviewModal
+              project={doc.project}
+              mediaVersion={doc.mediaVersion}
+              onClose={() => setShowPreview(false)}
+            />
+          </Suspense>
         </ErrorBoundary>
       )}
 
