@@ -150,7 +150,7 @@ export function isValidVisibleWhen(expr: string | undefined | null): boolean {
 }
 
 const IDENT_TOKEN_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
-const RESERVED = new Set(['true', 'false', 'null', 'let', 'fun']);
+const RESERVED = new Set(['null', 'let', 'fun']);
 
 /**
  * Rewrites a user-entered visibility expression into valid Kotlin referencing `appState.<ident>`.

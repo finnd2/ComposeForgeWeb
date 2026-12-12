@@ -3,6 +3,7 @@ import ReactDOM from 'react-dom/client';
 import App from './App';
 import './index.css';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { downloadText, latestJournalEntry } from './core/persistence';
 import { initLocale, t } from './i18n';
 
 // Restore the persisted locale before the first render, so the UI never flashes the wrong language.
@@ -38,22 +39,19 @@ function EmergencyProjectDownload() {
   const [status, setStatus] = React.useState<string>('');
 
   const handleExport = React.useCallback(() => {
-    void (async () => {
-      try {
-        const { latestJournalEntry, downloadText } = await import('./core/persistence');
-        const entry = latestJournalEntry();
-        if (!entry) {
-          setStatus(t('error.noBackup'));
-          return;
-        }
-        downloadText(entry.json, `${entry.projectName || 'ComposeForge'}-sicherung.json`);
-        setStatus(
-          t('error.backupExported', { date: new Date(entry.at).toLocaleString('de-DE') }),
-        );
-      } catch (error) {
-        setStatus(error instanceof Error ? error.message : 'Export fehlgeschlagen.');
+    try {
+      const entry = latestJournalEntry();
+      if (!entry) {
+        setStatus(t('error.noBackup'));
+        return;
       }
-    })();
+      downloadText(entry.json, `${entry.projectName || 'ComposeForge'}-sicherung.json`);
+      setStatus(
+        t('error.backupExported', { date: new Date(entry.at).toLocaleString('de-DE') }),
+      );
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : 'Export fehlgeschlagen.');
+    }
   }, []);
 
   return (

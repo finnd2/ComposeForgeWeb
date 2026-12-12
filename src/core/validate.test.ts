@@ -236,6 +236,8 @@ describe('visibility expression grammar', () => {
     '',
     'isOn',
     '!isOn',
+    'isOn == true',
+    'isOn == false',
     'count > 3',
     'count >= 3 && isOn',
     'status == "aktiv"',

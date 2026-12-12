@@ -487,7 +487,7 @@ function appStateSource(pkg: string, project: Project): string {
     } else {
       props.push(`    var ${name}: ${sv.type} by mutableStateOf(${initial})`);
     }
-    if (sv.persisted) {
+    if (sv.persisted && !isListType(sv.type)) {
       hasPersisted = true;
       if (sv.type === 'Boolean') {
         loadLines.push(`        if (prefs.contains(${kstr(name)})) ${name} = prefs.getBoolean(${kstr(name)}, ${name})`);
@@ -553,6 +553,19 @@ function appStateSource(pkg: string, project: Project): string {
       ? ['@Stable', 'class AppState {', ...props, ...persistMethods, '}']
       : ['@Stable', 'class AppState'];
 
+  const usesRecord = project.sharedState.some((sv) => sv.type === 'List<Record>');
+  const recordBlock = usesRecord
+    ? [
+        'data class Record(',
+        '    val id: String,',
+        '    val title: String = "",',
+        '    val subtitle: String = "",',
+        '    val value: String = ""',
+        ')',
+        '',
+      ]
+    : [];
+
   const rememberFn = hasPersisted
     ? [
         '@Composable',
@@ -560,7 +573,7 @@ function appStateSource(pkg: string, project: Project): string {
         '    val context = LocalContext.current',
         '    val state = remember { AppState().apply { loadFrom(context) } }',
         `    LaunchedEffect(${project.sharedState
-          .filter((s) => s.persisted)
+          .filter((s) => s.persisted && !isListType(s.type))
           .map((s) => `state.${kIdent(s.name)}`)
           .join(', ')}) {`,
         '        state.saveTo(context)',
@@ -579,6 +592,7 @@ function appStateSource(pkg: string, project: Project): string {
     ...imports,
     '',
     '/** Generiert von ComposeForge – zentraler App-State über alle Screens. Nicht manuell bearbeiten. */',
+    ...recordBlock,
     ...classBlock,
     '',
     ...rememberFn,
@@ -895,6 +909,9 @@ function generateScreen(
               extraImports,
               visTargets,
               textTargets,
+              earlyExitIds,
+              componentParam,
+              stringRegistry: strings,
               inContainer: true,
             });
             for (const child of children) {
@@ -948,7 +965,7 @@ function generateScreen(
   const needsConstraints = ctx.needsConstraints();
   const needsScale = ctx.needsScale();
   const usesPercent = screen.elements.some((e) => ctx.modeFor(e) === 'percent');
-  const statusPadding = usesStatusBarsPadding(project, screen);
+  const statusPadding = !component && usesStatusBarsPadding(project, screen);
   const scrollable = Boolean(screen.scrollable);
   if (statusPadding) {
     extraImports.add('androidx.compose.foundation.layout.statusBarsPadding');
@@ -959,7 +976,11 @@ function generateScreen(
     extraImports.add('androidx.compose.foundation.layout.height');
   }
 
-  let rootModifier = `Modifier.fillMaxSize().background(${kColor(screen.bg)})`;
+  let rootModifier = component
+    ? screen.bg && screen.bg !== 'transparent'
+      ? `modifier.background(${kColor(screen.bg)})`
+      : 'modifier'
+    : `Modifier.fillMaxSize().background(${kColor(screen.bg)})`;
   if (statusPadding) rootModifier += '.statusBarsPadding()';
 
   const contentHeight = Math.max(
@@ -1015,6 +1036,7 @@ function generateScreen(
         ...componentOverrides(component.def).map(
           (o) => `    ${o.paramName}: String = ${o.defaultValue},`,
         ),
+        '    modifier: Modifier = Modifier,',
         ') {',
       ]
     : [
@@ -1081,6 +1103,25 @@ export function collectStrings(project: Project): StringEntry[] {
   const routes: Record<string, string> = Object.fromEntries(
     copy.screens.map((screen, index) => [screen.id, `SCREEN_${index}`]),
   );
+  for (const def of copy.components) {
+    const cmpScreen: Screen = {
+      id: `cmp_${def.id}`,
+      name: def.name,
+      bg: 'transparent',
+      elements: def.elements,
+      statusBarsPadding: null,
+      scrollable: false,
+    };
+    generateScreen(
+      copy,
+      cmpScreen,
+      componentFnName(def),
+      routes,
+      {},
+      { def, fnName: componentFnName(def) },
+      registry,
+    );
+  }
   for (const screen of copy.screens) generateScreen(copy, screen, 'Preview', routes, {}, undefined, registry);
   return registry.all();
 }

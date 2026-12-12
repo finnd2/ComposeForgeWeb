@@ -22,7 +22,6 @@ import {
 } from '../core/exportDiff';
 import { formatLintIssues, lintEmittedFiles, type LintIssue } from '../core/emitterLint';
 import { allElements } from '../core/model';
-import { exportKotlinCompose } from '../core/kotlinExporter';
 import { recordError } from '../core/diagnostics';
 import { t } from '../i18n';
 import { formatValidationIssues, validateProject } from '../core/validate';
@@ -166,9 +165,16 @@ export const AndroidExportDock: React.FC<AndroidExportDockProps> = ({
    */
   const lint = useMemo(() => {
     const generate = () => {
-      const files = [...exportKotlinCompose(doc.project), ...androidProjectFiles(doc.project)];
       const elementIds = allElements(doc.project).map((e) => e.id);
-      const issues = lintEmittedFiles(files, { elementIds, includeWarnings: true });
+      const stringsFile = currentFiles.find((f) => f.path.endsWith('res/values/strings.xml'));
+      const declaredStrings = stringsFile
+        ? [...stringsFile.code.matchAll(/<string name="([^"]+)"/g)].map((m) => m[1])
+        : undefined;
+      const issues = lintEmittedFiles(currentFiles, {
+        elementIds,
+        declaredStrings,
+        includeWarnings: true,
+      });
       return {
         blocking: issues.filter((i) => i.severity === 'error'),
         advisory: issues.filter((i) => i.severity === 'warning'),
@@ -198,7 +204,7 @@ export const AndroidExportDock: React.FC<AndroidExportDockProps> = ({
         advisory: [] as LintIssue[],
       };
     }
-  }, [doc.project]);
+  }, [doc.project, currentFiles]);
 
   const blockingCount = lint.blocking.length + validation.errors.length;
 

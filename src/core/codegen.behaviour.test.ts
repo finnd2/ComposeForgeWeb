@@ -6,6 +6,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { exportKotlinCompose } from './kotlinExporter';
+import { androidProjectFiles } from './androidTemplate';
 import { lintEmittedFiles, checkReturnLabels, checkDelimiters } from './emitterLint';
 import { createBlock, type Element } from './model';
 import { WIDGET_DEFS, getWidgetDef } from './registry';
@@ -253,5 +254,62 @@ describe('helper emission stays opt-in and scoped', () => {
       (i) => i.severity === 'error',
     );
     expect(issues.map((i) => `${i.file}:${i.line} ${i.rule} ${i.message}`)).toEqual([]);
+  });
+
+  it('forwards stringRegistry and earlyExitIds into stack container children', () => {
+    const project = fixtureBaseProject();
+    const col = fixtureElement('column', 'col_1', { name: 'Spalte', x: 10, y: 10, w: 300, h: 300 });
+    const field = fixtureElement('textfield', 'tf_1', { name: 'Eingabe', x: 20, y: 20, w: 200, h: 48 });
+    const btn = fixtureElement('button', 'btn_1', { name: 'Senden', x: 20, y: 80, w: 200, h: 48 }, { text: 'Absenden' });
+    btn.blocks = [
+      createBlock('widget', { id: 'auto_widget', kind: 'prefab', auto: true }),
+      createBlock('validate_input', { params: { targetEl: 'tf_1', rule: 'required', errorMessage: 'Fehlt' } }),
+    ];
+    project.screens[0].elements = [col, field, btn];
+
+    const files = androidProjectFiles(project, {});
+    const stringsXml = files.find((f) => f.path.endsWith('res/values/strings.xml'))?.code ?? '';
+    expect(stringsXml).toContain('Absenden');
+    const declaredStrings = [...stringsXml.matchAll(/<string name="([^"]+)"/g)].map((m) => m[1]);
+    const issues = lintEmittedFiles(files, {
+      elementIds: ['col_1', 'tf_1', 'btn_1'],
+      declaredStrings,
+    });
+    expect(issues.filter((i) => i.severity === 'error')).toEqual([]);
+  });
+
+  it('imports stringResource for show_snackbar even when message is interpolated', () => {
+    const block = createBlock('show_snackbar', { params: { message: '${appState.title}' } });
+    const { project } = projectWithHost('button', [block]);
+    const code = screenCode(exportKotlinCompose(project));
+    expect(code).toContain('import androidx.compose.ui.res.stringResource');
+  });
+
+  it('sanitizes hyphenated element IDs in visibility toggle blocks', () => {
+    const project = fixtureBaseProject();
+    const target = fixtureElement('lazy-list', 'w_lazy-list', { name: 'Liste' });
+    const btn = fixtureElement('button', 'btn_toggle', { name: 'Toggle' });
+    btn.blocks = [
+      createBlock('widget', { id: 'auto_widget', kind: 'prefab', auto: true }),
+      createBlock('toggle', { params: { targetEl: 'w_lazy-list' } }),
+    ];
+    project.screens[0].elements = [target, btn];
+
+    const files = exportKotlinCompose(project);
+    const code = screenCode(files);
+    expect(code).toContain('visible_w_lazy_list = !visible_w_lazy_list');
+    expect(code).not.toContain('visible_w_lazy-list');
+    const issues = lintEmittedFiles(files, { elementIds: ['w_lazy-list', 'btn_toggle'] });
+    expect(issues.filter((i) => i.severity === 'error')).toEqual([]);
+  });
+
+  it('adds INTERNET permission to AndroidManifest.xml when http_get is used', () => {
+    const block = createBlock('http_get', {
+      params: { url: 'https://api.example.com/status', targetState: 'title', fallback: 'offline' },
+    });
+    const { project } = projectWithHost('button', [block]);
+    const files = androidProjectFiles(project, {});
+    const manifest = files.find((f) => f.path.endsWith('AndroidManifest.xml'))?.code ?? '';
+    expect(manifest).toContain('android.permission.INTERNET');
   });
 });

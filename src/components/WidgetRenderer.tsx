@@ -92,12 +92,18 @@ export const WidgetRenderer: React.FC<WidgetRendererProps> = ({
           // Overrides win over the master's baked value — this is exactly what the generated app does
           // with `prop_<elementId>`, so preview and export agree. `overrides` carries the list row's
           // value for the first overridable element.
+          const ovIdx = def.overridable.indexOf(child.id);
           const overrideValue =
             overrides[child.id] ??
-            overrides[`text${def.overridable.indexOf(child.id)}`] ??
+            (ovIdx >= 0 ? overrides[`${child.type === 'image' ? 'image' : 'text'}${ovIdx}`] : undefined) ??
             (typeof props[`prop_${child.id}`] === 'string' && props[`prop_${child.id}`]
               ? String(props[`prop_${child.id}`])
               : undefined);
+          const overridePatch = overrideValue
+            ? child.type === 'image'
+              ? { src: overrideValue }
+              : { text: overrideValue }
+            : {};
           return (
             <div
               key={child.id}
@@ -112,7 +118,7 @@ export const WidgetRenderer: React.FC<WidgetRendererProps> = ({
               <WidgetRenderer
                 element={{
                   ...child,
-                  props: { ...child.props, ...(overrideValue ? { text: overrideValue } : {}) },
+                  props: { ...child.props, ...overridePatch },
                 }}
                 previewMode={previewMode}
                 mediaVersion={mediaVersion}

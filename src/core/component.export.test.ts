@@ -8,6 +8,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { exportKotlinCompose } from './kotlinExporter';
+import { androidProjectFiles } from './androidTemplate';
 import { lintEmittedFiles } from './emitterLint';
 import { validateProject } from './validate';
 import { BASE_PROPS, type ComponentDef, type Element, type Project } from './model';
@@ -77,11 +78,14 @@ describe('component emission', () => {
     expect(componentFiles).toHaveLength(1);
   });
 
-  it('declares the overridable values as parameters with sensible defaults', () => {
+  it('declares the overridable values and modifier parameter with sensible defaults', () => {
     const [file] = filesFor(projectWithInstances(1)).filter((f) => /CFGreetingCard\.kt$/.test(f.path));
     expect(file.code).toContain('fun CFGreetingCard(');
     expect(file.code).toContain('text0: String = "Hallo",');
     expect(file.code).toContain('text1: String = "Beschreibung",');
+    expect(file.code).toContain('modifier: Modifier = Modifier,');
+    expect(file.code).toContain('BoxWithConstraints(modifier = modifier)');
+    expect(file.code).not.toContain('statusBarsPadding');
     // The master must read the parameter, not the value baked in when the component was created.
     // The emitted call is multi-line (`Text(` then `text = text0,`), so assert on the argument.
     expect(file.code).toContain('text = text0,');
@@ -128,6 +132,22 @@ describe('component emission', () => {
     });
     expect(issues.filter((i) => i.severity === 'error')).toEqual([]);
     expect(validateProject(project)).toEqual([]);
+  });
+
+  it('collects non-overridable static strings inside component masters into strings.xml', () => {
+    const project = projectWithInstances(1);
+    project.components[0].elements.push(
+      element({ id: 'cmp_badge', type: 'text', name: 'Badge', props: { text: 'Neuheiten' } }),
+    );
+    const files = androidProjectFiles(project, {});
+    const stringsXml = files.find((f) => f.path.endsWith('res/values/strings.xml'))?.code ?? '';
+    expect(stringsXml).toContain('Neuheiten');
+    const declaredStrings = [...stringsXml.matchAll(/<string name="([^"]+)"/g)].map((m) => m[1]);
+    const issues = lintEmittedFiles(files, {
+      elementIds: project.screens.flatMap((s) => s.elements.map((e) => e.id)),
+      declaredStrings,
+    });
+    expect(issues.filter((i) => i.severity === 'error')).toEqual([]);
   });
 
   it('never emits a component composable for a project without components', () => {

@@ -72,6 +72,66 @@ function previewStorageKey(pkg: string): string {
   return `composeforge_preview_state_${pkg.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
 }
 
+function extractJsonField(body: string, path: string): string | null {
+  const cleanPath = path.trim();
+  if (!cleanPath) return null;
+  try {
+    let current: unknown = JSON.parse(body);
+    for (const segment of cleanPath.split('.')) {
+      if (!segment) return null;
+      const bracketMatch = segment.match(/^([^[]*)\[(\d+)\]$/);
+      const key = bracketMatch ? bracketMatch[1] : segment;
+      if (key) {
+        if (current && typeof current === 'object' && !Array.isArray(current)) {
+          const obj = current as Record<string, unknown>;
+          if (!(key in obj)) return null;
+          current = obj[key];
+        } else if (Array.isArray(current)) {
+          const idx = Number.parseInt(key, 10);
+          if (!Number.isFinite(idx)) return null;
+          current = current[idx];
+        } else {
+          return null;
+        }
+      }
+      if (bracketMatch) {
+        const idx = Number.parseInt(bracketMatch[2], 10);
+        if (!Array.isArray(current) || !Number.isFinite(idx)) return null;
+        current = current[idx];
+      }
+    }
+    if (current === null || current === undefined) return null;
+    if (typeof current === 'object') return JSON.stringify(current);
+    return String(current);
+  } catch {
+    return null;
+  }
+}
+
+function coerceHttpValue(
+  raw: string,
+  targetType: string | undefined,
+  fallback: string,
+): RuntimePrimitive {
+  const trimmed = raw.trim();
+  if (targetType === 'Int') {
+    const parsed = Number.parseInt(trimmed, 10);
+    if (Number.isFinite(parsed)) return parsed;
+    const fb = Number.parseInt(fallback.trim(), 10);
+    return Number.isFinite(fb) ? fb : 0;
+  }
+  if (targetType === 'Float') {
+    const parsed = Number.parseFloat(trimmed);
+    if (Number.isFinite(parsed)) return parsed;
+    const fb = Number.parseFloat(fallback.trim());
+    return Number.isFinite(fb) ? fb : 0;
+  }
+  if (targetType === 'Boolean') {
+    return trimmed.toLowerCase() === 'true';
+  }
+  return trimmed;
+}
+
 function loadInitialPreviewSharedState(project: Project): Record<string, RuntimePrimitive> {
   const base = createInitialSharedStateMap(project.sharedState);
   try {
@@ -232,26 +292,48 @@ export const PreviewModal: React.FC<PreviewModalProps> = ({
    * it in `AppState` — so a bound field looked right in the studio and lost its content in the real
    * app. Preview and export must resolve a binding the same way; that is the rule this encodes.
    */
-  const boundValue = (el: Element): RuntimePrimitive | undefined => {
+  const boundStateDecl = (el: Element) => {
     const name = boundStateName(el.props.bind);
-    return name ? sharedState[name] : undefined;
+    if (!name) return undefined;
+    const key = kIdent(name);
+    return project.sharedState.find((sv) => kIdent(sv.name) === key);
   };
 
-  const textFor = (el: Element, rt = runtime) => {
-    const bound = boundValue(el);
+  const boundValue = (el: Element, st = sharedState): RuntimePrimitive | undefined => {
+    const name = boundStateName(el.props.bind);
+    return name ? st[kIdent(name)] : undefined;
+  };
+
+  const textFor = (el: Element, rt = runtime, st = sharedState) => {
+    const bound = boundValue(el, st);
     if (bound !== undefined) return String(bound);
     return rt[el.id]?.text !== undefined ? String(rt[el.id].text) : el.props.text;
   };
 
-  const checkedFor = (el: Element, rt = runtime) => {
-    const bound = boundValue(el);
-    if (bound !== undefined) return Boolean(bound);
+  const checkedFor = (el: Element, rt = runtime, st = sharedState) => {
+    const bound = boundValue(el, st);
+    if (bound !== undefined) {
+      if (el.type === 'chip' && boundStateDecl(el)?.type === 'String') {
+        return String(bound) === (el.props.text ?? '');
+      }
+      return Boolean(bound);
+    }
     return rt[el.id]?.checked !== undefined ? Boolean(rt[el.id].checked) : Boolean(el.props.checked);
   };
 
-  const valueFor = (el: Element, rt = runtime) => {
-    const bound = boundValue(el);
-    if (bound !== undefined) return Number(bound);
+  const valueFor = (el: Element, rt = runtime, st = sharedState) => {
+    const bound = boundValue(el, st);
+    if (bound !== undefined) {
+      if (el.type === 'radiogroup' && boundStateDecl(el)?.type === 'String') {
+        const items = String(el.props.items ?? 'Option A, Option B, Option C')
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean);
+        const idx = items.indexOf(String(bound));
+        return idx >= 0 ? idx : 0;
+      }
+      return Number(bound);
+    }
     return rt[el.id]?.value !== undefined ? Number(rt[el.id].value) : Number(el.props.value);
   };
 
@@ -262,10 +344,21 @@ export const PreviewModal: React.FC<PreviewModalProps> = ({
   const writeWidgetValue = (el: Element, key: 'text' | 'checked' | 'value', val: unknown): void => {
     const name = boundStateName(el.props.bind);
     if (name) {
-      const numeric = typeof val === 'number' ? val : Number(val);
-      const next: RuntimePrimitive =
-        key === 'value' ? numeric : key === 'checked' ? Boolean(val) : String(val);
-      setSharedState((prev) => ({ ...prev, [name]: next }));
+      const stateKey = kIdent(name);
+      const decl = boundStateDecl(el);
+      let next: RuntimePrimitive;
+      if (key === 'value' && el.type === 'radiogroup' && decl?.type === 'String') {
+        const items = String(el.props.items ?? 'Option A, Option B, Option C')
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean);
+        const idx = typeof val === 'number' ? val : Number(val);
+        next = items[idx] ?? '';
+      } else {
+        const numeric = typeof val === 'number' ? val : Number(val);
+        next = key === 'value' ? numeric : key === 'checked' ? Boolean(val) : String(val);
+      }
+      setSharedState((prev) => ({ ...prev, [stateKey]: next }));
       return;
     }
     setRuntime((prev) => ({ ...prev, [el.id]: { ...(prev[el.id] ?? {}), [key]: val } }));
@@ -310,7 +403,7 @@ export const PreviewModal: React.FC<PreviewModalProps> = ({
       const blk = blocksToRun[i];
       if (blk.type === 'validate_input') {
         const target = findElement(project, blk.params.targetEl || '');
-        const rawVal = target ? textFor(target, nextRt) : '';
+        const rawVal = target ? textFor(target, nextRt, nextShared) : '';
         const rule = (blk.params.rule || 'required') as 'required' | 'email' | 'min6' | 'number';
         const res = evaluateInputValidation(rawVal, rule);
         if (!res.valid) {
@@ -343,6 +436,11 @@ export const PreviewModal: React.FC<PreviewModalProps> = ({
           },
         });
         return;
+      } else if (blk.type === 'dispatch') {
+        const action = blk.params.actionId || el.actionId;
+        if (action) {
+          messages.push(`actions.dispatch("${action}")`);
+        }
       } else if (blk.type === 'log') {
         messages.push(`Log.d("${interpolateAppStateText(blk.params.message ?? el.name, nextShared)}")`);
       } else if (blk.type === 'toast') {
@@ -370,26 +468,74 @@ export const PreviewModal: React.FC<PreviewModalProps> = ({
         nextShared[key] = nextVal;
         sharedChanged = true;
         messages.push(`appState.${key} → ${formatRuntimeValueForDisplay(nextVal)}`);
+      } else if (blk.type === 'toggle' || blk.type === 'show' || blk.type === 'hide' || blk.type === 'setText') {
+        const target = findElement(project, blk.params.targetEl || '');
+        if (target) {
+          const st: RuntimeState = { ...(nextRt[target.id] ?? {}) };
+          if (blk.type === 'toggle') {
+            const prevManual =
+              nextRt[target.id]?.hidden !== undefined
+                ? Boolean(nextRt[target.id].hidden)
+                : Boolean(target.props.hidden);
+            st.hidden = !prevManual;
+            nextRt[target.id] = st;
+            messages.push(`toggle(${target.name})`);
+          } else if (blk.type === 'show') {
+            st.hidden = false;
+            nextRt[target.id] = st;
+            messages.push(`show(${target.name})`);
+          } else if (blk.type === 'hide') {
+            st.hidden = true;
+            nextRt[target.id] = st;
+            messages.push(`hide(${target.name})`);
+          } else if (blk.type === 'setText') {
+            const nextTxt = blk.params.text ?? '';
+            const boundName = boundStateName(target.props.bind);
+            if (boundName) {
+              nextShared[kIdent(boundName)] = nextTxt;
+              sharedChanged = true;
+            } else {
+              st.text = nextTxt;
+              nextRt[target.id] = st;
+            }
+            messages.push(`setText(${target.name}, "${nextTxt}")`);
+          }
+        }
       } else if (blk.type === 'http_get') {
         const url = (blk.params.url || '').trim();
         const targetKey = blk.params.targetState ? kIdent(blk.params.targetState) : '';
+        const errorKey = (blk.params.errorState || '').trim() ? kIdent(blk.params.errorState) : '';
+        const jsonField = (blk.params.jsonField || '').trim();
         const fallback = blk.params.fallback || 'Offline';
+        const decl = project.sharedState.find((sv) => kIdent(sv.name) === targetKey);
+        const timeoutSec = Math.min(60, Math.max(1, Number.parseInt(blk.params.timeoutSeconds ?? '8', 10) || 8));
         messages.push(`HTTP GET ${url || '(leer)'}`);
         if (url && targetKey) {
           const controller = new AbortController();
-          const tid = window.setTimeout(() => controller.abort(), 5000);
+          const tid = window.setTimeout(() => controller.abort(), timeoutSec * 1000);
           fetch(url, { signal: controller.signal })
             .then(async (res) => {
               window.clearTimeout(tid);
-              const txt = (await res.text()).slice(0, 120);
-              const clean = txt || fallback;
-              setSharedState((prev) => ({ ...prev, [targetKey]: clean }));
-              appendLog([`HTTP ${res.status} → appState.${targetKey} = "${clean.slice(0, 48)}"`]);
+              if (!res.ok) throw new Error(`HTTP ${res.status}`);
+              const body = (await res.text()).slice(0, 2000).trim();
+              const extracted = jsonField ? (extractJsonField(body, jsonField) ?? fallback) : (body || fallback);
+              const typed = coerceHttpValue(extracted, decl?.type, fallback);
+              setSharedState((prev) => ({
+                ...prev,
+                [targetKey]: typed,
+                ...(errorKey ? { [errorKey]: false } : {}),
+              }));
+              appendLog([`HTTP ${res.status} → appState.${targetKey} = ${formatRuntimeValueForDisplay(typed)}`]);
             })
             .catch(() => {
               window.clearTimeout(tid);
-              setSharedState((prev) => ({ ...prev, [targetKey]: fallback }));
-              appendLog([`HTTP Fallback → appState.${targetKey} = "${fallback}"`]);
+              const typedFallback = coerceHttpValue(fallback, decl?.type, fallback);
+              setSharedState((prev) => ({
+                ...prev,
+                [targetKey]: typedFallback,
+                ...(errorKey ? { [errorKey]: true } : {}),
+              }));
+              appendLog([`HTTP Fallback → appState.${targetKey} = ${formatRuntimeValueForDisplay(typedFallback)}`]);
             });
         }
       } else if (blk.type === 'navigate' && blk.params.targetScreen) {
@@ -447,25 +593,48 @@ export const PreviewModal: React.FC<PreviewModalProps> = ({
               ? Boolean(nextRt[target.id].hidden)
               : Boolean(target.props.hidden);
           st.hidden = !prevManual;
+          nextRt[target.id] = st;
           messages.push(`toggle(${target.name})`);
         } else if (conn.action === 'show') {
           st.hidden = false;
+          nextRt[target.id] = st;
           messages.push(`show(${target.name})`);
         } else if (conn.action === 'hide') {
           st.hidden = true;
+          nextRt[target.id] = st;
           messages.push(`hide(${target.name})`);
         } else if (conn.action === 'setText') {
-          st.text = conn.param ?? '';
-          messages.push(`setText(${target.name}, "${conn.param ?? ''}")`);
+          const nextTxt = conn.param ?? '';
+          const boundName = boundStateName(target.props.bind);
+          if (boundName) {
+            nextShared[kIdent(boundName)] = nextTxt;
+            sharedChanged = true;
+          } else {
+            st.text = nextTxt;
+            nextRt[target.id] = st;
+          }
+          messages.push(`setText(${target.name}, "${nextTxt}")`);
         }
-        nextRt[target.id] = st;
       }
 
       if (el.type === 'switch' || el.type === 'checkbox' || el.type === 'chip') {
-        const st: RuntimeState = { ...(nextRt[el.id] ?? {}) };
-        st.checked = !checkedFor(el, nextRt);
-        nextRt[el.id] = st;
-        messages.push(`${el.name}: ${st.checked ? 'aktiv' : 'inaktiv'}`);
+        const nextChecked = !checkedFor(el, nextRt, nextShared);
+        const boundName = boundStateName(el.props.bind);
+        if (boundName) {
+          const stateKey = kIdent(boundName);
+          const decl = boundStateDecl(el);
+          if (el.type === 'chip' && decl?.type === 'String') {
+            nextShared[stateKey] = nextChecked ? (el.props.text ?? '') : '';
+          } else {
+            nextShared[stateKey] = nextChecked;
+          }
+          sharedChanged = true;
+        } else {
+          const st: RuntimeState = { ...(nextRt[el.id] ?? {}) };
+          st.checked = nextChecked;
+          nextRt[el.id] = st;
+        }
+        messages.push(`${el.name}: ${nextChecked ? 'aktiv' : 'inaktiv'}`);
       }
     }
 

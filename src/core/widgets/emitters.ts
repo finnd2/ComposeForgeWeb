@@ -154,10 +154,17 @@ export function emitCheckbox(el: Element, c: EmitContextLike): string[] {
 export function emitSlider(el: Element, c: EmitContextLike): string[] {
   const fg = kColor(el.props.fg);
   const b = bind(el, c, 'Float', `${kNum(el.props.value / 100)}f`);
+  const boundVar = b.stateName
+    ? c.project.sharedState.find((sv) => sv.name === b.stateName)
+    : undefined;
+  const isInt = boundVar?.type === 'Int';
+  if (isInt) {
+    c.extraImports.add('kotlin.math.roundToInt');
+  }
   return [
     'Slider(',
-    `    value = ${b.read},`,
-    ...c.callback(el, 'onValueChange', b.writeExpr('it')),
+    `    value = ${isInt ? `${b.read}.toFloat()` : b.read},`,
+    ...c.callback(el, 'onValueChange', b.writeExpr(isInt ? 'it.roundToInt()' : 'it')),
     `    colors = SliderDefaults.colors(thumbColor = ${fg}, activeTrackColor = ${fg}),`,
     `    modifier = ${c.modifier(el)}`,
     ')',
@@ -470,12 +477,24 @@ export function emitChip(el: Element, c: EmitContextLike): string[] {
   const f = el.props;
   const ev = c.eventLines(el);
   const b = bind(el, c, 'Boolean', el.props.checked ? 'true' : 'false');
+  const boundVar = b.stateName
+    ? c.project.sharedState.find((sv) => sv.name === b.stateName)
+    : undefined;
+  const isString = boundVar?.type === 'String';
+  const chipLabelLiteral = kstr(f.text ?? '');
   return [
     'FilterChip(',
-    `    selected = ${b.read},`,
+    `    selected = ${isString ? `${b.read} == ${chipLabelLiteral}` : b.read},`,
     '    onClick = {',
-    `        val it = !${b.read}`,
-    `        ${b.writeExpr('it')}`,
+    ...(isString
+      ? [
+          `        val it = if (${b.read} == ${chipLabelLiteral}) "" else ${chipLabelLiteral}`,
+          `        ${b.writeExpr('it')}`,
+        ]
+      : [
+          `        val it = !${b.read}`,
+          `        ${b.writeExpr('it')}`,
+        ]),
     ...ev.map((l) => `        ${l}`),
     '    },',
     `    label = { Text(text = ${c.textExpr(el)}, fontSize = ${c.sp(f.fontSize, el)}) },`,
@@ -494,27 +513,34 @@ export function emitRadioGroup(el: Element, c: EmitContextLike): string[] {
   const items = parseItemList(f.items, ['Option A', 'Option B', 'Option C']);
   const ev = c.eventLines(el);
   const b = bind(el, c, 'Int', String(Math.max(0, Math.round(Number(f.value ?? 0)))));
+  const boundVar = b.stateName
+    ? c.project.sharedState.find((sv) => sv.name === b.stateName)
+    : undefined;
+  const isString = boundVar?.type === 'String';
   return [
     `Column(modifier = ${c.modifier(el)}, verticalArrangement = Arrangement.spacedBy(4.dp)) {`,
-    ...items.flatMap((label, idx) => [
-      '    Row(',
-      '        verticalAlignment = Alignment.CenterVertically,',
-      '        modifier = Modifier.fillMaxWidth().clickable {',
-      `            ${b.writeExpr(String(idx))}`,
-      ...ev.map((l) => `            ${l.replace(/\bit\b/g, String(idx))}`),
-      '        }',
-      '    ) {',
-      '        RadioButton(',
-      `            selected = ${b.read} == ${idx},`,
-      '            onClick = {',
-      `                ${b.writeExpr(String(idx))}`,
-      ...ev.map((l) => `                ${l.replace(/\bit\b/g, String(idx))}`),
-      '            },',
-      `            colors = RadioButtonDefaults.colors(selectedColor = ${kColor(f.fg)})`,
-      '        )',
-      `        Text(text = ${kstr(label)}, fontSize = ${c.sp(f.fontSize, el)}, color = Color(0xFF1C1B1F))`,
-      '    }',
-    ]),
+    ...items.flatMap((label, idx) => {
+      const choiceVal = isString ? kstr(label) : String(idx);
+      return [
+        '    Row(',
+        '        verticalAlignment = Alignment.CenterVertically,',
+        '        modifier = Modifier.fillMaxWidth().clickable {',
+        `            ${b.writeExpr(choiceVal)}`,
+        ...ev.map((l) => `            ${l.replace(/\bit\b/g, choiceVal)}`),
+        '        }',
+        '    ) {',
+        '        RadioButton(',
+        `            selected = ${b.read} == ${choiceVal},`,
+        '            onClick = {',
+        `                ${b.writeExpr(choiceVal)}`,
+        ...ev.map((l) => `                ${l.replace(/\bit\b/g, choiceVal)}`),
+        '            },',
+        `            colors = RadioButtonDefaults.colors(selectedColor = ${kColor(f.fg)})`,
+        '        )',
+        `        Text(text = ${kstr(label)}, fontSize = ${c.sp(f.fontSize, el)}, color = Color(0xFF1C1B1F))`,
+        '    }',
+      ];
+    }),
     '}',
   ];
 }

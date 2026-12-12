@@ -137,7 +137,16 @@ function androidManifest(project: Project): string {
   const usesExternalImg = allElements(project).some(
     (e) => e.type === 'image' && isExternalHttpUrl(e.props.src),
   );
-  if (usesExternalImg && isPluginEnabled(project.plugins, 'coil')) {
+  const usesHttpGet = allElements(project).some((e) =>
+    e.blocks.some(
+      (b) =>
+        b.enabled &&
+        b.type === 'http_get' &&
+        (b.params.url ?? '').trim().length > 0 &&
+        (b.params.targetState ?? '').trim().length > 0,
+    ),
+  );
+  if ((usesExternalImg && isPluginEnabled(project.plugins, 'coil')) || usesHttpGet) {
     perms.add('android.permission.INTERNET');
   }
   const permLines = Array.from(perms)

@@ -623,6 +623,12 @@ export function useDocument() {
         notify('Wähle zuerst Elemente aus, um eine Komponente zu erstellen.', 'error');
         return;
       }
+      const currentScreen = findScreen(projectRef.current, activeScreenIdRef.current) ?? projectRef.current.screens[0];
+      const prePicked = currentScreen.elements.filter((e) => sel.has(e.id));
+      if (prePicked.some((e) => e.type === 'component')) {
+        notify('Verschachtelte Komponenten werden noch nicht unterstützt.', 'error');
+        return;
+      }
       let instanceId = '';
       let createdId = '';
       mutate((p) => {
@@ -669,6 +675,8 @@ export function useDocument() {
           blocks: [],
           animations: createDefaultMotion(),
         });
+        cleanConnections(p);
+        ensureProjectBlocks(p);
       });
       if (instanceId) {
         setSelection([instanceId]);

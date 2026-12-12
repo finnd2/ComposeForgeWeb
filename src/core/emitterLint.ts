@@ -373,20 +373,27 @@ export function checkGeneratedSymbols(
   const prefixes = ['visible_', 'text_', 'input_', 'checked_', 'selected_', 'value_'] as const;
 
   for (const prefix of prefixes) {
+    const checkedSymbols = new Set<string>();
     for (const id of elementIds) {
-      const symbol = `${prefix}${id}`;
-      const re = new RegExp(`(^|[^A-Za-z0-9_])${escapeRe(symbol)}([^A-Za-z0-9_]|$)`, 'm');
-      const hit = re.exec(stripped);
-      if (!hit) continue;
-      if (declared.has(symbol)) continue;
-      const offset = hit.index + hit[1].length;
-      issues.push({
-        file: path,
-        line: lineOf(stripped, offset),
-        rule: 'unknown-symbol',
-        severity: 'error',
-        message: `${symbol} is referenced but never declared — a block targets an element whose state is not emitted`,
-      });
+      const sanitized = id.replace(/[^A-Za-z0-9_]/g, '_');
+      const candidates = sanitized && sanitized !== id ? [id, sanitized] : [id];
+      for (const candidate of candidates) {
+        const symbol = `${prefix}${candidate}`;
+        if (checkedSymbols.has(symbol)) continue;
+        checkedSymbols.add(symbol);
+        const re = new RegExp(`(^|[^A-Za-z0-9_])${escapeRe(symbol)}([^A-Za-z0-9_]|$)`, 'm');
+        const hit = re.exec(stripped);
+        if (!hit) continue;
+        if (declared.has(symbol)) continue;
+        const offset = hit.index + hit[1].length;
+        issues.push({
+          file: path,
+          line: lineOf(stripped, offset),
+          rule: 'unknown-symbol',
+          severity: 'error',
+          message: `${symbol} is referenced but never declared — a block targets an element whose state is not emitted`,
+        });
+      }
     }
   }
   return issues;

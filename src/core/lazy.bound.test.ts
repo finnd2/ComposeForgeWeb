@@ -66,7 +66,24 @@ describe('bound lazy list', () => {
   it('declares the list state as a mutable state list', () => {
     const files = exportKotlinCompose(listProject('List<String>'), {}).filter((f) => !f.binaryBase64);
     const state = files.find((f) => f.path.endsWith('AppState.kt'))!;
-    expect(state.code).toContain('var items: SnapshotStateList<String> by mutableStateListOf()');
+    expect(state.code).toContain('val items: SnapshotStateList<String> = mutableStateListOf()');
+    expect(state.code).not.toContain('by mutableStateListOf()');
+  });
+
+  it('declares data class Record when a project uses List<Record>', () => {
+    const files = exportKotlinCompose(listProject('List<Record>'), {}).filter((f) => !f.binaryBase64);
+    const state = files.find((f) => f.path.endsWith('AppState.kt'))!;
+    expect(state.code).toContain('data class Record(');
+    expect(state.code).toContain('val items: SnapshotStateList<Record> = mutableStateListOf()');
+  });
+
+  it('does not emit invalid SharedPreferences string writes for persisted list states', () => {
+    const project = listProject('List<String>');
+    project.sharedState[0].persisted = true;
+    const files = exportKotlinCompose(project, {}).filter((f) => !f.binaryBase64);
+    const state = files.find((f) => f.path.endsWith('AppState.kt'))!;
+    expect(state.code).not.toContain('putString("items"');
+    expect(state.code).not.toContain('items = it');
   });
 
   it('lints cleanly', () => {

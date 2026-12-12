@@ -2,7 +2,7 @@
  * Logic block catalog — the "Lego" blocks offered in the inspector, grouped by category.
  */
 import type { Block, Element, Project, Screen } from '../model';
-import { resolveBinding } from '../bindings';
+import { derivedNames, resolveBinding } from '../bindings';
 import {
   emptyFragment,
   kColor,
@@ -97,7 +97,8 @@ export const BLOCK_DEFS: BlockDef[] = [
       const conn = resolveConnection(block, ctx);
       const target = conn ? conn.targetEl : block.params.targetEl;
       if (!target || !(target in ctx.byId)) return emptyFragment();
-      return emptyFragment({ event: [`visible_${target} = !visible_${target}`] });
+      const visVar = derivedNames.visible(target);
+      return emptyFragment({ event: [`${visVar} = !${visVar}`] });
     },
   },
   {
@@ -111,7 +112,7 @@ export const BLOCK_DEFS: BlockDef[] = [
       const conn = resolveConnection(block, ctx);
       const target = conn ? conn.targetEl : block.params.targetEl;
       if (!target || !(target in ctx.byId)) return emptyFragment();
-      return emptyFragment({ event: [`visible_${target} = true`] });
+      return emptyFragment({ event: [`${derivedNames.visible(target)} = true`] });
     },
   },
   {
@@ -125,7 +126,7 @@ export const BLOCK_DEFS: BlockDef[] = [
       const conn = resolveConnection(block, ctx);
       const target = conn ? conn.targetEl : block.params.targetEl;
       if (!target || !(target in ctx.byId)) return emptyFragment();
-      return emptyFragment({ event: [`visible_${target} = false`] });
+      return emptyFragment({ event: [`${derivedNames.visible(target)} = false`] });
     },
   },
   {
@@ -276,7 +277,10 @@ export const BLOCK_DEFS: BlockDef[] = [
       const msgState = `snackbar_${kIdent(el.id)}_${kIdent(block.id)}`;
       const message = block.params.message || 'Aktion ausgeführt';
       return emptyFragment({
-        imports: ['androidx.compose.foundation.layout.padding'],
+        imports: [
+          'androidx.compose.foundation.layout.padding',
+          'androidx.compose.ui.res.stringResource',
+        ],
         state: [`var ${msgState} by remember { mutableStateOf<String?>(null) }`],
         event: [`${msgState} = ${ctx.stringExpr(message, el, `snackbar_${block.id}`)}`],
         ui: [

@@ -69,9 +69,9 @@ export function compatibleStateTypes(elementType: string): StateVarType[] {
  */
 export const derivedNames = {
   /** Set by toggle/show/hide blocks; declared by the exporter's state pass. */
-  visible: (elId: string) => `visible_${elId}`,
+  visible: (elId: string) => `visible_${sanitizeKotlinIdentifier(elId)}`,
   /** Set by setText blocks on non-input widgets; declared by the exporter's state pass. */
-  text: (elId: string) => `text_${elId}`,
+  text: (elId: string) => `text_${sanitizeKotlinIdentifier(elId)}`,
 };
 
 /**
@@ -272,9 +272,9 @@ export function stateVarDeclaration(sv: StateVar): string {
   const name = sv.name.replace(/[^A-Za-z0-9_]/g, '_');
   if (isListType(sv.type)) {
     if (sv.type === 'List<String>') {
-      return `    var ${name}: SnapshotStateList<String> by mutableStateListOf()`;
+      return `    val ${name}: SnapshotStateList<String> = mutableStateListOf()`;
     }
-    return `    var ${name}: SnapshotStateList<Record> by mutableStateListOf()`;
+    return `    val ${name}: SnapshotStateList<Record> = mutableStateListOf()`;
   }
   const initial = (sv.initial ?? '').trim() || defaultForType(sv.type);
   return `    var ${name}: ${sv.type} by mutableStateOf(${initial})`;
