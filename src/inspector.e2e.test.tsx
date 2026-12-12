@@ -45,6 +45,14 @@ const paletteButton = (label: string) =>
     (b) => b.draggable && b.title === `${label} auf den Canvas ziehen oder klicken`,
   );
 
+/**
+ * The inspector's root element.
+ *
+ * There are two `<aside>`s — palette (left) and inspector (right) — and they share several strings,
+ * so tests must be explicit about which one they mean.
+ */
+const inspectorPanel = () => document.querySelector<HTMLElement>('aside.w-\\[316px\\]');
+
 /** Every row label in the inspector, in order. */
 const rowLabels = () =>
   Array.from(document.querySelectorAll('aside label')).map((l) => (l.textContent ?? '').trim());
@@ -95,6 +103,30 @@ const UNIVERSAL_FIELDS = new Set([
   'rotation',
   'hidden',
 ]);
+
+/**
+ * Clicks an inspector tab.
+ *
+ * Scoped to the right-hand `<aside>`, because the palette's category chips use the same words —
+ * "Motion" is a widget category *and* a tab, and an unscoped text match silently clicked the chip
+ * (leaving the panel on Style, which made this test's own failures misleading).
+ */
+const clickTab = (label: string) => {
+  const panel = inspectorPanel();
+  const button = Array.from(panel?.querySelectorAll<HTMLButtonElement>('button') ?? []).find(
+    (b) => (b.textContent ?? '').trim() === label,
+  );
+  expect(button, `tab "${label}"`).toBeDefined();
+  button!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+};
+
+/** The four tabs, and a fragment the panel must contain when that tab is open. */
+const TABS = [
+  ['Style', 'Aussehen & Sichtbarkeit'],
+  ['Motion', 'Tap / Klick-Feedback'],
+  ['Logik', 'Lego-Bausteine'],
+  ['Projekt', 'Screen'],
+] as const;
 
 describe('inspector · every widget is editable from its registration alone', () => {
   it('renders a labelled row for each declared field, and only for those', async () => {
@@ -180,4 +212,39 @@ describe('inspector · every widget is editable from its registration alone', ()
       });
     });
   }, 120_000);
+
+});
+
+/**
+ * The panel's four regions were extracted from a single 2038-line component into
+ * `inspector/Element{Properties,Logic,Motion}.tsx` + `inspector/blockCard.tsx`. That is a pure
+ * rearrangement — the point of this test is that it stayed one. A region that silently renders
+ * nothing, or a tab that routes to the wrong place, would still compile and still pass every
+ * assertion above (those only look at the Style tab).
+ */
+describe('inspector · every tab keeps its content after the split', () => {
+  it('renders each region for every widget', async () => {
+    await withApp(async () => {
+      const blanks: string[] = [];
+      for (const widget of WIDGET_DEFS) {
+        await open(widget.label);
+        for (const [tab, marker] of TABS) {
+          await act(async () => {
+            clickTab(tab);
+            await new Promise((r) => setTimeout(r, 40));
+          });
+          // `innerHTML`, not `textContent`: some section bodies sit in elements whose textContent
+          // the DOM does not expose (textarea default values). Markers containing `&` therefore
+          // arrive escaped, so decode the two entities that appear in German UI copy.
+          const text = Array.from(document.querySelectorAll('aside'))
+            .map((a) => a.innerHTML)
+            .join('')
+            .replace(/&amp;/g, '&')
+            .replace(/&quot;/g, '"');
+          if (!text.includes(marker)) blanks.push(`${widget.type}/${tab}`);
+        }
+      }
+      expect(blanks).toEqual([]);
+    });
+  }, 180_000);
 });

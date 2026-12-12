@@ -16,17 +16,14 @@ import {
   type ConnAction,
   type Element,
   type ProjectScaleMode,
+  type ScaleMode,
 } from '../../core/model';
-import type { DocumentController } from '../../hooks/useDocument';
-import type { ThemeSwatch } from '../../core/theme';
+import { DocumentController } from '../../hooks/useDocument';
+import { ThemeSwatch } from '../../core/theme';
 import { getWidgetDef } from '../../core/registry';
-import type { FieldMetaSource } from '../../core/fieldMeta';
+import { FieldMetaSource } from '../../core/fieldMeta';
 import { FieldControl } from './FieldControl';
-import {
-  createDefaultScreenTransition,
-  SCREEN_TRANSITIONS,
-  type ScreenTransitionType,
-} from '../../core/motion';
+import { createDefaultScreenTransition, SCREEN_TRANSITIONS, type ScreenTransitionType } from '../../core/motion';
 
 export const inputCls =
   'w-full bg-[#0b0e15] border border-[#242b3d] focus:border-[#7c5cff] rounded-md px-2 py-1 text-xs text-[#e6e9f2] outline-none';
@@ -55,6 +52,19 @@ export const FormRow: React.FC<{ label: string; children: React.ReactNode }> = (
 export function widgetDefOrFallback(type: string): FieldMetaSource {
   return getWidgetDef(type) ?? { type, fields: [] };
 }
+
+/**
+ * How an element's geometry scales with the screen.
+ *
+ * Lives here, with the other inspector tables, because both the project default and the per-element
+ * override pick from it and they must offer the same choices.
+ */
+export const SCALE_MODES: Array<{ value: ScaleMode; label: string }> = [
+  { value: 'inherit', label: 'Projektstandard' },
+  { value: 'fixed', label: 'Feste dp' },
+  { value: 'proportional', label: 'Proportional (Breite)' },
+  { value: 'percent', label: 'Prozent (Screen)' },
+];
 
 const NAV_ACTIONS: Record<ConnAction, string> = {
   navigate: 'Navigiere zu Screen',
