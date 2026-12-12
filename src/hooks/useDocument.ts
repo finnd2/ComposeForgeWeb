@@ -5,15 +5,12 @@ import {
   BASE_PROPS,
   allElements,
   buildContainerMembership,
-  cleanConnections,
-  cloneBlocksForCopy,
   cloneProject,
   createEmptyProject,
   ensureElementBlocks,
   ensureProjectBlocks,
   findElement,
   findScreen,
-  isNavAction,
   isStackContainer,
   normalizeProject,
   uid,
@@ -35,7 +32,6 @@ import {
 import {
   computeStaggeredDelays,
   createDefaultMotion,
-  createDefaultScreenTransition,
   type ElementMotion,
   type ScreenTransition,
 } from '../core/motion';
@@ -45,101 +41,63 @@ import {
 } from '../core/plugins';
 import { WIDGET_MAP, getWidgetDef, routeOf } from '../core/registry';
 import { loadSnippetPreset } from '../core/presets.index';
+import {
+  appendScreen,
+  assignScreenField,
+  duplicateScreenInto,
+  removeScreen,
+} from './documentScreens';
+import {
+  addConnectionTo,
+  removeConnectionFrom,
+  updateConnectionIn,
+} from './documentConnections';
+import {
+  alignElements,
+  distributeElements,
+  reorderElements,
+  type AlignKind,
+  type ZOrder,
+} from './documentLayout';
+import {
+  addInstance,
+  createComponentFromElements,
+  removeComponentFrom,
+  renameComponentIn,
+  type CreateComponentResult,
+} from './documentComponents';
 import { instantiateSnippet } from '../core/presets.ops';
 import { applyThemeToProject, type AppTheme } from '../core/theme';
 import {
   downloadText,
-  latestJournalEntry,
-  loadProjectCache,
-  loadProjectHandle,
-  persistProjectCache,
   pushJournalEntry,
   saveProjectToDisk,
-  storageAvailable,
   supportsFileSystemAccess,
   type PersistFailure,
 } from '../core/persistence';
 import { describeMigration, CURRENT_SCHEMA_VERSION } from '../core/migrations';
 import { t } from '../i18n';
 import { recordAction, recordError } from '../core/diagnostics';
+import { useAutosave } from './useAutosave';
+import { useUndoHistory } from './useUndoHistory';
+import { loadInitialProject, type LoadResult } from './loadInitialProject';
 import {
-  UNDO_COALESCE_MS,
+  removeCustomPluginFrom,
+  setPluginEnabled,
+  upsertCustomPlugin,
+} from './documentPlugins';
+import {
+  copyElements,
+  deleteElements,
+  duplicateElements,
+  nudgeElements,
+  pasteElements,
+} from './documentElements';
+import {
   coalesceKey as undoCoalesceKey,
-  nextUndoMarker,
-  shouldCoalesceUndo,
-  type UndoMarker,
 } from '../core/undoCoalesce';
 
 const MAX_HISTORY = 80;
-/** Autosave debounce: long enough to coalesce typing, short enough that a crash loses little. */
-const AUTOSAVE_DEBOUNCE_MS = 400;
-
-interface LoadResult {
-  project: Project;
-  /** Non-fatal facts about the load (migration, recovery) to surface in the status bar. */
-  notice: string;
-  /** Blocking problem the UI must show. */
-  problem: PersistFailure | null;
-}
-
-/**
- * Loads the working document.
- *
- * Order: autosave cache → recovery journal → demo project. A corrupt cache is not fatal: the
- * journal exists precisely so a damaged document can be stepped back.
- */
-function loadInitialProject(): LoadResult {
-  const cached = loadProjectCache();
-  if (cached) {
-    try {
-      let notice = '';
-      const parsed = JSON.parse(cached.json) as Record<string, unknown>;
-      const project = normalizeProject(parsed, {
-        onMigration: (result) => {
-          notice = describeMigration(result);
-          if (result.futureVersion) {
-            recordError({
-              kind: 'persistence',
-              message: describeMigration(result),
-              context: { fromVersion: result.fromVersion },
-            });
-          }
-        },
-      });
-      return { project, notice, problem: null };
-    } catch (error) {
-      recordError({
-        kind: 'persistence',
-        message: 'Autosave konnte nicht gelesen werden.',
-        stack: error instanceof Error ? error.stack : undefined,
-      });
-      const journal = latestJournalEntry();
-      if (journal) {
-        try {
-          const project = normalizeProject(JSON.parse(journal.json) as Record<string, unknown>);
-          return {
-            project,
-            notice: t('persist.restoredFrom', {
-              date: new Date(journal.at).toLocaleString('de-DE'),
-            }),
-            problem: null,
-          };
-        } catch {
-          /* fall through to demo */
-        }
-      }
-      return {
-        project: createDemoProject(),
-        notice: '',
-        problem: {
-          reason: 'unknown',
-          message: t('persist.corrupted'),
-        },
-      };
-    }
-  }
-  return { project: createDemoProject(), notice: '', problem: null };
-}
 
 export function useDocument() {
   // Load exactly once: a second load would advance the deterministic id sequence twice over and
@@ -166,11 +124,8 @@ export function useDocument() {
   const selectionRef = useRef(selection);
   selectionRef.current = selection;
 
-  const undoStackRef = useRef<Project[]>([]);
-  const redoStackRef = useRef<Project[]>([]);
-  const gestureSnapRef = useRef<Project | null>(null);
   const clipboardRef = useRef<Element[]>([]);
-  const [historyVersion, setHistoryVersion] = useState(0);
+  const history = useUndoHistory(() => setDirty(true));
   const [mediaVersion, setMediaVersion] = useState(0);
 
   // Hydrate idb:// media assets into memory cache and migrate legacy base64 blobs out of localStorage
@@ -220,70 +175,12 @@ export function useDocument() {
     };
   }, [project]);
 
-  /**
-   * Autosave.
-   *
-   * Debounced (typing used to write the whole project on every keystroke) and, critically,
-   * **loud on failure**: a quota error now raises a blocking banner instead of being swallowed.
-   * Flushes on pagehide/visibilitychange so a closing tab does not lose the last edit.
-   */
-  const saveTimerRef = useRef<number | null>(null);
-  const pendingProjectRef = useRef<Project | null>(null);
-
-  const writeCache = useCallback((value: Project) => {
-    if (!storageAvailable()) {
-      setPersistProblem({
-        reason: 'unavailable',
-        message: t('persist.unavailableHint'),
-      });
-      return false;
-    }
-    const result = persistProjectCache(value);
-    if (!result.ok) {
-      const failure = result.failure ?? { reason: 'unknown', message: 'Autosave fehlgeschlagen.' };
-      setPersistProblem(failure);
-      recordError({ kind: 'persistence', message: failure.message, context: { reason: failure.reason } });
-      return false;
-    }
-    setPersistProblem(null);
-    setLastSavedAt(Date.now());
-    return true;
-  }, []);
-
-  const flushAutosave = useCallback(() => {
-    if (saveTimerRef.current !== null) {
-      window.clearTimeout(saveTimerRef.current);
-      saveTimerRef.current = null;
-    }
-    const pending = pendingProjectRef.current;
-    if (pending) {
-      writeCache(pending);
-      pendingProjectRef.current = null;
-    }
-  }, [writeCache]);
-
-  useEffect(() => {
-    pendingProjectRef.current = project;
-    if (saveTimerRef.current !== null) window.clearTimeout(saveTimerRef.current);
-    saveTimerRef.current = window.setTimeout(() => {
-      saveTimerRef.current = null;
-      const pending = pendingProjectRef.current;
-      pendingProjectRef.current = null;
-      if (pending) writeCache(pending);
-    }, AUTOSAVE_DEBOUNCE_MS);
-  }, [project, writeCache]);
-
-  // A closing or backgrounded tab must not lose the pending edit.
-  useEffect(() => {
-    const onHide = () => flushAutosave();
-    window.addEventListener('pagehide', onHide);
-    document.addEventListener('visibilitychange', onHide);
-    return () => {
-      window.removeEventListener('pagehide', onHide);
-      document.removeEventListener('visibilitychange', onHide);
-      flushAutosave();
-    };
-  }, [flushAutosave]);
+  // Autosave lives in its own hook: debouncing, loud failures, flush-on-close.
+  const { flush: flushAutosave, writeNow: writeCache } = useAutosave({
+    project,
+    onProblem: setPersistProblem,
+    onSaved: setLastSavedAt,
+  });
 
   // Surface a load notice (migration / recovery) once, after mount.
   useEffect(() => {
@@ -326,36 +223,18 @@ export function useDocument() {
     };
   }, []);
 
-  const pushUndo = useCallback((snapshot: Project) => {
-    undoStackRef.current.push(cloneProject(snapshot));
-    if (undoStackRef.current.length > MAX_HISTORY) {
-      undoStackRef.current.shift();
-    }
-    redoStackRef.current = [];
-    setDirty(true);
-    setHistoryVersion((v) => v + 1);
-  }, []);
-
   /**
-   * Coalescing key for undo entries.
+   * Applies a mutation to a draft and commits it only if nothing threw.
    *
-   * Typing in a text field, dragging a slider or holding an arrow key produced one history entry
-   * *per keystroke* — 80 entries of a single sentence. Consecutive edits carrying the same
-   * `coalesceKey` inside `UNDO_COALESCE_MS` collapse into the first snapshot, so one gesture is one
-   * undo step. A different key (or a pause) starts a new step.
-   *
-   * The full patch-command model is planned separately; this removes the worst offender without
-   * changing the shape of history.
+   * Coalescing (one undo step per gesture rather than per keystroke) is decided by the history hook;
+   * this function only orders the steps, which are not interchangeable: the snapshot has to be pushed
+   * *after* the mutation succeeded, or the history could hold a state that was never applied.
    */
-  const lastUndoRef = useRef<UndoMarker | null>(null);
-
   const mutate = useCallback(
     (fn: (draft: Project) => void, recordUndo = true, coalesceKey = '') => {
       const current = projectRef.current;
       const now = Date.now();
-      const coalesce =
-        recordUndo
-        && shouldCoalesceUndo(lastUndoRef.current, coalesceKey, now, UNDO_COALESCE_MS);
+      const coalesce = recordUndo && history.shouldCoalesce(coalesceKey);
 
       // Apply to a draft first: a throwing mutation must leave the document, the history and the
       // dirty flag exactly as they were. `runMutation` is pure, so the guarantee is unit-tested.
@@ -374,37 +253,28 @@ export function useDocument() {
 
       if (recordUndo) {
         // Only now is there a change worth an undo step. `current` is still the pre-edit state.
-        if (!coalesce) pushUndo(current);
-        lastUndoRef.current = nextUndoMarker(coalesceKey, now);
+        if (!coalesce) history.push(current);
+        history.markApplied(coalesceKey, now);
       } else {
-        lastUndoRef.current = null;
+        history.resetCoalesce();
       }
 
       setProjectState(next);
     },
-    [pushUndo, notify],
+    [history, notify],
   );
 
   const beginGesture = useCallback(() => {
-    gestureSnapRef.current = cloneProject(projectRef.current);
-  }, []);
+    history.begin(projectRef.current);
+  }, [history]);
 
   const endGesture = useCallback(() => {
-    if (gestureSnapRef.current) {
-      const before = JSON.stringify(gestureSnapRef.current);
-      const after = JSON.stringify(projectRef.current);
-      if (before !== after) {
-        pushUndo(gestureSnapRef.current);
-      }
-      gestureSnapRef.current = null;
-    }
-  }, [pushUndo]);
+    history.end(projectRef.current);
+  }, [history]);
 
   const undo = useCallback(() => {
-    lastUndoRef.current = null;
-    const prev = undoStackRef.current.pop();
+    const prev = history.undo(projectRef.current);
     if (!prev) return;
-    redoStackRef.current.push(cloneProject(projectRef.current));
     ensureProjectBlocks(prev);
     setProjectState(prev);
     if (!findScreen(prev, activeScreenIdRef.current)) {
@@ -414,14 +284,11 @@ export function useDocument() {
     const validIds = new Set(screen.elements.map((e) => e.id));
     setSelection((sel) => sel.filter((id) => validIds.has(id)));
     setDirty(true);
-    setHistoryVersion((v) => v + 1);
-  }, []);
+  }, [history]);
 
   const redo = useCallback(() => {
-    lastUndoRef.current = null;
-    const next = redoStackRef.current.pop();
+    const next = history.redo(projectRef.current);
     if (!next) return;
-    undoStackRef.current.push(cloneProject(projectRef.current));
     ensureProjectBlocks(next);
     setProjectState(next);
     if (!findScreen(next, activeScreenIdRef.current)) {
@@ -431,8 +298,7 @@ export function useDocument() {
     const validIds = new Set(screen.elements.map((e) => e.id));
     setSelection((sel) => sel.filter((id) => validIds.has(id)));
     setDirty(true);
-    setHistoryVersion((v) => v + 1);
-  }, []);
+  }, [history]);
 
   const setActiveScreen = useCallback((screenId: string) => {
     if (findScreen(projectRef.current, screenId)) {
@@ -443,17 +309,9 @@ export function useDocument() {
 
   const addScreen = useCallback(
     (name?: string) => {
-      const newId = uid('screen');
+      let newId = '';
       mutate((p) => {
-        p.screens.push({
-          id: newId,
-          name: name || `Screen ${p.screens.length + 1}`,
-          bg: p.theme?.background || '#F8FAFC',
-          elements: [],
-          statusBarsPadding: null,
-          scrollable: false,
-          transition: createDefaultScreenTransition(),
-        });
+        newId = appendScreen(p, name);
       });
       setActiveScreenId(newId);
       setSelection([]);
@@ -465,28 +323,11 @@ export function useDocument() {
     (screenId: string) => {
       const src = findScreen(projectRef.current, screenId);
       if (!src) return;
-      const newId = uid('screen');
+      let newId: string | null = null;
       mutate((p) => {
-        const original = findScreen(p, screenId);
-        if (!original) return;
-        const clonedElements: Element[] = original.elements.map((el) => {
-          const copy: Element = {
-            ...JSON.parse(JSON.stringify(el)),
-            id: uid(el.type),
-            blocks: cloneBlocksForCopy(el.blocks),
-          };
-          ensureElementBlocks(p, copy);
-          return copy;
-        });
-        p.screens.push({
-          id: newId,
-          name: `${original.name} Kopie`,
-          bg: original.bg,
-          elements: clonedElements,
-          statusBarsPadding: original.statusBarsPadding,
-          scrollable: Boolean(original.scrollable),
-        });
+        newId = duplicateScreenInto(p, screenId);
       });
+      if (!newId) return;
       setActiveScreenId(newId);
       setSelection([]);
       notify(`Screen "${src.name}" dupliziert`);
@@ -509,13 +350,9 @@ export function useDocument() {
   const deleteScreen = useCallback(
     (screenId: string) => {
       if (projectRef.current.screens.length < 2) return;
-      let fallbackId = '';
+      let fallbackId: string | null = null;
       mutate((p) => {
-        p.screens = p.screens.filter((s) => s.id !== screenId);
-        fallbackId = p.screens[0].id;
-        if (p.startScreen === screenId) p.startScreen = fallbackId;
-        cleanConnections(p);
-        ensureProjectBlocks(p);
+        fallbackId = removeScreen(p, screenId);
       });
       if (activeScreenIdRef.current === screenId && fallbackId) {
         setActiveScreenId(fallbackId);
@@ -527,10 +364,7 @@ export function useDocument() {
 
   const setScreenField = useCallback(
     <K extends keyof Screen>(screenId: string, key: K, value: Screen[K]) => {
-      mutate((p) => {
-        const s = findScreen(p, screenId);
-        if (s) s[key] = value;
-      });
+      mutate((p) => assignScreenField(p, screenId, key, value));
     },
     [mutate],
   );
@@ -623,55 +457,18 @@ export function useDocument() {
         notify('Wähle zuerst Elemente aus, um eine Komponente zu erstellen.', 'error');
         return;
       }
-      let instanceId = '';
-      let createdId = '';
+      let created: CreateComponentResult | null = null;
       mutate((p) => {
-        const screen = findScreen(p, activeScreenIdRef.current) ?? p.screens[0];
-        const picked = screen.elements.filter((e) => sel.has(e.id));
-        if (picked.length === 0) return;
-        const minX = Math.min(...picked.map((e) => e.x));
-        const minY = Math.min(...picked.map((e) => e.y));
-        const maxX = Math.max(...picked.map((e) => e.x + e.w));
-        const maxY = Math.max(...picked.map((e) => e.y + e.h));
-
-        createdId = uid('cmp');
-        // Overridable = the elements that carry text or media; those are the only per-instance edits.
-        const overridable = picked
-          .filter((e) => e.type === 'text' || e.type === 'button' || e.type === 'image')
-          .map((e) => e.id);
-
-        p.components.push({
-          id: createdId,
-          name: name.trim() || 'Komponente',
-          w: Math.max(1, maxX - minX),
-          h: Math.max(1, maxY - minY),
-          overridable,
-          elements: picked.map((e) => ({
-            ...JSON.parse(JSON.stringify(e)),
-            x: e.x - minX,
-            y: e.y - minY,
-          })),
-        });
-
-        instanceId = uid('component');
-        screen.elements = screen.elements.filter((e) => !sel.has(e.id));
-        screen.elements.push({
-          id: instanceId,
-          type: 'component',
-          name: name.trim() || 'Komponente',
-          x: minX,
-          y: minY,
-          w: Math.max(1, maxX - minX),
-          h: Math.max(1, maxY - minY),
-          actionId: '',
-          props: { ...BASE_PROPS, componentId: createdId },
-          scaleMode: 'inherit',
-          blocks: [],
-          animations: createDefaultMotion(),
-        });
+        created = createComponentFromElements(
+          p,
+          activeScreenIdRef.current,
+          Array.from(sel),
+          name,
+        );
       });
-      if (instanceId) {
-        setSelection([instanceId]);
+      const result = created as CreateComponentResult | null;
+      if (result) {
+        setSelection([result.instanceId]);
         notify(`Komponente "${name}" erstellt – Änderungen an der Vorlage gelten für alle Instanzen`);
       }
     },
@@ -682,24 +479,7 @@ export function useDocument() {
   const addComponentInstance = useCallback(
     (componentId: string) => {
       mutate((p) => {
-        const def = p.components.find((c) => c.id === componentId);
-        if (!def) return;
-        const screen = findScreen(p, activeScreenIdRef.current) ?? p.screens[0];
-        const g = p.grid;
-        screen.elements.push({
-          id: uid('component'),
-          type: 'component',
-          name: def.name,
-          x: Math.round((p.device.w - def.w) / 2 / g) * g,
-          y: 24,
-          w: def.w,
-          h: def.h,
-          actionId: '',
-          props: { ...BASE_PROPS, componentId: def.id },
-          scaleMode: 'inherit',
-          blocks: [],
-          animations: createDefaultMotion(),
-        });
+        addInstance(p, activeScreenIdRef.current, componentId);
       });
     },
     [mutate],
@@ -707,10 +487,7 @@ export function useDocument() {
 
   const renameComponent = useCallback(
     (componentId: string, name: string) => {
-      mutate((p) => {
-        const def = p.components.find((c) => c.id === componentId);
-        if (def) def.name = name;
-      });
+      mutate((p) => renameComponentIn(p, componentId, name));
     },
     [mutate],
   );
@@ -718,60 +495,31 @@ export function useDocument() {
   /** Deleting a master keeps the instances visible but flags them as orphaned via validation. */
   const deleteComponent = useCallback(
     (componentId: string) => {
-      mutate((p) => {
-        p.components = p.components.filter((c) => c.id !== componentId);
-      });
+      mutate((p) => removeComponentFrom(p, componentId));
       notify('Komponenten-Vorlage gelöscht – bestehende Instanzen müssen neu zugewiesen werden', 'error');
     },
     [mutate, notify],
   );
 
   const deleteSelected = useCallback(() => {
-    const sel = new Set(selectionRef.current);
-    if (sel.size === 0) return;
+    if (selectionRef.current.length === 0) return;
     mutate((p) => {
-      const screen = findScreen(p, activeScreenIdRef.current) ?? p.screens[0];
-      screen.elements = screen.elements.filter((e) => !sel.has(e.id));
-      cleanConnections(p);
-      ensureProjectBlocks(p);
+      deleteElements(p, activeScreenIdRef.current, selectionRef.current);
     });
     setSelection([]);
   }, [mutate]);
 
   const duplicateSelected = useCallback(() => {
-    const sel = new Set(selectionRef.current);
-    if (sel.size === 0) return;
-    const newIds: string[] = [];
+    if (selectionRef.current.length === 0) return;
+    let newIds: string[] = [];
     mutate((p) => {
-      const screen = findScreen(p, activeScreenIdRef.current) ?? p.screens[0];
-      const src = screen.elements.filter((e) => sel.has(e.id));
-      for (const e of src) {
-        const wd = getWidgetDef(e.type);
-        const name = `${e.name} Kopie`;
-        const copyId = uid(e.type);
-        const copy: Element = {
-          ...JSON.parse(JSON.stringify(e)),
-          id: copyId,
-          name,
-          x: e.x + p.grid * 2,
-          y: e.y + p.grid * 2,
-          actionId: wd.event ? `${routeOf(name)}_${wd.event}` : '',
-          blocks: cloneBlocksForCopy(e.blocks),
-        };
-        ensureElementBlocks(p, copy);
-        screen.elements.push(copy);
-        newIds.push(copyId);
-      }
+      newIds = duplicateElements(p, activeScreenIdRef.current, selectionRef.current);
     });
     setSelection(newIds);
   }, [mutate]);
 
   const copySelected = useCallback(() => {
-    const screen = findScreen(projectRef.current, activeScreenIdRef.current) ?? projectRef.current.screens[0];
-    const sel = new Set(selectionRef.current);
-    clipboardRef.current = screen.elements
-      .filter((e) => sel.has(e.id))
-      .map((e) => JSON.parse(JSON.stringify(e)) as Element);
+    clipboardRef.current = copyElements(projectRef.current, activeScreenIdRef.current, selectionRef.current);
     if (clipboardRef.current.length > 0) {
       notify(`${clipboardRef.current.length} Element(e) kopiert`);
     }
@@ -779,47 +527,23 @@ export function useDocument() {
 
   const pasteClipboard = useCallback(() => {
     if (clipboardRef.current.length === 0) return;
-    const newIds: string[] = [];
+    let newIds: string[] = [];
     mutate((p) => {
-      const screen = findScreen(p, activeScreenIdRef.current) ?? p.screens[0];
-      for (const src of clipboardRef.current) {
-        const wd = getWidgetDef(src.type);
-        const name = `${src.name} Kopie`;
-        const copyId = uid(src.type);
-        const copy: Element = {
-          ...JSON.parse(JSON.stringify(src)),
-          id: copyId,
-          name,
-          x: src.x + p.grid * 2,
-          y: src.y + p.grid * 2,
-          actionId: wd.event ? `${routeOf(name)}_${wd.event}` : '',
-          blocks: cloneBlocksForCopy(src.blocks),
-        };
-        ensureElementBlocks(p, copy);
-        screen.elements.push(copy);
-        newIds.push(copyId);
-      }
+      newIds = pasteElements(p, activeScreenIdRef.current, clipboardRef.current);
     });
     setSelection(newIds);
   }, [mutate]);
 
   const nudge = useCallback(
     (dx: number, dy: number) => {
-      const sel = new Set(selectionRef.current);
-      if (sel.size === 0) return;
+      if (selectionRef.current.length === 0) return;
       mutate(
         (p) => {
-          const screen = findScreen(p, activeScreenIdRef.current) ?? p.screens[0];
-          for (const e of screen.elements) {
-            if (sel.has(e.id)) {
-              e.x += dx;
-              e.y += dy;
-            }
-          }
+          nudgeElements(p, activeScreenIdRef.current, selectionRef.current, dx, dy);
         },
         true,
         // Holding an arrow key is one gesture, not one step per repeat.
-        undoCoalesceKey('nudge', [...sel].sort().join(',')),
+        undoCoalesceKey('nudge', [...selectionRef.current].sort().join(',')),
       );
     },
     [mutate],
@@ -856,49 +580,17 @@ export function useDocument() {
   );
 
   const reorderElement = useCallback(
-    (elementId: string, where: 'back' | 'backward' | 'forward' | 'front') => {
-      mutate((p) => {
-        const screen = findScreen(p, activeScreenIdRef.current) ?? p.screens[0];
-        const idx = screen.elements.findIndex((e) => e.id === elementId);
-        if (idx < 0) return;
-        let target = idx;
-        if (where === 'back') target = 0;
-        else if (where === 'backward') target = Math.max(0, idx - 1);
-        else if (where === 'forward') target = Math.min(screen.elements.length - 1, idx + 1);
-        else if (where === 'front') target = screen.elements.length - 1;
-        if (target === idx) return;
-        const [item] = screen.elements.splice(idx, 1);
-        screen.elements.splice(target, 0, item);
-      });
+    (elementId: string, where: ZOrder) => {
+      mutate((p) => reorderElements(p, activeScreenIdRef.current, elementId, where));
     },
     [mutate],
   );
 
   const alignSelected = useCallback(
-    (kind: 'left' | 'center' | 'right' | 'top' | 'middle' | 'bottom') => {
-      const sel = new Set(selectionRef.current);
-      if (sel.size === 0) return;
+    (kind: AlignKind) => {
+      if (selectionRef.current.length === 0) return;
       mutate((p) => {
-        const screen = findScreen(p, activeScreenIdRef.current) ?? p.screens[0];
-        const els = screen.elements.filter((e) => sel.has(e.id));
-        if (els.length === 0) return;
-        const box =
-          els.length === 1
-            ? { x: 0, y: 0, w: p.device.w, h: p.device.h }
-            : {
-                x: Math.min(...els.map((e) => e.x)),
-                y: Math.min(...els.map((e) => e.y)),
-                w: Math.max(...els.map((e) => e.x + e.w)) - Math.min(...els.map((e) => e.x)),
-                h: Math.max(...els.map((e) => e.y + e.h)) - Math.min(...els.map((e) => e.y)),
-              };
-        for (const el of els) {
-          if (kind === 'left') el.x = Math.round(box.x);
-          else if (kind === 'center') el.x = Math.round(box.x + (box.w - el.w) / 2);
-          else if (kind === 'right') el.x = Math.round(box.x + box.w - el.w);
-          else if (kind === 'top') el.y = Math.round(box.y);
-          else if (kind === 'middle') el.y = Math.round(box.y + (box.h - el.h) / 2);
-          else if (kind === 'bottom') el.y = Math.round(box.y + box.h - el.h);
-        }
+        alignElements(p, activeScreenIdRef.current, selectionRef.current, kind);
       });
     },
     [mutate],
@@ -1032,10 +724,7 @@ export function useDocument() {
   const togglePlugin = useCallback(
     (pluginId: string) => {
       mutate((p) => {
-        const exists = p.plugins.enabled.includes(pluginId);
-        p.plugins.enabled = exists
-          ? p.plugins.enabled.filter((id) => id !== pluginId)
-          : [...p.plugins.enabled, pluginId];
+        setPluginEnabled(p, pluginId, !p.plugins.enabled.includes(pluginId));
       });
     },
     [mutate],
@@ -1043,15 +732,7 @@ export function useDocument() {
 
   const addCustomPlugin = useCallback(
     (manifest: PluginManifest) => {
-      mutate((p) => {
-        p.plugins.custom = [
-          ...p.plugins.custom.filter((c) => c.id !== manifest.id),
-          manifest,
-        ];
-        if (!p.plugins.enabled.includes(manifest.id)) {
-          p.plugins.enabled.push(manifest.id);
-        }
-      });
+      mutate((p) => upsertCustomPlugin(p, manifest));
       notify(`Plugin "${manifest.name}" hinzugefügt und aktiviert`);
     },
     [mutate, notify],
@@ -1059,10 +740,7 @@ export function useDocument() {
 
   const removeCustomPlugin = useCallback(
     (pluginId: string) => {
-      mutate((p) => {
-        p.plugins.custom = p.plugins.custom.filter((c) => c.id !== pluginId);
-        p.plugins.enabled = p.plugins.enabled.filter((id) => id !== pluginId);
-      });
+      mutate((p) => removeCustomPluginFrom(p, pluginId));
       notify('Benutzerdefiniertes Plugin entfernt');
     },
     [mutate, notify],
@@ -1122,29 +800,7 @@ export function useDocument() {
       opts: { targetScreen?: string; targetEl?: string; param?: string } = {},
     ) => {
       mutate((p) => {
-        let conns = p.connections;
-        if (isNavAction(action)) {
-          conns = conns.filter((c) => !(c.from === source && isNavAction(c.action)));
-        } else if (
-          conns.some((c) => c.from === source && c.action === action && c.targetEl === opts.targetEl)
-        ) {
-          return;
-        }
-        p.connections = [
-          ...conns,
-          {
-            id: uid('c'),
-            from: source,
-            action,
-            ...(action !== 'popBackStack' && opts.targetScreen
-              ? { targetScreen: opts.targetScreen }
-              : {}),
-            ...(!isNavAction(action) && opts.targetEl ? { targetEl: opts.targetEl } : {}),
-            ...(opts.param !== undefined ? { param: opts.param } : {}),
-          },
-        ];
-        const el = findElement(p, source);
-        if (el) ensureElementBlocks(p, el);
+        addConnectionTo(p, source, action, opts);
       });
     },
     [mutate],
@@ -1156,23 +812,7 @@ export function useDocument() {
       changes: { action?: ConnAction; targetScreen?: string; targetEl?: string; param?: string },
     ) => {
       mutate((p) => {
-        const conn = p.connections.find((c) => c.id === connId);
-        if (!conn) return;
-        Object.assign(conn, changes);
-        if (conn.action === 'popBackStack') {
-          delete conn.targetEl;
-          delete conn.targetScreen;
-        } else if (conn.action === 'navigate' || conn.action === 'navigateAndClear') {
-          delete conn.targetEl;
-          if (!conn.targetScreen || !findScreen(p, conn.targetScreen)) {
-            const other =
-              p.screens.find((s) => s.id !== activeScreenIdRef.current) ?? p.screens[0];
-            if (other) conn.targetScreen = other.id;
-          }
-        } else {
-          delete conn.targetScreen;
-        }
-        ensureProjectBlocks(p);
+        updateConnectionIn(p, connId, changes, activeScreenIdRef.current);
       });
     },
     [mutate],
@@ -1180,10 +820,7 @@ export function useDocument() {
 
   const removeConnection = useCallback(
     (connId: string) => {
-      mutate((p) => {
-        p.connections = p.connections.filter((c) => c.id !== connId);
-        ensureProjectBlocks(p);
-      });
+      mutate((p) => removeConnectionFrom(p, connId));
     },
     [mutate],
   );
@@ -1318,35 +955,9 @@ export function useDocument() {
   // Distribute multi-selection evenly
   const distributeSelected = useCallback(
     (axis: 'horizontal' | 'vertical') => {
-      const sel = new Set(selectionRef.current);
-      if (sel.size < 3) return;
+      if (selectionRef.current.length < 3) return;
       mutate((p) => {
-        const screen = findScreen(p, activeScreenIdRef.current) ?? p.screens[0];
-        const els = screen.elements.filter((e) => sel.has(e.id));
-        if (els.length < 3) return;
-        if (axis === 'horizontal') {
-          els.sort((a, b) => a.x - b.x);
-          const minX = els[0].x;
-          const maxRight = els[els.length - 1].x + els[els.length - 1].w;
-          const totalW = els.reduce((acc, e) => acc + e.w, 0);
-          const gap = (maxRight - minX - totalW) / (els.length - 1);
-          let cursor = minX;
-          for (const el of els) {
-            el.x = Math.round(cursor);
-            cursor += el.w + gap;
-          }
-        } else {
-          els.sort((a, b) => a.y - b.y);
-          const minY = els[0].y;
-          const maxBottom = els[els.length - 1].y + els[els.length - 1].h;
-          const totalH = els.reduce((acc, e) => acc + e.h, 0);
-          const gap = (maxBottom - minY - totalH) / (els.length - 1);
-          let cursor = minY;
-          for (const el of els) {
-            el.y = Math.round(cursor);
-            cursor += el.h + gap;
-          }
-        }
+        distributeElements(p, activeScreenIdRef.current, selectionRef.current, axis);
       });
     },
     [mutate],
@@ -1393,27 +1004,25 @@ export function useDocument() {
   const loadProject = useCallback(
     (next: Project, message?: string) => {
       ensureProjectBlocks(next);
-      undoStackRef.current = [];
-      redoStackRef.current = [];
+      history.clear();
       setProjectState(next);
       setActiveScreenId(
         findScreen(next, next.startScreen) ? next.startScreen : next.screens[0].id,
       );
       setSelection([]);
       setDirty(false);
-      setHistoryVersion((v) => v + 1);
       // Opening/replacing a document is exactly when a snapshot is worth keeping: the current
       // one is about to be replaced and the undo stack is cleared.
       pushJournalEntry(projectRef.current, message ?? 'Projekt geladen', projectRef.current.name);
       if (message) notify(message);
     },
-    [notify],
+    [history, notify],
   );
 
   const loadTemplate = useCallback(
     (next: Project, templateName: string) => {
       pushJournalEntry(projectRef.current, `Vor Beginn: ${templateName}`, projectRef.current.name);
-      pushUndo(projectRef.current);
+      history.push(projectRef.current);
       ensureProjectBlocks(next);
       setProjectState(next);
       setActiveScreenId(
@@ -1423,7 +1032,7 @@ export function useDocument() {
       setDirty(true);
       notify(`Vorlage „${templateName}“ geladen`);
     },
-    [notify, pushUndo],
+    [history, notify],
   );
 
   const newProject = useCallback(() => {
@@ -1515,8 +1124,8 @@ export function useDocument() {
     statusMessage,
     statusLevel,
     mediaVersion,
-    canUndo: undoStackRef.current.length > 0 && historyVersion >= 0,
-    canRedo: redoStackRef.current.length > 0 && historyVersion >= 0,
+    canUndo: history.canUndo,
+    canRedo: history.canRedo,
     notify,
     setSelection,
     setActiveScreen,
