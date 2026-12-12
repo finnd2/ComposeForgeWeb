@@ -18,6 +18,9 @@ import {
   type StateVarType,
 } from './model';
 import { getMediaMemorySnapshot, isIdbMediaRef } from './mediaStore';
+import { collectMedia } from './exportMedia';
+import { blockComment } from './blockComment';
+import { commentLine, indentLines, localDecl, normalizeImport, oneLine, ratio, stateDecl } from './kotlinText';
 import {
   generateMotionHelpersKotlin,
   hasAnyAnimation,
@@ -52,72 +55,6 @@ export interface ExportFile {
   code: string;
   userOwned?: boolean;
   binaryBase64?: string;
-}
-
-function ratio(n: number, base: number): string {
-  if (!base) return '0';
-  const s = (n / base).toFixed(6).replace(/0+$/, '').replace(/\.$/, '');
-  return s || '0';
-}
-
-function indentLines(lines: string[], spaces: number): string[] {
-  const pad = ' '.repeat(spaces);
-  return lines.map((l) => (l ? pad + l : l));
-}
-
-function oneLine(text: string): string {
-  return text.split(/\r?\n/).join(' ').trim();
-}
-
-function commentLine(text: string): string {
-  const clean = oneLine(text);
-  if (!clean) return '';
-  return clean.startsWith('//') ? clean : `// ${clean}`;
-}
-
-function localDecl(entry: string): string {
-  const s = entry.trim();
-  if (!s) return '';
-  if (s.startsWith('val ') || s.startsWith('var ')) return s;
-  if (s.includes('=')) {
-    const idx = s.indexOf('=');
-    const left = s.slice(0, idx);
-    const expr = s.slice(idx + 1).trim();
-    if (left.includes(':')) {
-      const cIdx = left.indexOf(':');
-      const name = left.slice(0, cIdx).trim();
-      const type = left.slice(cIdx + 1).trim();
-      return `val ${kIdent(name)}: ${type} = ${expr}`;
-    }
-    return `val ${kIdent(left.trim())} = ${expr}`;
-  }
-  return `val ${kIdent(s)} = Unit`;
-}
-
-function stateDecl(entry: string): string {
-  const s = entry.trim();
-  if (!s) return '';
-  if (s.startsWith('val ') || s.startsWith('var ')) return s;
-  if (s.includes('=')) {
-    const idx = s.indexOf('=');
-    const left = s.slice(0, idx);
-    const expr = s.slice(idx + 1).trim();
-    if (left.includes(':')) {
-      const cIdx = left.indexOf(':');
-      const name = left.slice(0, cIdx).trim();
-      const type = left.slice(cIdx + 1).trim();
-      return `var ${kIdent(name)}: ${type} by remember { mutableStateOf(${expr}) }`;
-    }
-    return `var ${kIdent(left.trim())} by remember { mutableStateOf(${expr}) }`;
-  }
-  return `var ${kIdent(s)} by remember { mutableStateOf(Unit) }`;
-}
-
-function normalizeImport(raw: string): string | null {
-  let value = raw.trim();
-  if (value.startsWith('import ')) value = value.slice(7).trim();
-  if (!value || value.includes(' ') || value.includes(';')) return null;
-  return value;
 }
 
 class EmitContext implements EmitContextLike {
@@ -325,46 +262,6 @@ interface RenderedBlock {
   prelude: string[];
   /** See `BlockFragment.earlyExit` — requires the handler body to be wrapped in `run { }`. */
   earlyExit: boolean;
-}
-
-function blockComment(block: Block, el: Element, project: Project): string {
-  if (block.comment.trim()) return commentLine(block.comment);
-  if (block.type === 'widget') return commentLine(`[Widget] ${el.name} (${el.type})`);
-  if (block.auto && block.params.autoKind === 'actionId') {
-    return commentLine(`[Action] ${el.actionId || 'kein Action-ID'}`);
-  }
-  if (block.auto && block.params.connectionId) {
-    const conn = project.connections.find((c) => c.id === block.params.connectionId);
-    if (conn) {
-      if (conn.action === 'popBackStack') {
-        return commentLine('[Verbindung] Zurück (popBackStack)');
-      }
-      let target = '?';
-      if (conn.action === 'navigate' || conn.action === 'navigateAndClear') {
-        target = findScreen(project, conn.targetScreen || '')?.name ?? '?';
-      } else {
-        target = findElement(project, conn.targetEl || '')?.name ?? '?';
-      }
-      const labels: Record<string, string> = {
-        navigate: 'Navigation',
-        popBackStack: 'Zurück',
-        navigateAndClear: 'Navigation & Stack leeren',
-        toggle: 'Sichtbarkeit umschalten',
-        show: 'Einblenden',
-        hide: 'Ausblenden',
-        setText: 'Text setzen',
-      };
-      return commentLine(`[Verbindung] ${labels[conn.action] ?? conn.action} → ${target}`);
-    }
-  }
-  if (block.kind === 'custom') {
-    const first = block.code.split(/\r?\n/).find((l) => l.trim())?.trim() ?? block.slot;
-    return commentLine(`[Custom] ${first.slice(0, 60)}`);
-  }
-  if (BLOCK_MAP[block.type]) {
-    return commentLine(`[${BLOCK_MAP[block.type].label}]`);
-  }
-  return commentLine(`[${block.type}]`);
 }
 
 function renderBlock(
@@ -584,59 +481,6 @@ function appStateSource(pkg: string, project: Project): string {
     ...rememberFn,
     '',
   ].join('\n');
-}
-
-function resourceName(stem: string, used: Set<string>): string {
-  let base = stem
-    .toLowerCase()
-    .replace(/[^a-z0-9_]/g, '_')
-    .replace(/^_+|_+$/g, '') || 'image';
-  if (/^\d/.test(base)) base = `img_${base}`;
-  let name = base;
-  let i = 2;
-  while (used.has(name)) {
-    name = `${base}_${i}`;
-    i++;
-  }
-  used.add(name);
-  return name;
-}
-
-function collectMedia(
-  project: Project,
-  mediaDataMap: Record<string, string>,
-): { media: Record<string, string>; files: ExportFile[] } {
-  const media: Record<string, string> = {};
-  const files: ExportFile[] = [];
-  const used = new Set<string>();
-  const bySrc = new Map<string, string>();
-
-  for (const el of allElements(project)) {
-    const rawSrc = (el.props.src || '').trim();
-    if (!rawSrc) continue;
-    const resolvedSrc = isIdbMediaRef(rawSrc) ? (mediaDataMap[rawSrc] ?? '') : rawSrc;
-    if (!resolvedSrc) continue;
-
-    if (bySrc.has(resolvedSrc)) {
-      media[el.id] = bySrc.get(resolvedSrc)!;
-      continue;
-    }
-
-    const dataMatch = resolvedSrc.match(/^data:image\/(png|jpeg|jpg|webp|gif);base64,(.+)$/i);
-    if (dataMatch) {
-      const ext = dataMatch[1].toLowerCase() === 'jpeg' ? 'jpg' : dataMatch[1].toLowerCase();
-      const rawName = (el.props.srcName || el.name || 'image').replace(/\.[^.]+$/, '');
-      const name = resourceName(rawName, used);
-      bySrc.set(resolvedSrc, name);
-      media[el.id] = name;
-      files.push({
-        path: `app/src/main/res/drawable-nodpi/${name}.${ext}`,
-        code: '',
-        binaryBase64: dataMatch[2],
-      });
-    }
-  }
-  return { media, files };
 }
 
 /**

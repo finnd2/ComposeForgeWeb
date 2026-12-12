@@ -34,6 +34,7 @@ Ignore list (exported for barrelling, not part of the documented surface): `WIDG
 | `resolveBinding` | function | `src/core/bindings.ts` |
 | `stateVarDeclaration` | function | `src/core/bindings.ts` |
 | `bindingProblems` | function | `src/core/bindings.ts` |
+| `blockComment` | function | `src/core/blockComment.ts` |
 | `BLOCK_DEFS` | const | `src/core/blocks/catalog.ts` |
 | `registryForExport` | function | `src/core/collectStrings.ts` |
 | `StringsRegistry` | re-export | `src/core/collectStrings.ts` |
@@ -76,6 +77,10 @@ Ignore list (exported for barrelling, not part of the documented surface): `WIDG
 | `computeLineDiff` | function | `src/core/exportDiff.ts` |
 | `computeFileDiffs` | function | `src/core/exportDiff.ts` |
 | `selectUpdateExportFiles` | function | `src/core/exportDiff.ts` |
+| `MediaFile` | interface | `src/core/exportMedia.ts` |
+| `resourceName` | function | `src/core/exportMedia.ts` |
+| `CollectedMedia` | interface | `src/core/exportMedia.ts` |
+| `collectMedia` | function | `src/core/exportMedia.ts` |
 | `FieldEditor` | type | `src/core/fieldMeta.ts` |
 | `FieldKind` | type | `src/core/fieldMeta.ts` |
 | `FieldDef` | interface | `src/core/fieldMeta.ts` |
@@ -99,6 +104,13 @@ Ignore list (exported for barrelling, not part of the documented surface): `WIDG
 | `BASE_IMPORTS` | const | `src/core/kotlinSources.ts` |
 | `actionRegistrySource` | function | `src/core/kotlinSources.ts` |
 | `mainActivitySource` | function | `src/core/kotlinSources.ts` |
+| `ratio` | function | `src/core/kotlinText.ts` |
+| `indentLines` | function | `src/core/kotlinText.ts` |
+| `oneLine` | function | `src/core/kotlinText.ts` |
+| `commentLine` | function | `src/core/kotlinText.ts` |
+| `localDecl` | function | `src/core/kotlinText.ts` |
+| `stateDecl` | function | `src/core/kotlinText.ts` |
+| `normalizeImport` | function | `src/core/kotlinText.ts` |
 | `MediaAsset` | interface | `src/core/mediaStore.ts` |
 | `isIdbMediaRef` | function | `src/core/mediaStore.ts` |
 | `extractIdbAssetId` | function | `src/core/mediaStore.ts` |
